@@ -1,8 +1,8 @@
-# Soil · RegionForge 0.4.4 开发版
+# Soil · RegionForge 0.4.5 开发版
 
-> 当前分支为 `develop`，模组 ID 保留 `regionforge`。需要已通过完整本地回归的代码时，请使用 [v0.3.7](https://github.com/Relic0Star/soil/tree/v0.3.7)。
+> 当前分支为 `develop`。下载已通过完整本地回归的空服包、Forge 模组和源码，请前往 [v0.3.7 下载页](https://github.com/Relic0Star/soil/releases/tag/v0.3.7)。模组 ID 保留 `regionforge`。
 
-本轮改动覆盖视野增量更新、区域任务排队、移动碰撞查询、无流体范围筛选，以及解码时预先统计方块编号。解码线程只处理分离的数据，加载区块时仍需核对原始内容。新功能的实测边界见[验证进度](docs/VALIDATION.md)。
+本轮修复计划刻提前停止时的队列顺序问题，调整方块页淘汰策略，并保留解码预统计、视野增量更新和区域调度改进。详见[测试进度和限制](docs/VALIDATION.md)。
 
 面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，随包只装 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
@@ -16,13 +16,13 @@
 
 ## 开服
 
-1. 把 `RegionForge-1.20.1-0.4.4-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
+1. 把 `RegionForge-1.20.1-0.4.5-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
 3. Windows 双击 `start.bat`。Linux 使用 `sh start.sh`。脚本需要 64 位 Java 17，可用 `JAVA17_HOME` 指定。默认堆内存为 1 至 4 GiB，可在 `user_jvm_args.txt` 调整。
 4. 控制台出现 `Done` 后，用 Java 版 1.20.1 连接 `127.0.0.1:25565`。首次开服生成普通地形生存世界，默认只接受本机连接并保留正版验证。
 5. 在控制台输入 `regionforge health` 和 `regionforge cpu` 查看运行情况。关服用 `stop`，等所有维度保存完毕。
 
-已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.4.4.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
+已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.4.5.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
 
 ## 怎样确认真的在并行
 
@@ -69,6 +69,10 @@
 - 项目代码采用 MIT 许可。Minecraft、Forge 和第三方模组各自的许可独立适用。
 
 ## 版本变化与单项开关
+
+**0.4.5 修复了计划刻提前停止时的顺序问题。** 当多个方块或流体计划刻的时间、优先级和子顺序全都相同时，提前停止、遍历或插入新事件不再打乱剩余队列。正常取完这一批时沿用工作线程整理好的堆。
+
+**0.4.5 调整了方块缓存的淘汰顺序。** 经常读取的区块段可以多保留一轮。缓存仍最多保留 512 页，每刻最多检查 16 个槽。方块写入、扩容或重新载入仍会使旧页立即失效。可设置 `protect-hot-pages=false` 对照原来的顺序淘汰策略，或用 `block-page-cache=false` 完全关闭缓存。新增的压力用例比较 640 个区块段及两个反复访问的位置，不能据此推算实际 TPS 收益。
 
 **0.4.4 在解码线程统计方块编号。** 读取压缩区块后，已有的解码线程可预先统计 4 至 6 位局部编号。加载区块时逐字比较存储内容，先用原版核对 128 个匹配段，再采用确认过的计数。方块状态查找和实际回调始终在原来的线程执行。可用 `prepare-section-counts=false` 单独关闭。
 

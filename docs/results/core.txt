@@ -1,6 +1,6 @@
 PASS boundaries, adjacency, transitive merge, split and ordering
 PASS 500 randomized region graphs against flood fill
-PASS 2,000 priority queue comparisons with ties, quotas and failures
+PASS 2,000 priority queue comparisons with exact ties, partial quotas, insertion, iteration and failures
 PASS lifecycle, backpressure, overlap, nested jobs, interruption and exception barriers
 PASS concurrent decoding, saturation, callback isolation, failure and shutdown
 PASS region task isolation, order, cancellation, bounded intake, stale targets, stop and 4,000 concurrent submissions
@@ -21,6 +21,7 @@ PASS 9,219 section histograms, first occurrence order and exact fallback
 PASS 819 packed sections, padding, exact lookup after collisions and 10000 concurrent probes
 PASS cancellation without owner polling, shutdown inside a wave, finite simulations, pause and resume, persistent 20 Hz region residents, alternating blockers, bounded turn expiry, ABA migration, lifecycle, 12,000 moves and 5,000 campfires
 PASS 7,128 translated watch windows, both signs, 33 radii, all nine moves, exact order
+PASS bounded second chance for hot pages, rotating readers, saturated pool and FIFO control
 PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation
 PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges
 PASS 120,000 AI target searches, ties, vertical distance, invisibility and unbounded ranges
@@ -31,4 +32,4 @@ PASS 30,720 tracking windows, range exits, viewer collisions, late pairs and ord
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
 PASS UTF-8 configuration, BOM, corrupt files and retained original policy
-PASS 14526656 assertions
+PASS 14940702 assertions

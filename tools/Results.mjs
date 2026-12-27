@@ -9,13 +9,13 @@ import {cases} from '../test/integration/cases.mjs';
 import {reportModel} from './report-model.mjs';
 import {validationData} from './validation-data.mjs';
 import {verifyHealth} from '../test/integration/tick-health.mjs';
-const output='docs/results/v0.4.4', mod='regionforge-1.20.1-0.4.4.jar';
+const output='docs/results/v0.4.5', mod='regionforge-1.20.1-0.4.5.jar';
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const encode=o=>JSON.stringify(o,null,2)+'\n';
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hash=p=>digest(fs.readFileSync(p));
 const report='docs/BENCHMARK.html', indexFile=path.join(output,'index.json');
-const [action='--check',work='.work',prefix='r44',...override]=process.argv.slice(2);
+const [action='--check',work='.work',prefix='r45',...override]=process.argv.slice(2);
 assert.ok(['--collect','--partial','--check','--render'].includes(action),'Unknown report action');
 
 function validate(test,r,meta){
@@ -337,6 +337,19 @@ function validate(test,r,meta){
         assert.equal(first.waterlogged,2);
         assert.deepEqual(next,{reopened:true,updated:true});
         if(test.mode==='disabled')assert.ok(r.policy.includes('block-page-cache=false'));
+        if(['pages-pressure','pages-fifo'].includes(test.id)){
+            const {scanned,fifo,start,end}=first.load;
+            assert.equal(scanned,640);
+            assert.equal(fifo,test.id==='pages-fifo');
+            if(fifo)assert.ok(r.policy.includes('protect-hot-pages=false'));
+            for(const a of [start,end]){
+                assert.equal(a.length,4);
+                assert.ok(a.every(n=>Number.isSafeInteger(n)&&n>=0));
+                assert.ok(a[0]>=a[1]+a[3]&&a[3]<=512);
+            }
+            assert.ok(end[0]-start[0]>=512&&end[1]>start[1]);
+            if(fifo)assert.equal(end[2]+start[2],0);else assert.ok(end[2]>start[2]);
+        } else assert.equal(first.load,undefined);
         if(test.mode==='guard')assert.equal(r.mods.length,9);
         const states=test.mode==='auto'?['auto','safe','off','auto']:[test.mode];
         assert.deepEqual(first.phases.map(p=>p.phase),states);
@@ -731,7 +744,7 @@ if(action==='--collect'||action==='--partial'){
     const revisions=Object.fromEntries(override.map(x=>x.split('=')));
     const planned=cases(prefix);
     for(const k of Object.keys(revisions))assert.ok(planned.some(t=>t.id===k),k);
-    meta={version:'0.4.4',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
+    meta={version:'0.4.5',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
         probeSha256:hash('build/regionforgeprobe.jar'),setupSha256:hash('build/regionforge-setup.jar'),cases:[]};
     for(const ref of planned){
         const version=revisions[ref.id]??prefix;
@@ -767,7 +780,7 @@ if(action==='--collect'||action==='--partial'){
     fs.writeFileSync(indexFile,encode(meta));
 }else{
     meta=json(indexFile);
-    assert.equal(meta.version,'0.4.4');
+    assert.equal(meta.version,'0.4.5');
     assert.deepEqual(meta.cases.map(t=>t.id),cases().map(t=>t.id));
     for(const test of meta.cases){
         const file=path.join(output,test.id+'.json');

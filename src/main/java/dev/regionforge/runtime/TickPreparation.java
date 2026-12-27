@@ -48,14 +48,14 @@ public final class TickPreparation<T> {
         var groups = plan.seal();
         if (groups.size() < 2) return null;
         // Copy on the level owner. Jobs hold no live world or container references.
-        var snapshots = new ArrayList<List<PreparedQueue<ScheduledTick<T>>>>(groups.size());
+        var snapshots = new ArrayList<List<PreparedQueue.Work<ScheduledTick<T>>>>(groups.size());
         var slices = new ArrayList<Slice<T>>();
         for (var g : groups) {
-            var list = new ArrayList<PreparedQueue<ScheduledTick<T>>>(g.items().size());
+            var list = new ArrayList<PreparedQueue.Work<ScheduledTick<T>>>(g.items().size());
             for (var source : g.items()) {
                 var copy = new PreparedQueue<>(source.queue());
                 slices.add(new Slice<>(source.access(), copy));
-                list.add(copy);
+                list.add(copy.work());
             }
             snapshots.add(list);
         }

@@ -4,37 +4,67 @@ import java.util.*;
 import java.util.function.Predicate;
 
 /**
- * A transactional, read-only input to a worker. The worker takes ownership
- * of a private heap, then extracts a due prefix using its original comparator.
- * The level owner consumes that prefix through the normal vanilla API.
+ * The level owner keeps the unchanged source until it has restored the queue.
+ * A worker receives only Work, never the live source or the owner wrapper.
  */
 public final class PreparedQueue<T> extends AbstractQueue<T> {
-    private final PriorityQueue<T> remaining;
-    private final ArrayDeque<T> due;
-    private boolean computed;
+    /** Static so it cannot capture the owner or the original PriorityQueue. */
+    public static final class Work<T> {
+        private PriorityQueue<T> heap;
+        private final ArrayDeque<T> due;
+        private int prefix;
+        private boolean computed;
+
+        private Work(PriorityQueue<T> source) {
+            heap = new PriorityQueue<>(source);
+            due = new ArrayDeque<>(Math.min(32, source.size()));
+        }
+
+        public void prepare(Predicate<? super T> eligible) {
+            if (computed) throw new IllegalStateException("One preparation per snapshot");
+            computed = true;
+            try {
+                while (!heap.isEmpty() && eligible.test(heap.element())) due.addLast(heap.remove());
+            } finally {
+                prefix = due.size();
+            }
+        }
+    }
+
+    private final PriorityQueue<T> source;
+    private final Work<T> work;
 
     public PreparedQueue(PriorityQueue<T> source) {
         if (source.getClass() != PriorityQueue.class) throw new IllegalArgumentException("Custom priority queue");
-        remaining = new PriorityQueue<>(source);  // preserves exact heap order, including equal keys
-        due = new ArrayDeque<>(Math.min(32, source.size()));
+        this.source = source;
+        this.work = new Work<>(source);
     }
 
-    public void prepare(Predicate<? super T> eligible) {
-        if (computed) throw new IllegalStateException("One preparation per snapshot");
-        computed = true;
-        while (!remaining.isEmpty() && eligible.test(remaining.element())) due.addLast(remaining.remove());
-    }
+    public Work<T> work() { return work; }
+    public void prepare(Predicate<? super T> eligible) { work.prepare(eligible); }
+    public int prepared() { return work.due.size(); }
+    @Override public T peek() { return work.due.isEmpty() ? work.heap.peek() : work.due.getFirst(); }
+    @Override public T poll() { return work.due.isEmpty() ? work.heap.poll() : work.due.removeFirst(); }
+    @Override public int size() { return work.due.size() + work.heap.size(); }
 
-    public int prepared() { return due.size(); }
-    @Override public T peek() { return due.isEmpty() ? remaining.peek() : due.getFirst(); }
-    @Override public T poll() { return due.isEmpty() ? remaining.poll() : due.removeFirst(); }
-    @Override public int size() { return due.size() + remaining.size(); }
-
-    /** If another transformer changes the drain budget, retain all leftovers. */
+    /**
+     * Polling the usual full prefix leaves the exact stock heap on the worker.
+     * If an external quota, iteration or insertion stops the drain early,
+     * reinserting the suffix would change the next tick among comparator ties.
+     * Replay only the consumed polls on a fresh copy of the untouched source.
+     * Only this exceptional path needs another heap or does owner-side polling.
+     */
     public PriorityQueue<T> release() {
-        while (!due.isEmpty()) remaining.add(due.removeFirst());
-        return remaining;
+        if (!work.due.isEmpty()) {
+            var exact = new PriorityQueue<>(source);
+            int consumed = work.prefix - work.due.size();
+            for (int i = 0; i < consumed; i++) exact.remove();
+            work.heap = exact;
+            work.due.clear();
+        }
+        return work.heap;
     }
+
     @Override public boolean offer(T t) { return release().offer(t); }
     @Override public Iterator<T> iterator() { return release().iterator(); }
 }

@@ -42,6 +42,8 @@ public final class EngineTest {
         assertions += new LandingOrderTest().run();
         assertions += new ChunkDeltaTest().run();
         assertions += new BlockPagesTest().run();
+        assertions += new PageRetentionTest().run();
+        System.out.println("PASS bounded second chance for hot pages, rotating readers, saturated pool and FIFO control");
         System.out.println("PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation");
         System.out.println("PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges");
         assertions += new GoalRangeTest().run();
@@ -153,18 +155,55 @@ public final class EngineTest {
             check(rest.isEmpty(),"unexpected extra entry");
             var partial=new PreparedQueue<>(source);
             partial.prepare(e->e.time()<=0);
-            var ids = new BitSet(n);
             int count=random.nextInt(n+1);
-            for(int i=0;i<count;i++)ids.set(partial.remove().id());
-            for(var event:partial.release())ids.set(event.id());
-            check(ids.cardinality()==n,"lost leftover tick at external quota");
+            var exact=new PriorityQueue<>(source);
+            for(int i=0;i<count;i++)check(partial.remove()==exact.remove(),"changed tick before quota");
+            var left=partial.release();
+            while(!exact.isEmpty())check(left.poll()==exact.remove(),"reordered equal-priority ticks at external quota");
+            check(left.isEmpty(),"extra tick after quota");
+            var observed=new PreparedQueue<>(source);
+            observed.prepare(e->e.time()<=0);
+            var ordered=new PriorityQueue<>(source);
+            if(n>2){
+                check(ordered.poll()==observed.poll(),"consumed another tick");
+                check(Arrays.equals(ordered.toArray(),observed.toArray()),"iterator changed heap order");
+                check(observed.prepared()==0,"iteration must switch back to heap");
+            }
+            var additional=new Event(0,1,2,-1);
+            ordered.offer(additional);
+            observed.offer(additional);
+            while(!ordered.isEmpty())check(observed.remove()==ordered.remove(),"late insertion changed order");
+            check(observed.isEmpty()&&source.size()==n,"release mutated the original heap");
+        }
+        // All four events compare equal. A partial drain must preserve the
+        // backing heap after a read-only iteration or an unexpected offer.
+        for(int consumed=0;consumed<=4;consumed++)for(int op=0;op<4;op++){
+            var original=new PriorityQueue<Event>(cmp);
+            for(int i=0;i<4;i++)original.add(new Event(0,0,0,i));
+            var expected=new PriorityQueue<>(original);
+            var pending=new PreparedQueue<>(original);
+            pending.prepare(v->true);
+            for(int j=0;j<consumed;j++)check(pending.poll()==expected.poll(),"exact tie prefix");
+            if(op==0){
+                var add=new Event(0,0,0,4);
+                expected.offer(add);
+                pending.offer(add);
+            } else if(op==1&&!expected.isEmpty()){
+                var vi=expected.iterator();var pi=pending.iterator();
+                check(vi.next()==pi.next(),"iteration head mismatch");
+                vi.remove();pi.remove();
+            } else if(op==2)check(Arrays.equals(expected.toArray(),pending.toArray()),"inspection changed order");
+            var restored=pending.release();
+            check(restored==pending.release(),"non-idempotent release");
+            while(!expected.isEmpty())check(restored.remove()==expected.remove(),"equal order after release");
+            check(restored.isEmpty()&&original.size()==4,"wrong pending count");
         }
         var source = new PriorityQueue<>(List.of(7,3,5));
         var failed = new PreparedQueue<>(source);
         expect(IllegalStateException.class, () -> failed.prepare(v->{if(v==5)throw new IllegalStateException();return true;}));
         check(source.remove()==3&&source.remove()==5&&source.remove()==7,"failed worker mutated original");
         expect(IllegalStateException.class, ()->failed.prepare(v->true));
-        System.out.println("PASS 2,000 priority queue comparisons with ties, quotas and failures");
+        System.out.println("PASS 2,000 priority queue comparisons with exact ties, partial quotas, insertion, iteration and failures");
     }
     private static void workerSafety() throws Exception {
         var pool = new BarrierPool("RF-Unit",4,Thread.currentThread().getThreadGroup());

@@ -1,6 +1,6 @@
-# 构建和复现 0.4.4
+# 构建和复现 0.4.5
 
-> 当前开发版仅发布部分验证结果。离线检查和打包需要先跑完本版的整套集成测试并收集摘要。核心测试、模组构建和单个用例不依赖这一步。
+> 当前开发版仅发布定向验证结果。离线检查和打包需要先跑完本版的整套集成测试并收集摘要。核心测试、模组构建和单个用例不依赖这一步。
 
 ## 从空 Forge 服务端编译
 
@@ -20,7 +20,7 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.4.4-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.4.4.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.4.5-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.4.5.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -40,6 +40,7 @@ $profiles = [ordered]@{
   "v2-noentity" = "noentity"
   "v2-nosections" = "nosections"
   "v2-nopage" = "nopages"
+"v2-pagefifo" = "pagefifo"
   "v2-noprepare" = "noprepare"
   "v2-directread" = "directread"
   "v2-noheights" = "noheights"
@@ -81,7 +82,7 @@ foreach ($name in $profiles.Keys) {
 
 ## 执行回归
 
-套件共 120 组。对照用例修改配置前会在已标记测试目录中保存原始字节及两份摘要。若中断后仍有 `.test-policy.pending.json`，请先确认该测试服已经停止，再运行 `node tools/RestoreTestPolicy.mjs <该测试目录>`。当前内容不匹配时保留备份并拒绝覆盖。启动前还会核验玩家名单文件的格式，损坏时应从已知良好的测试备份恢复。工具不会自动清空名单。
+套件共 122 组。对照用例修改配置前会在已标记测试目录中保存原始字节及两份摘要。若中断后仍有 `.test-policy.pending.json`，请先确认该测试服已经停止，再运行 `node tools/RestoreTestPolicy.mjs <该测试目录>`。当前内容不匹配时保留备份并拒绝覆盖。启动前还会核验玩家名单文件的格式，损坏时应从已知良好的测试备份恢复。工具不会自动清空名单。
 
 若子进程遭信号中止、启动失败、JVM 无法分配本机内存或返回 Windows 异常状态，套件停止启动下一组并保留通过记录。先归档未完成用例的测试世界、日志和残留结果，再用同一前缀继续。续跑核对构建、探针、用例参数和结果摘要。普通断言失败仍会运行其余用例。用 `node tools/CheckSuite.mjs` 可在 build 下用模拟子进程验证中断和续跑，不启动游戏。`modes` 和 `modes-create` 通过任务结束回调再次执行 `regionforge auto`，核对关闭期间仍可查看状态、嵌套切换失败、旧任务不写回，并确认恢复后新任务各自只提交一次。另用测试模组让主线程暂缓轮询，取消已进入第一步的任务，并确认同一个桶上的对照任务仍能推进四步。
 
@@ -115,6 +116,8 @@ foreach ($name in $profiles.Keys) {
 
 `steps`、`steps-immediate` 和 `steps-guard` 在 4 处使用真实的 Forge 生物更新，主动调用原版脚步方法。12 只可发声的牛各触发 16 对效果和 2 次单项效果，4 只静音牛各触发 17 次 STEP。区域线程最少应交接 284 次，分开处理则至少需要 476 次。另测空气、无效果、事件取消、safe、off 和重新开启。未信任的探针必须留在世界线程。逐次唤醒对照单独关闭 `owner-batching`。两个并行版本均核对请求总数与独占轮次。
 
+`pages-pressure` 和 `pages-fifo` 先彻底清空缓存，再读两个远端区块段。每批对照一个列中的 16 个区块段，同时对比两处热区内的每个方块。40 批扫描 640 段，检查旧页被淘汰、延迟淘汰计数、写入失效和重启。两个用例只改变 `protect-hot-pages`。两者都保留 512 页上限。
+
 `pages`、`pages-guard`、`pages-off` 和 `pages-base` 验证两个远处区块段在反复改动、调色板扩容、液体反应、卸载及重启后的结果。可另用 `node test/integration/crossover.mjs .work/v2-main triala auto 4 --block-pages` 单独测量缓存，第二次换用未使用过的名称与参数 `2` 反转顺序。脚本关闭实体并行，在同一进程轮换 8 个采样窗口，结束后恢复配置。
 
 `blockjobs`、`blockjobs-create` 和 `blockjobs-disabled` 验证木桶与 Create 电机的实例绑定、任务撤销、替换失效、重开存档及独立关闭。`packets`、`packets-guard`、`packets-off` 和 `packets-base` 各检查两条本机协议连接的实际消息文本、目的地区块坐标及压缩策略计数。
@@ -128,22 +131,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r44
-node tools/Results.mjs --collect .work r44
+node test/integration/suite.mjs .work r45
+node tools/Results.mjs --collect .work r45
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r44/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r45/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r44 flight=verify4
+node tools/Results.mjs --collect .work r45 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r44` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r45` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -240,10 +243,16 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 ## 打包和核验
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.4.4
-java tools/CheckRelease.java dist-v0.4.4
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.4.5
+java tools/CheckRelease.java dist-v0.4.5
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。
 
 维护安装清单使用 `tools/Lock.mjs`，正常编译和开服无须刷新上游清单。不要把 `build/`、`.work/` 或测试服中接受过的 EULA 文件加入发行包。
+
+## 计划刻队列的顺序
+
+所有者保留原队列直到恢复完成。工作线程只接收独立的 `PreparedQueue.Work` 和截止时刻，原队列不会被传给线程池。按计划取完到期事件时，直接接回剩余堆。如果其他转换器减少可用名额、提前检查迭代器或插入元素，则从原堆的副本重新取出已经消耗的数量。不要把剩余的到期项逐个重新插入堆，那会改变相同优先级对象的次序。
+
+`EngineTest.queues()` 比较 2,000 组带有相同键值的队列。除总数外，还核对每次取出的对象身份与遍历顺序，并用完全相同的比较键单独测试迭代器删除。
