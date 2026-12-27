@@ -65,8 +65,25 @@ public final class Engine implements AutoCloseable {
     private final LongAdder orderedTransfers = new LongAdder(), orderedChunks = new LongAdder();
     private final LongAdder fastPackets = new LongAdder(), fastPacketBytes = new LongAdder();
     private final LongAdder sectionQueries = new LongAdder();
-    private final WalkSection.Witness walkWitness = new WalkSection.Witness();
-    private volatile boolean permitWalk, permitDry;
+    private final StartupCheck walkWitness = new StartupCheck();
+    private volatile boolean permitWalk, permitDry, permitSupport, permitDelta;
+    private final LongAdder watchStayed = new LongAdder(), watchShifted = new LongAdder(),
+            watchChanged = new LongAdder(), watchSkipped = new LongAdder();
+    public final SectionCounters sectionCounters = new SectionCounters();
+    public final PreparedSections preparedSections = new PreparedSections();
+    private volatile boolean permitPaletteCounts, permitStoredHeights;
+    public final StoredHeights heights = new StoredHeights();
+    private volatile boolean permitDrySection;
+    private final StartupCheck dryCheck = new StartupCheck();
+    private final LongAdder dryVolumes = new LongAdder(), dryRegional = new LongAdder(),
+            dryFallback = new LongAdder(), dryBlocks = new LongAdder();
+    private volatile boolean permitMovement;
+    private final StartupCheck movementCheck = new StartupCheck();
+    private final LongAdder movementFast = new LongAdder(), movementRegional = new LongAdder(),
+            movementFallback = new LongAdder(), movementEmpty = new LongAdder();
+    private final StartupCheck supportCheck = new StartupCheck();
+    private final LongAdder supportFast = new LongAdder(), supportRegional = new LongAdder(),
+            supportFallback = new LongAdder();
     private final LongAdder dryFinishes = new LongAdder(), regionalDry = new LongAdder();
     private final LongAdder walkFast = new LongAdder(), walkRegional = new LongAdder(), walkFallback = new LongAdder();
     private final LongAdder spawnAny = new LongAdder(), spawnLists = new LongAdder();
@@ -104,9 +121,15 @@ public final class Engine implements AutoCloseable {
         permitSpawnFilter = settings.spawnCandidates();
         permitWalk = settings.walkNeighbours();
         permitDry = settings.emptyFluidFinish();
+        permitSupport = settings.supportLookup();
+        permitMovement = settings.movementScan();
+        permitDrySection = settings.drySectionScan();
+        permitPaletteCounts = settings.paletteCounts();
+        permitStoredHeights = settings.skipStoredHeights();
         permitSections = settings.sectionQueries();
         permitFastPackets = settings.fastPackets();
         permitCenterFirst = settings.centerFirst();
+        permitDelta = settings.chunkDelta();
         vanillaOrbs = !ModList.get().isLoaded("clumps");
         compatibility = ModReview.evaluate(settings);
         regions = new BarrierPool("RegionForge-Region", settings.workers(), SidedThreadGroups.SERVER);
@@ -128,6 +151,7 @@ public final class Engine implements AutoCloseable {
             owners.put(level.getFluidTicks(), level);
         }
         enabled = settings.enabled();
+        preparedSections.setEnabled(prepareCounts());
         permitMachines = settings.machineTicks();
         permitActors = settings.entityTicks();
         permitCallbacks = settings.scheduledCallbacks();
@@ -259,6 +283,17 @@ public final class Engine implements AutoCloseable {
     private boolean hopperPolicy() {
         return machinePolicy() && settings.hopperTransfers() && compatibility.allows(HOPPERS);
     }
+    public boolean watchDelta() {
+        return vanillaTracking && permitDelta && enabled && !closed.get();
+    }
+    public void recordWatch(int changed, int skipped) {
+        if (changed == 0) watchStayed.increment();
+        else {
+            watchShifted.increment();
+            watchChanged.add(changed);
+        }
+        watchSkipped.add(skipped);
+    }
     public boolean centerFirst() {
         return vanillaTracking && permitCenterFirst && enabled && !closed.get();
     }
@@ -280,6 +315,44 @@ public final class Engine implements AutoCloseable {
     public boolean goalFilter() {
         return vanillaTracking && permitGoalFilter && enabled && !closed.get();
     }
+    public boolean storedHeights() {
+        return vanillaTracking && permitStoredHeights && enabled && !closed.get() && heights.healthy();
+    }
+    public boolean prepareCounts() {
+        return settings.prepareCounts() && paletteCounts() && parallelReads() && preparedSections.healthy();
+    }
+    public boolean paletteCounts() {
+        return vanillaTracking && permitPaletteCounts && enabled && !closed.get() && sectionCounters.healthy();
+    }
+    public boolean drySections() {
+        return vanillaTracking && permitDrySection && enabled && !closed.get() && dryCheck.healthy();
+    }
+    public StartupCheck dryCheck() { return dryCheck; }
+    public void dryHit(boolean regional,int blocks) {
+        dryVolumes.increment();
+        dryBlocks.add(blocks);
+        if (regional) dryRegional.increment();
+    }
+    public void dryFallback() { dryFallback.increment(); }
+    public boolean movementLookup() {
+        return vanillaTracking && permitMovement && enabled && !closed.get() && movementCheck.healthy();
+    }
+    public StartupCheck movementCheck() { return movementCheck; }
+    public void movementFast(boolean regional, boolean empty) {
+        movementFast.increment();
+        if (regional) movementRegional.increment();
+        if (empty) movementEmpty.increment();
+    }
+    public void movementFallback() { movementFallback.increment(); }
+    public boolean supportLookup() {
+        return vanillaTracking && permitSupport && enabled && !closed.get() && supportCheck.healthy();
+    }
+    public StartupCheck supportCheck() { return supportCheck; }
+    public void supportFast(boolean regional) {
+        supportFast.increment();
+        if (regional) supportRegional.increment();
+    }
+    public void supportFallback() { supportFallback.increment(); }
     public boolean emptyFluidFinish() {
         return vanillaTracking && permitDry && enabled && !closed.get();
     }
@@ -290,7 +363,7 @@ public final class Engine implements AutoCloseable {
     public boolean walkNeighbours() {
         return vanillaTracking && permitWalk && enabled && !closed.get() && walkWitness.healthy();
     }
-    public WalkSection.Witness walkWitness() { return walkWitness; }
+    public StartupCheck walkWitness() { return walkWitness; }
     public void walkFast(boolean region) {
         walkFast.increment();
         if (region) walkRegional.increment();
@@ -488,9 +561,16 @@ public final class Engine implements AutoCloseable {
         permitSpawnFilter = mode.equals("auto") && settings.spawnCandidates();
         permitWalk = mode.equals("auto") && settings.walkNeighbours();
         permitDry = mode.equals("auto") && settings.emptyFluidFinish();
+        permitSupport = mode.equals("auto") && settings.supportLookup();
+        permitMovement = mode.equals("auto") && settings.movementScan();
+        permitDrySection = mode.equals("auto") && settings.drySectionScan();
+        permitPaletteCounts = mode.equals("auto") && settings.paletteCounts();
+        preparedSections.setEnabled(prepareCounts());
+        permitStoredHeights = mode.equals("auto") && settings.skipStoredHeights();
         permitSections = mode.equals("auto") && settings.sectionQueries();
         permitFastPackets = mode.equals("auto") && settings.fastPackets();
         permitCenterFirst = mode.equals("auto") && settings.centerFirst();
+        permitDelta = mode.equals("auto") && settings.chunkDelta();
         permitActors = mode.equals("auto") && settings.entityTicks();
         permitCallbacks = mode.equals("auto") && settings.scheduledCallbacks();
         permitRandom = mode.equals("auto") && settings.randomTicks();
@@ -536,9 +616,26 @@ public final class Engine implements AutoCloseable {
                 + " cropTicks=" + cropTicks.sum() + " soilTicks=" + soilTicks.sum() + " grassTicks=" + grassTicks.sum()
                 + " randomOwnerCalls=" + randomCalls.sum());
         result.add("leaseChunkHits=" + chunkHits.sum() + " leaseChunkMisses=" + chunkMisses.sum());
+        result.add("watchDelta=" + watchDelta() + " watchStayed=" + watchStayed.sum()
+                + " watchShifted=" + watchShifted.sum() + " watchChanged=" + watchChanged.sum()
+                + " watchSkipped=" + watchSkipped.sum());
         result.add("centerFirst=" + centerFirst() + " orderedTransfers=" + orderedTransfers.sum() + " orderedChunks=" + orderedChunks.sum());
         result.add("fastPacketCompression=" + fastPackets() + " fastPackets=" + fastPackets.sum() + " fastPacketBytes=" + fastPacketBytes.sum());
         result.add("smallSectionQueries=" + sectionQueries() + " sectionQueries=" + sectionQueries.sum());
+        result.add(sectionCounters.status(paletteCounts()));
+        result.add(preparedSections.status(prepareCounts()));
+        result.add(heights.status(storedHeights()));
+        result.add("drySections=" + drySections() + " dryChecked=" + dryCheck.checked()
+                + " dryHealthy=" + dryCheck.healthy() + " dryVolumes=" + dryVolumes.sum()
+                + " dryRegional=" + dryRegional.sum() + " dryBlocks=" + dryBlocks.sum()
+                + " dryFallback=" + dryFallback.sum());
+        result.add("movementLookup=" + movementLookup() + " movementVerified=" + movementCheck.checked()
+                + " movementHealthy=" + movementCheck.healthy() + " movementFast=" + movementFast.sum()
+                + " movementRegional=" + movementRegional.sum() + " movementEmpty=" + movementEmpty.sum()
+                + " movementFallback=" + movementFallback.sum());
+        result.add("supportLookup=" + supportLookup() + " supportVerified=" + supportCheck.checked()
+                + " supportHealthy=" + supportCheck.healthy() + " supportFast=" + supportFast.sum()
+                + " supportRegional=" + supportRegional.sum() + " supportFallback=" + supportFallback.sum());
         result.add("fluidFinish=" + emptyFluidFinish() + " dryFinishes=" + dryFinishes.sum()
                 + " regionalDry=" + regionalDry.sum());
         result.add("walkNeighbours=" + walkNeighbours() + " walkVerified=" + walkWitness.checked()
@@ -594,6 +691,7 @@ public final class Engine implements AutoCloseable {
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
         blockPages.setEnabled(false);
+        preparedSections.setEnabled(false);
         // Disable the entire wave before any synchronous shutdown listener
         // can stall the owner, including ordinary mailbox completions.
         clocks.setEnabled(false);

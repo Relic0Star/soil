@@ -1,4 +1,4 @@
-# RegionForge 0.3.7 运维说明
+# RegionForge 0.4.4 运维说明
 
 ## 第一次开服
 
@@ -65,6 +65,21 @@
 | `serialSamples`、`parallelSamples` | 串行、并行各自参与比较的真实批次数。每一批只执行一次 |
 | `serialChoices`、`parallelChoices` | 比较结束后选择各执行方式的累计次数，包括重新采样的结果 |
 | `serialRuns`、`parallelRuns` | 选定后按该决策实际执行的批次数，不含采样和未达门槛的批次 |
+| `preparedCounts`、`preparedHealthy`、`preparedChecked` | 是否启用解码线程预统计、校验健康状态、首批已经逐项核对的命中数。校验不一致会停用至重启 |
+| `preparedPeak`、`preparedOffered` | 同时处理有候选数据的解码任务峰值、成功提交或复用频数表的次数。峰值不是 CPU 占用 |
+| `preparedMatches`、`preparedMisses`、`preparedUsed`、`preparedErrors` | 逐字确认命中、查表未命中、实际采用和预统计异常的次数。已采用次数包含在 `paletteFast` 中 |
+| `heightHealthy`、`heightAirChecked`、`heightAir` | 空地形区块核对是否通过、已按原版核对数量、只创建所需零高度数组的次数。首批 128 个候选有一处不一致就停用，重启前不再尝试 |
+| `storedHeights`、`heightSkips`、`heightRequests` | 读取已有高度图后跳过空集合扫描的开关、累计跳过的区块数、仍需原版补全高度图的次数 |
+| `paletteCounts`、`paletteHealthy`、`paletteChecked` | 区块段计数合并是否启用、校验是否正常、已对照的区块段数。前 128 段使用原表校验，差异会关闭优化至重启 |
+| `paletteFast`、`paletteKeys`、`paletteFallback` | 合并的区块段数、写回原表的不同编号总数、出现较大编号等情况转为原表的次数。单一方块的区块段不参与 |
+| `drySections`、`dryChecked`、`dryHealthy` | 是否启用无流体区块段筛选、已比对范围数和核对状态。前 128 次逐格读取确认，出现差异时停用至重启 |
+| `dryVolumes`、`dryRegional`、`dryBlocks`、`dryFallback` | 确认为空的范围数、其中区域线程处理的次数、跳过的方块位置数和回到原流程的次数。与空表后处理分别统计 |
+| `movementLookup`、`movementVerified`、`movementHealthy` | 移动时的方块查找是否启用、已比对的候选数及核对状态。前 128 次使用原结果，发现差异立即停用至重启 |
+| `movementFast`、`movementRegional`、`movementEmpty`、`movementFallback` | 简化查找次数、其中由区域线程完成的次数、其中没有方块碰撞的次数，以及不能确定时使用原查找的次数 |
+| `watchDelta`、`watchStayed`、`watchShifted` | 是否启用增量更新、累计跳过整片视野检查的原区块内移动次数、累计按视野变化更新的相邻区块移动次数 |
+| `watchChanged`、`watchSkipped` | 累计交给原逻辑处理的进出视野区块数和略过的无变化区块数。均为服务端检查数，不能当作网络发包数 |
+| `supportLookup`、`supportVerified`、`supportHealthy` | 是否开启脚下支撑查找、已与原查找逐项比对的次数和核对状态。前 128 次候选均返回原结果。任一次不一致时立即停用，直到重启 |
+| `supportFast`、`supportRegional`、`supportFallback` | 累计走简化查找的次数、其中在区域线程的次数和因边界或方块形状回到原查找的次数 |
 | `fluidFinish`、`dryFinishes`、`regionalDry` | 是否允许缩短空流体表处理、累计命中次数和其中在区域线程上的次数。仍会检测流体和施加水流 |
 | `walkNeighbours`、`walkHealthy`、`walkVerified` | 步行查路预筛是否允许、比对是否一致及已比对数量。每次开服先核对 128 次可优化的检查，发现差异后保留原版并关闭预筛，直到重启 |
 | `walkFast`、`walkRegional`、`walkFallback` | 实际走快速检查的次数、其中由区域线程完成的次数，以及因边界或不支持的状态等退回原版的次数 |
@@ -105,7 +120,9 @@
 | `cookSteps`、`cookWaits`、`cookInvalidations` | 烹饪进度已应用、尚无新进度、状态变化后放弃旧结果的次数。长时间等待会减慢该炉进度 |
 | `mergeScans`、`mergedItems`、`mergeMoved`、`mergeFallback` | 参与独立搜索的掉落物、合并中被移除的物品实体、移动后被跳过的源、回到原版扫描的次数 |
 | `entityDataIndex`、`indexedEntries` | 前者是开关的实际状态。后者统计运行期间首次加入索引的项，含已卸载实体，不能当作缓存命中数或并行任务数 |
-| `clockSteps`、`clockPeak`、`clockPending`、`clockConflicts` | 独立计算步数、同时执行的单元峰值、未完成的任务数，以及因邻接互斥需重试的次数。一个熔炉任务可推进多个炉子 |
+| `clockSteps`、`clockPeak`、`clockPending`、`clockConflicts` | 独立计算步数、同时执行的单元峰值、未完成的任务数，以及因邻接互斥登记等待的次数。同一段等待只计一次，不能与旧版定时重试计数直接比较。一个熔炉任务可推进多个炉子 |
+| `clockYielding`、`clockYieldWindows`、`clockYieldExpired` | 当前优先等待的单元数、累计开启次数、累计超时次数。两个邻区反复交替占用时，短暂推迟新工作，给中间单元一次执行机会。仅在反复转交时安排单次超时，单个邻区阻塞不会触发 |
+| `clockParked`、`clockTurns`、`clockHandoffs` | 当前等待邻区的单元数、已获准但尚未开始的单元数，以及累计从等待转入可执行的次数。迁移、停用和移除会撤销等待 |
 | `chunkDecodes`、`decodePeak`、`decodeInline` | 工作线程解码数、并发峰值、背压时在原 I/O 队列解码的次数 |
 | `meanMSPT`、`p50`、`p95`、`p99`、`max` | 主循环最近耗时，单位为毫秒。不同维度可能同时运行，维度耗时不能相加当作整服耗时 |
 
@@ -113,7 +130,7 @@
 
 ## 配置
 
-编辑 `config/regionforge.properties` 后重启。漏填的键取下列默认值。布尔项只接受 `true` 或 `false`。无效的已知值会记录错误并使用禁用配置，避免因拼写错误放开并发。
+使用 UTF-8 编辑 `config/regionforge.properties` 后重启。支持文件开头的 BOM。若文件包含空字节，或设置名中夹有 BOM，服务端保留原文件并停用并行功能，修复文件后重启。漏填的键取下列默认值。布尔项只接受 `true` 或 `false`。无效的已知值会记录错误并使用禁用配置，避免因拼写错误放开并发。
 
 | 键 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -134,6 +151,13 @@
 | `settled-poi-reads` | true | 仅在区域工作线程持有当前世界的读锁、距离图无待处理项时读取原版距离。图更新、兴趣点票据、区段加载继续由维度线程处理。关闭后恢复上一版带版本校验的区域查询 |
 | `spawn-player-filter` | true | 限空 Forge 加 RegionForge、auto 模式、当前维度的 4 至 64 名原版玩家。进入或离开时清空索引，水平任一轴移动超过 8 格时重建。保留原版顺序、旁观者判断和严格小于 128 格的水平距离条件 |
 | `adaptive-entity-batches` | false | 限空 Forge 加 RegionForge。先遵守 `min-entities` 和全部兼容限制。按负载分组各比较 16 对真实批次，至少赢 10 对且并行每单位权重的耗时中位数低 5% 以上才继续并行。600 刻后重新比较，退出自动模式后清空选择 |
+| `prepare-section-counts` | true | 需要自动模式、无额外模组、并行区块读取和区块段计数。解码线程只读取内存中的 NBT。缓存最多 2,048 段，每段最多存 410 个原始长整数和 64 个计数槽。退出自动模式后丢弃缓存。队列满时直接按原流程读入，不在 I/O 线程追加预统计 |
+| `skip-stored-heightmaps` | true | 仅无额外模组的自动模式。原版校验并恢复高度数组后，如果没有缺失项，就跳过空扫描。缺失项仍交给原版计算。尚未生成地形且所有区块段均为空气的原版 ProtoChunk 在核对后只创建需要的空数组 |
+| `section-palette-counts` | true | 仅无额外模组的自动模式。按首次出现顺序合并区块段内编号 0 至 63 的重复计数，保留原有方块、流体与随机刻判定 |
+| `dry-section-filter` | true | 无额外模组的自动模式下，确认扫描范围内各区块段都没有流体时，省去逐格查找。保留 Forge 未加载判断、有流体时的处理和每次查询时的重新检查 |
+| `movement-block-search` | true | 没有其他模组的自动模式下，缩小移动时的方块形状查找范围。与脚下支撑方块搜索分别控制 |
+| `chunk-watch-delta` | true | 仅自动模式和无其他模组时，减少原区块及相邻区块移动时的无变化检查。任一水平方向跨两个或更多区块时不做增量处理 |
+| `supporting-block-search` | true | 仅自动模式和无其他模组时，对单区块内的普通满方块缩小查找范围。保留移动、碰撞处理与第二次查找 |
 | `empty-fluid-finish` | true | 只在空 Forge 加 RegionForge 时，跳过流体表为空的两次遍历。接触水或岩浆时执行原处理 |
 | `walk-neighbour-filter` | true | 仅空 Forge 加 RegionForge。缩减步行寻路同一区块段内的重复相邻检查，保留原版水、火及危险方块处理 |
 | `owner-batching` | true | 允许在没有排队写入时连续处理最多 16 个对象。写锁释放后再通知等待的区域线程。关闭后每个对象重新获取读锁，逐个通知已完成的请求。两种模式都由世界线程按队列顺序执行互斥操作 |

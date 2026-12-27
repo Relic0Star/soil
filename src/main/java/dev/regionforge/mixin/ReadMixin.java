@@ -30,7 +30,10 @@ abstract class ReadMixin {
         return this.<CompletableFuture<Optional<CompoundTag>>>m_63545_(() -> {
             if (!engine.parallelReads() || f_63519_.containsKey(pos))
                 return original.get().mapLeft(CompletableFuture::completedFuture);
-            try { return Either.left(ChunkReads.open(engine.decoders, f_63518_, pos)); }
+            try {
+                var prepare = engine.prepareCounts() ? engine.preparedSections.decoder() : null;
+                return Either.left(ChunkReads.open(engine.decoders, f_63518_, pos, prepare));
+            }
             catch (Exception e) {
                 RegionForge.LOG.warn("Failed to read chunk {}", pos, e);
                 return Either.right(e);

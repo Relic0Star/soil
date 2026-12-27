@@ -22,7 +22,7 @@ public final class ChunkReads {
         if (opening != null) opening.detached = stream;
     }
     public static CompletableFuture<Optional<CompoundTag>> open(DecodePool pool, RegionFileStorage storage,
-                                                                ChunkPos pos) throws IOException {
+                                                                ChunkPos pos, PreparedSections.Decoder prepare) throws IOException {
         var file = ((RegionStorageAccess) (Object) storage).regionforge$openRegion(pos);
         var probe = new ChunkReads();
         var previous = OPENING.get();
@@ -38,7 +38,7 @@ public final class ChunkReads {
                 RegionForge.LOG.warn("Failed to decode chunk {}", pos, ex);
                 throw ex;
             }
-        });
+        },prepare);
     }
     private static Optional<CompoundTag> read(DataInputStream input) throws IOException {
         try (input) { return Optional.ofNullable(NbtIo.read(input)); }

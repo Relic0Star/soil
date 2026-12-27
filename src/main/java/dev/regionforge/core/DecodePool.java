@@ -2,6 +2,7 @@ package dev.regionforge.core;
 
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
+import java.util.function.Consumer;
 
 /** A bounded pipeline for detached input buffers. Backpressure and late reads
  * run synchronously on the calling I/O mailbox, never discard an open stream. */
@@ -22,13 +23,17 @@ public final class DecodePool implements AutoCloseable {
         workers.allowCoreThreadTimeOut(true);
     }
 
-    public <T> CompletableFuture<T> submit(Callable<T> read) {
+    public <T> CompletableFuture<T> submit(Callable<T> read) { return submit(read,null); }
+
+    /** Optional preparation runs only on an admitted decoder, before the
+     * result is published. An overflowing I/O mailbox only decodes. */
+    public <T> CompletableFuture<T> submit(Callable<T> read, Consumer<? super T> prepare) {
         var result = new CompletableFuture<T>();
         try {
             workers.execute(() -> {
                 peak.accumulateAndGet(active.incrementAndGet(), Math::max);
                 Runnable notify;
-                try { notify = decode(result, read); }
+                try { notify = decode(result, read, prepare); }
                 finally { active.decrementAndGet(); decoded.increment(); }
                 // Do not run arbitrary downstream mod callbacks on a bounded
                 // decoder. A callback may itself wait for another read.
@@ -37,13 +42,14 @@ public final class DecodePool implements AutoCloseable {
             });
         } catch (RejectedExecutionException full) {
             inline.increment();
-            decode(result, read).run();
+            decode(result, read, null).run();
         }
         return result;
     }
-    private <T> Runnable decode(CompletableFuture<T> future, Callable<T> read) {
+    private <T> Runnable decode(CompletableFuture<T> future, Callable<T> read, Consumer<? super T> prepare) {
         try {
             T value = read.call();
+            if (prepare!=null) prepare.accept(value);
             return () -> future.complete(value);
         } catch (Throwable failure) {
             failed.increment();

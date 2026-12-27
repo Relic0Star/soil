@@ -43,6 +43,19 @@ await session(async ({batch,until,wait,text,delay})=>{
         assert.equal(held.steps,8);
         assert.ok(held.elapsed>=40 && held.clockPeak>=2 && held.clockConflicts>0 && held.mergePending>=16);
         assert.equal(held.mergedItems,24);
+        assert.equal(held.clockParked,1);
+        // A lone running blocker cannot trigger an alternating turn.
+        for(const key of ['clockYielding','clockYieldWindows','clockYieldExpired'])assert.equal(held[key],0,key);
+        assert.equal(held.clockTurns,0);
+        // Keep the blocking calculation live through several more ticks.
+        // No new arrivals, hence no additional wakeup or conflict.
+        await delay(225);
+        const still=read(await batch(report));
+        assert.equal(still.clockParked,1);
+        assert.equal(still.clockConflicts,held.clockConflicts);
+        assert.equal(still.clockHandoffs,held.clockHandoffs);
+        held.stableTicks=still.elapsed-held.elapsed;
+        assert.ok(held.stableTicks>=2);
         assert.match(held.proof,/held=true wrongOwner=false/);
         assert.match(held.proof,/cancel=CANCELLED/);
         assert.match(held.proof,/unloaded=UNLOADED/);
@@ -59,6 +72,13 @@ await session(async ({batch,until,wait,text,delay})=>{
     assert.ok(after.mergeMoved>=1,'source crossing a chunk should invalidate the old search');
     assert.equal(after.clockErrors,1);
     assert.equal(after.clockPending,0);
+    assert.equal(after.clockParked,0);
+    assert.equal(after.clockTurns,0);
+    // Releasing the blocked cell can cause its overdue follow-up to
+    // queue behind the neighbour's reserved turn. Count both directions.
+    assert.ok(after.clockHandoffs>held.clockHandoffs);
+    assert.equal(after.clockHandoffs-held.clockHandoffs,
+        held.clockParked+after.clockConflicts-held.clockConflicts);
     assert.equal(after.mergePending,0);
     assert.match(after.proof,/moved=STALE/);
     assert.match(after.proof,/adjacent=COMMITTED/);
@@ -71,6 +91,8 @@ await session(async ({batch,until,wait,text,delay})=>{
     let stopped;
     try { stopped=read(await batch(['regionforge off',...report])); }
     finally { await batch(['regionforge auto','rfclock release']); }
+    assert.equal(stopped.clockParked+stopped.clockTurns,0);
+    assert.equal(stopped.clockYielding,0);
     assert.match(stopped.proof,/slow=STOPPED/);
     await delay(500);
     const resumed=await batch(report);

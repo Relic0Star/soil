@@ -29,6 +29,12 @@ final class ResidentTest {
 
     int run() throws Exception {
         isolated();
+        blockedTurn();
+        parkedMigration();
+        shortHalo();
+        for (var action : Turn.values()) alternatingBlockers(action);
+        alternate();
+        contestedGrid();
         migrate();
         lifecycle();
         stopDuringWave();
@@ -39,7 +45,7 @@ final class ResidentTest {
         migrationStorm();
         finite();
         cooking();
-        System.out.println("PASS cancellation without owner polling, shutdown inside a wave, finite simulations, pause and resume, persistent 20 Hz region residents, blocked neighbours, ABA migration, lifecycle, 12,000 moves and 5,000 campfires");
+        System.out.println("PASS cancellation without owner polling, shutdown inside a wave, finite simulations, pause and resume, persistent 20 Hz region residents, alternating blockers, bounded turn expiry, ABA migration, lifecycle, 12,000 moves and 5,000 campfires");
         return count;
     }
 
@@ -321,6 +327,239 @@ final class ResidentTest {
         check(CampfireCycle.begin(one,new int[4],0)==null,"empty campfire");
         check(CampfireCycle.begin(one,new int[4],16)==null,"invalid mask");
         check(CampfireCycle.begin(new int[3],one,1)==null,"malformed progress");
+    }
+
+    // Hold a cell through several other deadlines. A neighbour should
+    // register one conflict and sleep until release, even on a busy host.
+    private void blockedTurn() throws Exception {
+        var gate = new CountDownLatch(1);
+        var entered = new CountDownLatch(1);
+        var order = new ConcurrentLinkedQueue<String>();
+        try (var pool = new IndependentRegions<String>(4,1,64,32,Thread.currentThread().getThreadGroup())) {
+            try {
+                var slow = pool.simulate(pos("w",0),0,n->{
+                    if(n==0){ entered.countDown();hold(gate); }
+                    order.add("slow"+n);return n+1;
+                },2).orElseThrow();
+                check(entered.await(2,TimeUnit.SECONDS),"gate not entered");
+                var next = pool.simulate(pos("w",1),0,n->{order.add("next");return n+1;},1).orElseThrow();
+                until(()->pool.stats().conflicts()>0,"arrival did not encounter running neighbour");
+                var other = pool.simulate(pos("w",8),0,n->n+1,5).orElseThrow();
+                until(()->!other.snapshot().attached(),"unrelated cell stalled");
+                check(next.snapshot().ticks()==0 && order.isEmpty(),"execution before release");
+                long blocked = pool.stats().conflicts();
+                check(blocked==1,"one continuously blocked neighbour registered "+blocked+" conflicts while waiting");
+                gate.countDown();
+                until(()->!slow.snapshot().attached()&&!next.snapshot().attached(),"handover did not finish");
+                check(List.copyOf(order).equals(List.of("slow0","next","slow1")),"overdue repeat overtook neighbour "+order);
+                until(()->pool.stats().cells()==0,"retired lanes leaked");
+            } finally { gate.countDown(); }
+        }
+    }
+
+    private void parkedMigration() throws Exception {
+        var gate=new CountDownLatch(1);
+        var entered=new CountDownLatch(1);
+        try(var pool=new IndependentRegions<String>(4,1,64,32,Thread.currentThread().getThreadGroup())) {
+            try {
+                pool.simulate(pos("w",0),0,n->{entered.countDown();hold(gate);return n+1;},1).orElseThrow();
+                check(entered.await(2,TimeUnit.SECONDS),"moving test gate not entered");
+                var moving=pool.simulate(pos("w",-1),0,n->n+1,1).orElseThrow();
+                until(()->pool.stats().conflicts()>0,"neighbour not blocked");
+                check(moving.move(pos("w",12)),"blocked migration rejected");
+                until(()->!moving.snapshot().attached(),"stale waiter blocked migration");
+                check(moving.snapshot().ticks()==1 && moving.snapshot().value()==1,"duplicate migrated tick");
+                var gone=pool.attach(pos("w",-1),0,n->n+1).orElseThrow();
+                until(()->pool.stats().conflicts()>=2,"second neighbour not parked");
+                gone.close();
+                var stopped=pool.attach(pos("w",1),0,n->n+1).orElseThrow();
+                until(()->pool.stats().conflicts()>=3,"unregistered neighbour");
+                pool.setEnabled(false);
+                check(!stopped.snapshot().attached() && stopped.snapshot().ticks()==0,"stop leaked parked binding");
+                pool.setEnabled(true);
+                var fresh=pool.simulate(pos("w",1),0,n->n+1,1).orElseThrow();
+                until(()->pool.stats().conflicts()>=4,"new wave overlapped old pulse");
+                gate.countDown();
+                until(()->!fresh.snapshot().attached() && pool.stats().cells()==0,"fresh reservation leaked");
+                check(fresh.snapshot().ticks()==1 && gone.snapshot().ticks()==0,"wrong owner after reactivation");
+            } finally { gate.countDown(); }
+        }
+    }
+
+    private void shortHalo() throws Exception {
+        var gate = new CountDownLatch(1);
+        var entered = new CountDownLatch(1);
+        try(var pool=new IndependentRegions<String>(4,1,64,32,Thread.currentThread().getThreadGroup())) {
+            try {
+                pool.simulate(pos("w",0),0,n->{entered.countDown();hold(gate);return n+1;},1).orElseThrow();
+                check(entered.await(2,TimeUnit.SECONDS),"direct blocker not running");
+                var near=pool.simulate(pos("w",1),0,n->n+1,1).orElseThrow();
+                until(()->pool.stats().conflicts()>0,"adjacent not parked");
+                var second=pool.simulate(pos("w",2),0,n->n+1,4).orElseThrow();
+                var other=pool.simulate(pos("w",8),0,n->n+1,6).orElseThrow();
+                until(()->!other.snapshot().attached(),"distant control stalled");
+                check(second.snapshot().ticks()>0,"a parked neighbour extended the exclusion radius");
+                check(near.snapshot().ticks()==0,"busy neighbour overlap");
+                gate.countDown();
+                until(()->!near.snapshot().attached()&&!second.snapshot().attached(),"blocked cells did not drain");
+                check(near.snapshot().ticks()==1 && second.snapshot().ticks()==4,"neighbour progress lost");
+            } finally { gate.countDown(); }
+        }
+    }
+
+    // A and C are two cells apart. Each keeps running while the other
+    // finishes. B must get a turn between them without locking C behind
+    // an indefinitely blocked A. All timing is driven by actual pulses.
+    private enum Turn { RELEASE, EXPIRE, MIGRATE, REMOVE, STOP }
+
+    private void alternatingBlockers(Turn action) throws Exception {
+        var left1=new CountDownLatch(1);
+        var left2=new CountDownLatch(1);
+        var right1=new CountDownLatch(1);
+        var right2=new CountDownLatch(1);
+        var started=new AtomicInteger();
+        var running=new AtomicInteger();
+        var order=new ConcurrentLinkedQueue<String>();
+        try(var q=new IndependentRegions<String>(4,1,32,16,Thread.currentThread().getThreadGroup())) {
+            try {
+                var a=q.simulate(pos("w",0),0,n->{
+                    running.incrementAndGet();
+                    started.getAndUpdate(v->v|(n==0?1:4));
+                    hold(n==0?left1:left2);
+                    running.decrementAndGet();
+                    return n+1;
+                },2).orElseThrow();
+                until(()->started.get()==1,"left did not start");
+                var b=q.simulate(pos("w",1),0,n->{
+                    order.add(action==Turn.MIGRATE?"migrated":running.get()==0?"middle":"overlap");
+                    return n+1;
+                },1).orElseThrow();
+                until(()->q.stats().conflicts()==1,"middle not waiting on left");
+                var c=q.simulate(pos("w",2),0,n->{
+                    running.incrementAndGet();
+                    if(n==0)started.getAndUpdate(v->v|2);
+                    else order.add("right");
+                    hold(n==0?right1:right2);
+                    running.decrementAndGet();
+                    return n+1;
+                },2).orElseThrow();
+                until(()->started.get()==3,"parked middle blocked right");
+                var far=q.simulate(pos("w",12),0,n->n+1,3).orElseThrow();
+                until(()->!far.snapshot().attached(),"distant steps stalled");
+                left1.countDown();
+                until(()->started.get()==7,"first handoff stopped unrelated work");
+                right1.countDown();
+                until(()->q.stats().conflicts()>=2 || !order.isEmpty(),"no repeat attempt");
+                if(action==Turn.MIGRATE || action==Turn.REMOVE || action==Turn.STOP) {
+                    check(q.status().contains("clockYielding=1 clockYieldWindows=1 "),"no live turn to retire");
+                    if(action==Turn.STOP) {
+                        q.setEnabled(false);
+                        q.setEnabled(true);
+                    } else if(action==Turn.REMOVE) b.close();
+                    else check(b.move(pos("other",1)),"turn did not migrate");
+                    check(q.status().contains("clockParked=0 ") && q.status().contains("clockYielding=0 "),
+                            "handoff or timer survived retirement");
+                    // Reusing the same key must not let the old timer wake a
+                    // new resident behind the still-running left neighbour.
+                    var fresh=q.simulate(pos("w",1),0,n->n+1,1).orElseThrow();
+                    var control=q.simulate(pos("w",14),0,n->n+1,4).orElseThrow();
+                    until(()->!control.snapshot().attached(),"turn cleanup blocked remote steps");
+                    check(q.status().contains("clockYieldExpired=0") && fresh.snapshot().ticks()==0,
+                            "stale expiry touched a reused key");
+                    if(action!=Turn.STOP)check(order.contains("right"),"releasing a turn stranded its follower");
+                    else check(order.isEmpty(),"old follower started after stop");
+                    left2.countDown();right2.countDown();
+                    until(()->q.stats().cells()==0 && !fresh.snapshot().attached(),"reused turn failed to finish");
+                    check(order.contains("migrated")==(action==Turn.MIGRATE),"migration outcome");
+                    check(fresh.snapshot().ticks()==1 && b.snapshot().ticks()==(action==Turn.MIGRATE?1:0),
+                            "wrong generation after turn retirement");
+                    check(q.status().contains("clockParked=0 clockTurns=0 "),"retirement leaked reservations");
+                    return;
+                }
+                boolean holdLeft=action==Turn.EXPIRE;
+                if(holdLeft) {
+                    until(()->!order.isEmpty(),"bounded turn blocked unrelated work indefinitely");
+                    check("right".equals(order.peek()),"middle overlapped stalled outer step");
+                    check(q.status().contains("clockYieldExpired=1"),"missing expiry");
+                    right2.countDown();
+                    until(()->!c.snapshot().attached(),"right failed to finish independently");
+                }
+                left2.countDown();
+                until(()->!b.snapshot().attached() || !order.isEmpty(),"middle never received a turn");
+                if(!holdLeft)check("middle".equals(order.peek()),"alternating blockers starved the middle cell");
+                right2.countDown();
+                until(()->!a.snapshot().attached() && !b.snapshot().attached() && !c.snapshot().attached()
+                        && q.stats().cells()==0,"turn cleanup");
+                check(List.copyOf(order).equals(holdLeft?List.of("right","middle"):List.of("middle","right")),
+                        "wrong order or simultaneous neighbours");
+                check(a.snapshot().ticks()==2 && b.snapshot().ticks()==1 && c.snapshot().ticks()==2 && far.snapshot().ticks()==3,
+                        "lost or repeated steps");
+                check(q.status().contains("clockParked=0 clockTurns=0 ") &&
+                        q.status().contains("clockYielding=0 clockYieldWindows=1 "),"stale priority");
+            } finally {
+                left1.countDown();left2.countDown();right1.countDown();right2.countDown();
+            }
+        }
+    }
+
+    private void alternate() throws Exception {
+        var gate = new CountDownLatch(1);
+        var entered = new CountDownLatch(1);
+        var seen = new ConcurrentLinkedQueue<Integer>();
+        var overlap = new AtomicBoolean();
+        var tasks = new ArrayList<IndependentRegions<String>.Resident<Integer>>();
+        var inside = new AtomicInteger();
+        try(var pool=new IndependentRegions<String>(4,1,64,32,Thread.currentThread().getThreadGroup())) {
+            try {
+                for(int id=0;id<4;id++){
+                    int here=id;
+                    tasks.add(pool.simulate(new RegionMailbox.Location<>("w",id/2,id%2),0,n->{
+                        if(inside.incrementAndGet()!=1)overlap.set(true);
+                        if(here==0 && n==0){entered.countDown();hold(gate);}
+                        seen.add(here);
+                        inside.decrementAndGet();
+                        return n+1;
+                    },6).orElseThrow());
+                    if(id==0)check(entered.await(2,TimeUnit.SECONDS),"first writer missed");
+                    else until(()->pool.stats().conflicts()>=here,"neighbour did not park in order");
+                }
+                gate.countDown();
+                until(()->pool.stats().cells()==0,"cluster failed to retire");
+                check(!overlap.get()&&seen.size()==24,"overlap in four-way conflict");
+                check(new ArrayList<>(seen).subList(0,4).equals(List.of(0,1,2,3)),"initial FIFO order lost "+seen);
+                for(var job:tasks)check(job.snapshot().ticks()==6 && job.snapshot().value()==6,"lost conflict step");
+            } finally { gate.countDown(); }
+        }
+    }
+
+    // Many contending rings, including diagonal conflicts, wrap through
+    // several generations of links. Validate actual concurrent entry, not
+    // just counters reported by the scheduler.
+    private void contestedGrid() throws Exception {
+        final int side=11,steps=5;
+        var active=new HashSet<Integer>();
+        var failures=new AtomicInteger();
+        var jobs=new ArrayList<IndependentRegions<String>.Resident<Integer>>();
+        try(var pool=new IndependentRegions<String>(8,1,512,64,Thread.currentThread().getThreadGroup())){
+            for(int i=0;i<side*side;i++){
+                int index=(i*53)%(side*side),x=index%side,z=index/side;
+                var pos=new RegionMailbox.Location<>("w",x-5,z-5);
+                jobs.add(pool.simulate(pos,0,n->{
+                    synchronized(active) {
+                        for(int k:active)if(Math.abs(k%side-x)<=1&&Math.abs(k/side-z)<=1)failures.incrementAndGet();
+                        if(!active.add(index))failures.incrementAndGet();
+                    }
+                    java.util.concurrent.locks.LockSupport.parkNanos(300_000L);
+                    synchronized(active){if(!active.remove(index))failures.incrementAndGet();}
+                    return n+1;
+                },steps).orElseThrow());
+            }
+            until(()->pool.stats().cells()==0,"parked grid did not drain");
+            check(failures.get()==0&&active.isEmpty(),"contested halo overlap");
+            check(pool.residents().ticks()==(long)side*side*steps,"incorrect accepted step count");
+            for(var job:jobs)check(!job.snapshot().attached()&&job.snapshot().value()==steps,"lost queued pulse");
+            check(pool.status().contains("clockParked=0 clockTurns=0 "),"leaked waiter after last release");
+        }
     }
 
     private void isolated() throws Exception {

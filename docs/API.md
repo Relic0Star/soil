@@ -1,6 +1,6 @@
 # Forge 模组接入指南
 
-RegionForge 0.3.7 的公开入口是 `dev.regionforge.api.RegionScheduler` 和 `RegionTask`。目标环境为 Minecraft 1.20.1、Forge 47.4.32、Java 17 专用服。开发时使用 `build/regionforge-1.20.1-0.3.7-dev.jar`，运行时使用无 `-dev` 后缀的重映射成品。不要把 RegionForge 类打进另一个模组的 JAR。
+RegionForge 0.4.4 的公开入口是 `dev.regionforge.api.RegionScheduler` 和 `RegionTask`。目标环境为 Minecraft 1.20.1、Forge 47.4.32、Java 17 专用服。开发时使用 `build/regionforge-1.20.1-0.4.4-dev.jar`，运行时使用无 `-dev` 后缀的重映射成品。不要把 RegionForge 类打进另一个模组的 JAR。
 
 ## 选择调度方式
 
@@ -208,6 +208,6 @@ public final class DistanceExample {
 
 ## 容量和诊断
 
-普通入口容量为 8,192 个排队任务，每刻最多取 512 个。独立入口限制为 8,192 个未结束任务，每刻分别最多接收 512 个和处理 512 个完成项。内置熔炉及掉落物搜索也使用独立入口。每个活跃单元的目标周期为 50 毫秒，每次先推进该单元的常驻时钟，再处理至多 256 个普通独立任务。常驻状态全服另限 8,192 个，其中最多 4,096 个营火。相邻单元包含斜角，不能同时执行。工作线程被占满时，远区也会等待。该调度器不提供持久化队列、固定时延或跨重启恢复保证。
+普通入口容量为 8,192 个排队任务，每刻最多取 512 个。独立入口限制为 8,192 个未结束任务，每刻分别最多接收 512 个和处理 512 个完成项。内置熔炉及掉落物搜索也使用独立入口。每个活跃单元的目标周期为 50 毫秒，每次先推进该单元的常驻时钟，再处理至多 256 个普通独立任务。常驻状态全服另限 8,192 个，其中最多 4,096 个营火。相邻单元包含斜角，不能同时执行。与运行中或已获准单元发生冲突时，等待者只登记一次。释放后按原登记顺序检查能否运行。仍被其他邻区挡住时转交给该邻区，无需定时轮询。若已等满 50 毫秒并至少两次转给运行中的邻区，可暂缓相邻的新任务，让现有任务有机会同时退出。该单元获准运行、解绑或移走最后一个任务时撤销暂缓。否则单次 50 毫秒超时任务会释放等待者，线程池饱和时超时任务本身也可能推迟。工作线程被占满时，远区也会等待。该调度器不提供持久化队列、固定时延或跨重启恢复保证。
 
 `regionforge status` 中的 `modPending`、`modCommitted`、`modSkipped`、`modRejected`、`modErrors` 对应普通入口，`clockPending`、`clockSteps`、`clockSkipped`、`clockRejected`、`clockErrors` 对应独立时钟。`regionforge regions` 可查看单元位置和耗时。接入纯数据任务不要求把模组加入 `trusted-mods`。

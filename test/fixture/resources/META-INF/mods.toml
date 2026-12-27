@@ -9,6 +9,6 @@ description='''Runs only with the rfprobe test command, and is not shipped with 
 [[dependencies.regionforgeprobe]]
 modId="regionforge"
 mandatory=true
-versionRange="[0.3.7,0.4.0)"
+versionRange="[0.4.4,0.5.0)"
 ordering="AFTER"
 side="SERVER"

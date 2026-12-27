@@ -13,12 +13,35 @@ import java.util.stream.*;
 class Build {
     static final String VERSION = "1.20.1-47.4.32";
     static final String MCP = "1.20.1-20230612.114412";
-    static final String RELEASE = "regionforge-1.20.1-0.3.7";
+    static final String RELEASE = "regionforge-1.20.1-0.4.4";
     static final Path BUILD = Path.of("build").toAbsolutePath().normalize();
     static final Path JAVA = Path.of(System.getProperty("java.home"), "bin", "java");
     static final Path GAME = BUILD.resolve("local-named.jar");
     static final Path MAP = BUILD.resolve("srg-to-official.tsrg");
     static Path libs, forge, patched, universal, srg, renamer, srgUtils;
+
+    // Forge rejects an empty Maven range during mod discovery. Check the
+    // actual test JAR before launching any of the integration servers.
+    static void checkProbe(Path file) throws IOException {
+        String v = RELEASE.substring(RELEASE.lastIndexOf('-')+1);
+        String[] parts = v.split("\\.");
+        String end = parts[0]+"."+(Integer.parseInt(parts[1])+1)+".0";
+        String required = "versionRange=\"["+v+","+end+")\"";
+        try (var jar = new JarFile(file.toFile())) {
+            var entry = jar.getEntry("META-INF/mods.toml");
+            if (entry == null) throw new IOException("Missing integration probe metadata");
+            try (var in = new BufferedReader(new InputStreamReader(jar.getInputStream(entry), java.nio.charset.StandardCharsets.UTF_8))) {
+                boolean dependency = false;
+                for (String line; (line = in.readLine()) != null;) {
+                    line = line.trim();
+                    if (line.startsWith("[")) dependency = false;
+                    if (line.equals("modId=\"regionforge\"")) dependency = true;
+                    if (dependency && line.equals(required)) return;
+                }
+            }
+        }
+        throw new IOException("Unexpected RegionForge test dependency. Expected "+required);
+    }
 
     static Path require(Path p) {
         if (!Files.isRegularFile(p)) throw new IllegalArgumentException("Missing file: " + p);
@@ -180,6 +203,7 @@ class Build {
             tool("map-fixture", "-jar", renamer.toString(), "--input", dev.toString(), "--output", testMod.toString(),
                     "--names", MAP.toString(), "--reverse", "--lib", GAME.toString(), "--lib", universal.toString(),
                     "--lib", named.toString(), "--threads", "2");
+            checkProbe(testMod);
             System.out.println("Built test mod " + testMod);
         }
     }

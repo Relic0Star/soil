@@ -32,10 +32,15 @@ public final class EngineTest {
         assertions += new SpawnGridTest().run();
         assertions += new DispatchTunerTest().run();
         assertions += new WalkSectionTest().run();
+        assertions += new SupportBoxTest().run();
+        assertions += new DryVolumeTest().run();
+        assertions += new PaletteCountsTest().run();
+        assertions += new PackedSectionTest().run();
         assertions += new ResidentTest().run();
         assertions += new SectionOrderTest().run();
         assertions += new PacketModeTest().run();
         assertions += new LandingOrderTest().run();
+        assertions += new ChunkDeltaTest().run();
         assertions += new BlockPagesTest().run();
         System.out.println("PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation");
         System.out.println("PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges");
@@ -49,6 +54,7 @@ public final class EngineTest {
         assertions += new TrackingFrameTest().run();
         assertions += new CompatibilityTest().run();
         settings();
+        settingsFiles();
         System.out.println("PASS " + assertions + " assertions");
     }
     private static void regions() {
@@ -261,15 +267,20 @@ public final class EngineTest {
         var pool = new DecodePool(2, owner.getThreadGroup(), callbacks);
         try {
             var futures = new ArrayList<CompletableFuture<Integer>>();
+            var prepared = new AtomicInteger();
             for (int i = 0; i < 6; i++) {
                 futures.add(pool.submit(() -> {
                     start.countDown();
                     await(release);
                     return done.incrementAndGet();
+                }, value -> {
+                    if (Thread.currentThread()==owner || value<=0) throw new AssertionError("owner did preparation");
+                    prepared.incrementAndGet();
                 }));
             }
             check(start.await(3,TimeUnit.SECONDS), "Decoders did not overlap");
-            check(pool.submit(Thread::currentThread).get() == owner, "Full queue did not apply backpressure");
+            check(pool.submit(Thread::currentThread, v->{throw new AssertionError("inline preparation");}).get()
+                    ==owner,"Full queue did not apply backpressure");
             var relay = futures.get(0).thenApply(value -> Thread.currentThread().getName());
             futures.get(2).cancel(false); // the buffer must still be read and closed
             release.countDown();
@@ -279,6 +290,7 @@ public final class EngineTest {
             expect(CompletionException.class, failed::join);
             pool.close();
             check(done.get() == 6, "Queued decode lost during completion/cancellation");
+            check(prepared.get()==6,"preparation stays on the bounded decoder");
             check(pool.submit(Thread::currentThread).get() == owner, "Late read dropped");
             check(pool.status().contains("decodePeak=2") && pool.status().contains("decodeErrors=1"), "Decode stats");
         } finally {
@@ -287,6 +299,33 @@ public final class EngineTest {
             callbacks.shutdownNow();
         }
         System.out.println("PASS concurrent decoding, saturation, callback isolation, failure and shutdown");
+    }
+    private static void settingsFiles() throws Exception {
+        var folder=java.nio.file.Files.createTempDirectory("regionforge-config-");
+        var file=folder.resolve("regionforge.properties");
+        try {
+            var defaults=Settings.load(file);
+            check(defaults.enabled() && defaults.paletteCounts() && defaults.skipStoredHeights(),"first launch");
+            for (String prefix : List.of("",String.valueOf((char)0xfeff))) {
+                String config=prefix+"enabled=false\r\nworkers=3\r\n# 中文\r\n";
+                java.nio.file.Files.writeString(file,config);
+                var read=Settings.load(file);
+                check(!read.enabled() && read.workers()==3,"the first policy survives a UTF-8 BOM");
+                check(java.nio.file.Files.readString(file).equals(config),"do not rewrite a valid policy");
+            }
+            for (String bad : List.of("\0\0","enabled=false\nworkers=1\n\0","\0enabled=false\n",
+                    "# "+(char)0xfeff+"\n"+(char)0xfeff+"enabled=false\n")) {
+                java.nio.file.Files.writeString(file,bad);
+                boolean rejected=false;
+                try { Settings.load(file); }
+                catch (java.io.IOException | IllegalArgumentException expected) { rejected=true; }
+                check(rejected && java.nio.file.Files.readString(file).equals(bad),"reject damaged policy without replacing it");
+            }
+            System.out.println("PASS UTF-8 configuration, BOM, corrupt files and retained original policy");
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(folder);
+        }
     }
     private static void settings(){
         var p=new Properties();
@@ -337,6 +376,41 @@ public final class EngineTest {
         var timedDispatch = new Properties();
         timedDispatch.setProperty("adaptive-entity-batches","true");
         check(Settings.parse(timedDispatch,8).adaptiveDispatch(),"enable entity timing");
+        check(a.paletteCounts() && !Settings.disabled().paletteCounts(),"palette count defaults");
+        var paletteGate=new Properties();
+        paletteGate.setProperty("section-palette-counts","false");
+        var withoutPalette=Settings.parse(paletteGate,8);
+        check(!withoutPalette.paletteCounts() && withoutPalette.blockPages() && withoutPalette.drySectionScan(),"independent palette switch");
+        check(a.prepareCounts() && !Settings.disabled().prepareCounts(),"prepared count defaults");
+        var detached=new Properties();
+        detached.setProperty("prepare-section-counts","false");
+        var direct=Settings.parse(detached,8);
+        check(!direct.prepareCounts() && direct.paletteCounts() && direct.chunkReads() &&
+                direct.skipStoredHeights(),"independent detached count switch");
+        check(a.skipStoredHeights() && !Settings.disabled().skipStoredHeights(),"stored heightmap defaults");
+        var heightGate=new Properties();
+        heightGate.setProperty("skip-stored-heightmaps","false");
+        var withVanillaHeights=Settings.parse(heightGate,8);
+        check(!withVanillaHeights.skipStoredHeights() && withVanillaHeights.paletteCounts()
+                && withoutPalette.skipStoredHeights(),"independent heightmap switch");
+        check(a.drySectionScan() && !Settings.disabled().drySectionScan(),"dry section defaults");
+        var sectionGate=new Properties();
+        sectionGate.setProperty("dry-section-filter","false");
+        var withoutDry=Settings.parse(sectionGate,8);
+        check(!withoutDry.drySectionScan() && withoutDry.movementScan() && withoutDry.emptyFluidFinish(),"separate fluid guards");
+        check(a.movementScan() && !Settings.disabled().movementScan(),"collision scan defaults");
+        var movements=new Properties();
+        movements.setProperty("movement-block-search","false");
+        var limited=Settings.parse(movements,8);
+        check(!limited.movementScan() && limited.chunkDelta() && limited.supportLookup(),"movement lookup independent");
+        check(a.chunkDelta() && !Settings.disabled().chunkDelta(), "watch delta defaults");
+        Properties stockMove = new Properties();
+        stockMove.setProperty("chunk-watch-delta","false");
+        check(!Settings.parse(stockMove,8).chunkDelta(), "watch delta override");
+        check(a.supportLookup() && !Settings.disabled().supportLookup(), "support search default");
+        Properties stockSupport = new Properties();
+        stockSupport.setProperty("supporting-block-search","false");
+        check(!Settings.parse(stockSupport,8).supportLookup(), "support override");
         check(a.emptyFluidFinish() && !Settings.disabled().emptyFluidFinish(),"dry finish default");
         Properties stockFluids = new Properties();
         stockFluids.setProperty("empty-fluid-finish","false");
@@ -364,7 +438,7 @@ public final class EngineTest {
         check(!Settings.parse(tracking, 8).fastTracking(), "tracking is independently switchable");
         check(!Settings.disabled().circuits() && !Settings.disabled().randomTicks(), "disabled live callbacks");
         for (String key : List.of("entity-ticks","idle-villagers","independent-tasks","independent-item-merges","independent-furnaces",
-                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish")) {
+                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish","supporting-block-search","chunk-watch-delta","movement-block-search","dry-section-filter","section-palette-counts","skip-stored-heightmaps","prepare-section-counts")) {
             p.clear(); p.setProperty(key,"unsafe");
             expect(IllegalArgumentException.class,()->Settings.parse(p,8));
         }

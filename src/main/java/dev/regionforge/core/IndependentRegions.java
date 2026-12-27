@@ -33,6 +33,15 @@ public final class IndependentRegions<D> implements AutoCloseable {
     private final int capacity, budget, cellSize;
     private final Map<Key<D>, Lane> lanes = new HashMap<>();
     private final Set<Key<D>> active = new HashSet<>();
+    // Only a turn that can actually run reserves its immediate neighbours.
+    // Each parked lane registers with just one blocker, with no retry timer.
+    private final Set<Key<D>> reservations = new HashSet<>();
+    // A cell passed repeatedly between active neighbours can otherwise
+    // starve. A turn lasts at most one extra target period before expiry
+    // becomes runnable. It never holds a worker or depends on an owner tick.
+    private final Set<Key<D>> yielding = new HashSet<>();
+    private int parked;
+    private long handoffs, yieldWindows, yieldExpired;
     private final Set<Entry> live = new LinkedHashSet<>();
     private final Set<Resident<?>> residents = new LinkedHashSet<>();
     private long residentTicks, migrations, stale, residentFailures, residentRejected;
@@ -71,10 +80,19 @@ public final class IndependentRegions<D> implements AutoCloseable {
             return roster;
         }
         ScheduledFuture<?> wakeup;
+        Lane blocker;
+        ArrayList<Lane> followers;
+        long ticket, waitingSince;
+        int redirects;
+        long window;
+        ScheduledFuture<?> expiry;
         long next, ticks, cost, worst;
         boolean busy;
         Lane(Key<D> key) { this.key = key; }
         View<D> view() { return new View<>(key, ticks, cost, worst, waiting.size() + members.size(), busy); }
+        void kick() {
+            if (!busy && wakeup == null && blocker == null) schedule(0);
+        }
         void schedule(long delay) {
             wakeup = executor.schedule(() -> pulse(this), Math.max(0L, delay), TimeUnit.NANOSECONDS);
         }
@@ -120,7 +138,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
             binding = () -> advance(generation);
             lane.add(binding);
             published = new Snapshot<>(key, generation, ticks, value, true, null);
-            if (!lane.busy && lane.wakeup == null) lane.schedule(0);
+            lane.kick();
         }
 
         private void advance(long generation) {
@@ -329,18 +347,92 @@ public final class IndependentRegions<D> implements AutoCloseable {
                 if (!live.contains(entry)) continue;
                 Lane lane = lanes.computeIfAbsent(key, Lane::new);
                 lane.waiting.addLast(entry);
-                if (!lane.busy && lane.wakeup == null) lane.schedule(0);
+                lane.kick();
             }
         }
     }
 
-    private boolean conflicts(Key<D> key) {
-        // At most 'workers' entries, independent of the number of loaded chunks.
-        for (var other : active) {
-            if (Objects.equals(key.dimension(), other.dimension()) && Math.abs((long) key.x() - other.x()) <= 1
-                    && Math.abs((long) key.z() - other.z()) <= 1) return true;
+    private Lane neighbour(Key<D> key, Set<Key<D>> occupied) {
+        if (occupied.isEmpty()) return null;
+        for (var other : occupied) {
+            if (Objects.equals(key.dimension(), other.dimension()) && Math.abs((long)key.x()-other.x()) <= 1
+                    && Math.abs((long)key.z()-other.z()) <= 1) return lanes.get(other);
         }
-        return false;
+        return null;
+    }
+
+    // A-X-B: A and B can overlap each other indefinitely. After X has
+    // waited a period AND changed running blockers twice, let the active
+    // neighbours finish without immediately admitting another neighbour.
+    // A lone blocked A never prevents B from running. If the last active
+    // neighbour stalls, one timeout releases the courtesy waiters. There is
+    // no retry loop and two adjacent cells cannot both open a window.
+    private void beginYield(Lane lane) {
+        long id = ++yieldWindows;
+        lane.window = id;
+        lane.redirects = 0;
+        yielding.add(lane.key);
+        lane.expiry = executor.schedule(() -> {
+            synchronized (lock) {
+                if (lane.expiry == null || lane.window != id) return;
+                lane.expiry = null;
+                yielding.remove(lane.key);
+                yieldExpired++;
+                handoff(lane);
+            }
+        }, PERIOD, TimeUnit.NANOSECONDS);
+    }
+
+    private void endYield(Lane lane) {
+        if (lane.expiry == null) return;
+        lane.expiry.cancel(false);
+        lane.expiry = null;
+        yielding.remove(lane.key);
+    }
+
+    // Called with the scheduler lock held. Each queue contains at most
+    // eight distinct adjacent cells. Keep the original ticket when another
+    // running neighbour prevents a handoff. Never enqueue a worker to wait.
+    private boolean park(Lane lane) {
+        Lane blocker = neighbour(lane.key,active);
+        if (blocker == null) blocker = neighbour(lane.key,reservations);
+        if (blocker == null && lane.expiry == null) blocker = neighbour(lane.key,yielding);
+        if (blocker == null) return false;
+        if (lane.blocker == null) {
+            lane.ticket = ++conflicts;
+            lane.waitingSince = System.nanoTime();
+            lane.redirects = 0;
+            parked++;
+        } else if (blocker.busy && lane.expiry == null && ++lane.redirects >= 2
+                && System.nanoTime()-lane.waitingSince >= PERIOD && neighbour(lane.key,yielding) == null) {
+            beginYield(lane);
+        }
+        lane.blocker = blocker;
+        if (blocker.followers == null) blocker.followers = new ArrayList<>(4);
+        var waiters = blocker.followers;
+        int at = waiters.size();
+        while (at > 0 && waiters.get(at-1).ticket > lane.ticket) at--;
+        waiters.add(at,lane);
+        return true;
+    }
+
+    private void handoff(Lane former) {
+        var waiters = former.followers;
+        if (waiters == null || waiters.isEmpty()) return;
+        for (var lane : waiters) {
+            if (park(lane)) continue;
+            // The reservation now protects this turn. Keep the followers
+            // attached until this cell finishes or gives up the reservation.
+            endYield(lane);
+            lane.blocker = null;
+            parked--;
+            // Reserve before scheduling. A long step may already be due to
+            // run again, but it cannot overtake the neighbour it just freed.
+            reservations.add(lane.key);
+            handoffs++;
+            lane.schedule(0);
+        }
+        waiters.clear();
     }
 
     private void pulse(Lane lane) {
@@ -351,11 +443,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
             if (closed || !enabled || lanes.get(lane.key) != lane) return;
             lane.wakeup = null;
             if (lane.waiting.isEmpty() && lane.members.isEmpty()) { retire(lane); return; }
-            if (conflicts(lane.key)) {
-                conflicts++;
-                lane.schedule(2_000_000L);
-                return;
-            }
+            if (!reservations.remove(lane.key) && park(lane)) return;
             lane.busy = true;
             active.add(lane.key);
             peak = Math.max(peak, active.size());
@@ -381,6 +469,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
             long end = System.nanoTime();
             lane.busy = false;
             active.remove(lane.key);
+            handoff(lane);
             lane.cost = end - start;
             lane.worst = Math.max(lane.worst, lane.cost);
             longest = Math.max(longest, lane.cost);
@@ -412,6 +501,14 @@ public final class IndependentRegions<D> implements AutoCloseable {
 
     private void retire(Lane lane) {
         lanes.remove(lane.key, lane);
+        if (lane.blocker != null) {
+            lane.blocker.followers.remove(lane);
+            lane.blocker = null;
+            parked--;
+        }
+        endYield(lane);
+        reservations.remove(lane.key);
+        handoff(lane);
         history.put(lane.key, lane.view());
         if (history.size() > 32) history.remove(history.keySet().iterator().next());
     }
@@ -444,6 +541,13 @@ public final class IndependentRegions<D> implements AutoCloseable {
             enabled = value;
             if (enabled) return;
             stopGeneration++;
+            parked = 0;
+            reservations.clear();
+            for (var lane : lanes.values()) {
+                endYield(lane);
+                lane.blocker = null;
+                if (lane.followers != null) lane.followers.clear();
+            }
             for (var resident : List.copyOf(residents)) resident.detach(null);
             rest = new ArrayList<>(live);
             live.clear();
@@ -491,11 +595,24 @@ public final class IndependentRegions<D> implements AutoCloseable {
         }
     }
     public String status() {
-        var s = stats();
+        Stats s;
+        int sleeping, turns, windows;
+        long woken, opened, expired;
+        synchronized (lock) {
+            s = stats();
+            sleeping = parked;
+            turns = reservations.size();
+            woken = handoffs;
+            windows = yielding.size();
+            opened = yieldWindows;
+            expired = yieldExpired;
+        }
         return "clockCells=" + s.cells() + " clockBusy=" + s.running() + " clockPeak=" + s.peak()
                 + " clockPulses=" + s.pulses() + " clockSteps=" + s.steps() + " clockPending=" + s.pending()
                 + " clockCommitted=" + s.committed() + " clockSkipped=" + s.skipped()
-                + " clockErrors=" + s.failed() + " clockRejected=" + s.rejected() + " clockConflicts=" + s.conflicts();
+                + " clockErrors=" + s.failed() + " clockRejected=" + s.rejected() + " clockConflicts=" + s.conflicts()
+                + " clockParked=" + sleeping + " clockTurns=" + turns + " clockHandoffs=" + woken
+                + " clockYielding=" + windows + " clockYieldWindows=" + opened + " clockYieldExpired=" + expired;
     }
     public boolean terminated() { return terminated || executor.isTerminated(); }
 

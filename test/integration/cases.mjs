@@ -1,5 +1,5 @@
 // A reproducible set of experiments. Paths are relative to the test workspace.
-export function cases(prefix='r37') {
+export function cases(prefix='r44') {
     if (!/^[a-z0-9-]{1,30}$/.test(prefix)) throw Error('Invalid test profile prefix');
     const all=[];
     const add=(id,fixture,script,mode,options=[],audit=null) => {
@@ -37,6 +37,29 @@ export function cases(prefix='r37') {
         add(id,fixture,'crossover',mode,[String(n),'--dispatch'],'crossover');
     add('cpu','v2-main','cpu','auto');
     add('cpu-guard','v2-api','cpu','guard');
+    add('palette','v2-main','palette','auto');
+    add('palette-off','v2-nocount','palette','disabled');
+    add('heightmaps-off','v2-noheights','palette','auto',['--vanilla-heights']);
+    add('prepared-off','v2-noprepare','palette','auto',['--no-prepare']);
+    add('prepared-direct','v2-directread','palette','auto',['--direct-read']);
+    add('palette-guard','v2-api','palette','guard');
+    add('palette-base','clean','palette','baseline');
+    add('drybox','v2-main','drybox','auto');
+    add('drybox-off','v2-nodry','drybox','disabled');
+    add('drybox-guard','v2-api','drybox','guard');
+    add('drybox-base','clean','drybox','baseline');
+    add('sweep','v2-main','sweep','auto');
+    add('sweep-off','v2-nosweep','sweep','disabled');
+    add('sweep-guard','v2-api','sweep','guard');
+    add('sweep-base','clean','sweep','baseline');
+    add('watch','v2-main','watch','auto');
+    add('watch-off','v2-nodelta','watch','disabled');
+    add('watch-guard','v2-api','watch','guard');
+    add('watch-base','clean','watch','baseline');
+    add('support','v2-main','support','auto');
+    add('support-off','v2-nosupport','support','disabled');
+    add('support-guard','v2-api','support','guard');
+    add('support-base','clean','support','baseline');
     add('fluids','v2-main','fluids','auto');
     add('fluids-off','v2-nofluid','fluids','disabled');
     add('fluids-guard','v2-api','fluids','guard');
