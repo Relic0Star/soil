@@ -1,0 +1,80 @@
+{
+  "mode": "probe",
+  "world": "rf-steps-r38t-steps-immediate",
+  "profile": "r38t-steps-immediate",
+  "mods": [
+    "regionforge-1.20.1-0.3.8.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.8.jar": "d0087a1093c5860a7abc39848324cad65c04f216b71617dfb13becaa2149639a",
+    "regionforgeprobe.jar": "fdcd183e335b156e228287af4f5cf9a7ac474b560d49138bf639eb2f209cf8e8"
+  },
+  "runs": [
+    {
+      "cases": [
+        {
+          "policy": "auto",
+          "action": "start",
+          "handoffs": 284,
+          "batched": false,
+          "rounds": 76,
+          "peak": 4,
+          "workers": 16,
+          "errors": 0,
+          "positions": 16
+        },
+        {
+          "policy": "auto",
+          "action": "cancel",
+          "handoffs": 284,
+          "batched": false,
+          "rounds": 80,
+          "peak": 4,
+          "workers": 16,
+          "errors": 0,
+          "positions": 16
+        },
+        {
+          "policy": "safe",
+          "action": "start",
+          "handoffs": 0,
+          "batched": false,
+          "rounds": 0,
+          "peak": 4,
+          "workers": 0,
+          "errors": 0,
+          "positions": 16
+        },
+        {
+          "policy": "off",
+          "action": "start",
+          "handoffs": 0,
+          "batched": false,
+          "rounds": 0,
+          "peak": 4,
+          "workers": 0,
+          "errors": 0,
+          "positions": 16
+        },
+        {
+          "policy": "auto",
+          "action": "start",
+          "handoffs": 284,
+          "batched": false,
+          "rounds": 72,
+          "peak": 4,
+          "workers": 16,
+          "errors": 0,
+          "positions": 16
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "trusted-mods=regionforgeprobe",
+    "workers=4",
+    "min-entities=4",
+    "owner-batching=false"
+  ]
+}

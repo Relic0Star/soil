@@ -44,7 +44,7 @@ final class WalkSectionTest {
             boolean expected=(i-1>>4)==(i+1>>4)&&(j-1>>4)==(j+1>>4)&&(k-1>>4)==(k+1>>4);
             check(WalkSection.interior(i,j,k)==expected);
         }
-        var same=new WalkSection.Witness();
+        var same=new StartupCheck();
         AtomicInteger tickets=new AtomicInteger();
         ExecutorService pool=Executors.newFixedThreadPool(8);
         try{
@@ -60,13 +60,13 @@ final class WalkSectionTest {
         check(tickets.get()==128 && same.checked()==128 && same.ready() && !same.checkNext() && same.healthy());
         // The last outstanding check can be the one that fails. Reservation
         // and a successful return on the other workers don't authorize use.
-        var tail=new WalkSection.Witness();
+        var tail=new StartupCheck();
         for(int k=0;k<128;k++)check(tail.checkNext());
         for(int k=0;k<127;k++)tail.complete(true);
         check(tail.checked()==127 && tail.healthy() && !tail.ready() && !tail.checkNext());
         tail.complete(false);
         check(tail.checked()==128 && !tail.healthy() && !tail.ready() && !tail.checkNext());
-        var bad=new WalkSection.Witness();
+        var bad=new StartupCheck();
         check(bad.checkNext());
         bad.complete(false);
         check(!bad.healthy() && !bad.ready() && bad.checked()==1 && !bad.checkNext());

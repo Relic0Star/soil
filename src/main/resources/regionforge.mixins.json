@@ -13,6 +13,7 @@
     "LevelClockMixin",
     "RegionStorageAccess",
     "RegionInputMixin",
+    "SupportingBlockMixin",
     "ReadMixin",
     "PortalMixin",
     "EndPortalMixin",

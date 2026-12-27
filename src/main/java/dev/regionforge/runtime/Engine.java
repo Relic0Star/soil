@@ -65,8 +65,11 @@ public final class Engine implements AutoCloseable {
     private final LongAdder orderedTransfers = new LongAdder(), orderedChunks = new LongAdder();
     private final LongAdder fastPackets = new LongAdder(), fastPacketBytes = new LongAdder();
     private final LongAdder sectionQueries = new LongAdder();
-    private final WalkSection.Witness walkWitness = new WalkSection.Witness();
-    private volatile boolean permitWalk, permitDry;
+    private final StartupCheck walkWitness = new StartupCheck();
+    private volatile boolean permitWalk, permitDry, permitSupport;
+    private final StartupCheck supportCheck = new StartupCheck();
+    private final LongAdder supportFast = new LongAdder(), supportRegional = new LongAdder(),
+            supportFallback = new LongAdder();
     private final LongAdder dryFinishes = new LongAdder(), regionalDry = new LongAdder();
     private final LongAdder walkFast = new LongAdder(), walkRegional = new LongAdder(), walkFallback = new LongAdder();
     private final LongAdder spawnAny = new LongAdder(), spawnLists = new LongAdder();
@@ -104,6 +107,7 @@ public final class Engine implements AutoCloseable {
         permitSpawnFilter = settings.spawnCandidates();
         permitWalk = settings.walkNeighbours();
         permitDry = settings.emptyFluidFinish();
+        permitSupport = settings.supportLookup();
         permitSections = settings.sectionQueries();
         permitFastPackets = settings.fastPackets();
         permitCenterFirst = settings.centerFirst();
@@ -280,6 +284,15 @@ public final class Engine implements AutoCloseable {
     public boolean goalFilter() {
         return vanillaTracking && permitGoalFilter && enabled && !closed.get();
     }
+    public boolean supportLookup() {
+        return vanillaTracking && permitSupport && enabled && !closed.get() && supportCheck.healthy();
+    }
+    public StartupCheck supportCheck() { return supportCheck; }
+    public void supportFast(boolean regional) {
+        supportFast.increment();
+        if (regional) supportRegional.increment();
+    }
+    public void supportFallback() { supportFallback.increment(); }
     public boolean emptyFluidFinish() {
         return vanillaTracking && permitDry && enabled && !closed.get();
     }
@@ -290,7 +303,7 @@ public final class Engine implements AutoCloseable {
     public boolean walkNeighbours() {
         return vanillaTracking && permitWalk && enabled && !closed.get() && walkWitness.healthy();
     }
-    public WalkSection.Witness walkWitness() { return walkWitness; }
+    public StartupCheck walkWitness() { return walkWitness; }
     public void walkFast(boolean region) {
         walkFast.increment();
         if (region) walkRegional.increment();
@@ -488,6 +501,7 @@ public final class Engine implements AutoCloseable {
         permitSpawnFilter = mode.equals("auto") && settings.spawnCandidates();
         permitWalk = mode.equals("auto") && settings.walkNeighbours();
         permitDry = mode.equals("auto") && settings.emptyFluidFinish();
+        permitSupport = mode.equals("auto") && settings.supportLookup();
         permitSections = mode.equals("auto") && settings.sectionQueries();
         permitFastPackets = mode.equals("auto") && settings.fastPackets();
         permitCenterFirst = mode.equals("auto") && settings.centerFirst();
@@ -539,6 +553,9 @@ public final class Engine implements AutoCloseable {
         result.add("centerFirst=" + centerFirst() + " orderedTransfers=" + orderedTransfers.sum() + " orderedChunks=" + orderedChunks.sum());
         result.add("fastPacketCompression=" + fastPackets() + " fastPackets=" + fastPackets.sum() + " fastPacketBytes=" + fastPacketBytes.sum());
         result.add("smallSectionQueries=" + sectionQueries() + " sectionQueries=" + sectionQueries.sum());
+        result.add("supportLookup=" + supportLookup() + " supportVerified=" + supportCheck.checked()
+                + " supportHealthy=" + supportCheck.healthy() + " supportFast=" + supportFast.sum()
+                + " supportRegional=" + supportRegional.sum() + " supportFallback=" + supportFallback.sum());
         result.add("fluidFinish=" + emptyFluidFinish() + " dryFinishes=" + dryFinishes.sum()
                 + " regionalDry=" + regionalDry.sum());
         result.add("walkNeighbours=" + walkNeighbours() + " walkVerified=" + walkWitness.checked()

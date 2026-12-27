@@ -26,6 +26,7 @@ export function validationData(model,data,legacyReads){
         '- 四处共 400 只牛，按 auto、safe、off、auto 切换。末次测量跨度 '+data.cpu.runs[0].phases.at(-1).windows[1].elapsedMs+' 毫秒，JVM 平均 '+data.cpu.runs[0].phases.at(-1).windows[1].jvmCores+' 个逻辑核，区域线程合计 '+data.cpu.runs[0].phases.at(-1).windows[1].regionCores+' 核。长窗包含之前的模式，独立复测时占用会变化。未批准探针时也可读到 CPU 数据。',
         '- 启用调度采样后，在 4 个围栏放入 512 只动物。两次自动模式各比较 16 对真实批次，2 线程分别选择'+choices(2)+'，4 线程分别选择'+choices(4)+'。在自动、安全、关闭、恢复、配置禁用及额外模组保护下，逐一核对每只动物的繁殖冷却变化量和经过的游戏刻，重启读档并核对全部 UUID。每批只执行一次，选择会随机器和负载变化。',
         '- 分别在测试模组和加入 Create 的环境执行 3 轮关闭。合计 '+[data.modes,data['modes-create']].flatMap(x=>x.runs[0].rounds).reduce((n,p)=>n+p.refused,0)+' 次完成回调能读取状态，但不能在关闭中再次开启时钟。关闭后没有残留任务，恢复后两种任务各自只写回一次。',
+        '- 脚下支撑方块测试每轮检查 52 头牛。自动模式启动后先核对 '+data.support.runs[0].rounds[0].checked+' 次原查找结果。两轮自动模式有 '+data.support.runs[0].rounds.reduce((n,p)=>n+p.supportRegional,0)+' 次查找在区域线程完成，'+data.support.runs[0].rounds.reduce((n,p)=>n+p.supportFallback,0)+' 次不适用的查找回到原流程。半砖、栅栏和移走脚下方块后的高度与空服相同。安全、关闭、手动禁用和额外模组对照均无命中。',
         '- 同一区域内，取消正在执行第一步的方块实体模拟。两组测试均延迟主线程轮询，已取消任务只进入一次计算且没有写回。同一方块实体的对照任务各自推进 4 步，主线程恢复后仅提交 1 次。',
         '- 每轮检查四处共 40 头牛的着火状态，并核对干地、入水和含水台阶上的摔落距离。岩浆仍会点燃牛。自动模式两轮有 '+data.fluids.runs[0].rounds.reduce((n,p)=>n+p.regionalDry,0)+' 次区域线程空表处理。安全模式、关闭、手动禁用和额外模组均无命中，原版空服通过同样的行为检查。',
         '- 4 个持小麦的协议客户端分别引导 8 只牛。普通地面和带障碍的区块边界上，四处均有牛抵达玩家附近。前 128 次可优化的检查逐次比对原版类型和最终游标，随后区域线程完成 '+data.walkers.runs[0].rounds.reduce((n,p)=>n+p.walkRegional,0)+' 次快速检查。另测安全与关闭模式、手动关闭、额外模组和空 Forge。',

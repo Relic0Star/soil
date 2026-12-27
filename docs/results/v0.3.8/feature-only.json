@@ -1,0 +1,47 @@
+{
+  "mode": "scoped",
+  "world": "rf-features-r38t-feature-only",
+  "profile": "r38t-feature-only",
+  "mods": [
+    "regionforge-1.20.1-0.3.8.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.8.jar": "d0087a1093c5860a7abc39848324cad65c04f216b71617dfb13becaa2149639a",
+    "regionforgeprobe.jar": "fdcd183e335b156e228287af4f5cf9a7ac474b560d49138bf639eb2f209cf8e8"
+  },
+  "runs": [
+    {
+      "checks": {
+        "dimensions": "regionforgeprobe",
+        "entities": "regionforgeprobe",
+        "scheduled": "regionforgeprobe",
+        "random": "regionforgeprobe",
+        "machines": "regionforgeprobe",
+        "hoppers": "regionforgeprobe",
+        "furnaces": "regionforgeprobe",
+        "campfires": "clear"
+      },
+      "profile": "strict",
+      "furnace": false,
+      "campfire": true,
+      "oven": 39,
+      "fire": 38,
+      "cookSteps": 0,
+      "campfireSteps": 28,
+      "liveTicks": 0,
+      "joined": 0
+    },
+    {
+      "oven": 45,
+      "fire": 44,
+      "ironIngot": true,
+      "cookedBeef": true
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "trusted-mods=",
+    "reviewed-mods.campfires=regionforgeprobe"
+  ]
+}

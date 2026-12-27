@@ -1,4 +1,4 @@
-# 构建和复现 0.3.7
+# 构建和复现 0.3.8
 
 ## 从空 Forge 服务端编译
 
@@ -18,7 +18,7 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.3.7-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.3.7.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.3.8-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.3.8.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -38,6 +38,7 @@ $profiles = [ordered]@{
   "v2-noentity" = "noentity"
   "v2-nosections" = "nosections"
   "v2-nopage" = "nopages"
+  "v2-nosupport" = "nosupport"
   "v2-nofluid" = "nofluid"
   "v2-nowalk" = "nowalk"
   "v2-nospawn" = "nospawn"
@@ -71,7 +72,9 @@ foreach ($name in $profiles.Keys) {
 
 ## 执行回归
 
-套件共 97 组。`modes` 和 `modes-create` 通过任务结束回调再次执行 `regionforge auto`，核对关闭期间仍可查看状态、嵌套切换失败、旧任务不写回，并确认恢复后新任务各自只提交一次。另用测试模组让主线程暂缓轮询，取消已进入第一步的任务，并确认同一个桶上的对照任务仍能推进四步。
+套件共 101 组。`modes` 和 `modes-create` 通过任务结束回调再次执行 `regionforge auto`，核对关闭期间仍可查看状态、嵌套切换失败、旧任务不写回，并确认恢复后新任务各自只提交一次。另用测试模组让主线程暂缓轮询，取消已进入第一步的任务，并确认同一个桶上的对照任务仍能推进四步。
+
+`support` 在相隔较远的四处放置 52 头牛，核对普通方块、四方交界、区块边缘、下半砖和栅栏的着地高度。移走部分实体脚下的方块后再次核对。检查启动比对、同进程模式切换和额外模组保护。
 
 `fluids` 在四处放置 40 头牛。每轮检查干地、水、含水台阶、岩浆和从干地进入水中的状态变化。核对火焰剩余时间与摔落距离，另有空 Forge、额外模组和手动关闭的对照。
 
@@ -100,22 +103,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r37
-node tools/Results.mjs --collect .work r37
+node test/integration/suite.mjs .work r38
+node tools/Results.mjs --collect .work r38
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r37/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r38/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r37 flight=verify4
+node tools/Results.mjs --collect .work r38 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r37` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r38` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -211,8 +214,8 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 ## 打包和核验
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.3.7
-java tools/CheckRelease.java dist-v0.3.7
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.3.8
+java tools/CheckRelease.java dist-v0.3.8
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。

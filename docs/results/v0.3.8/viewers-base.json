@@ -1,0 +1,111 @@
+{
+  "mode": "baseline",
+  "world": "rf-viewers-r38t-viewers-base",
+  "profile": "r38t-viewers-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "locations": [
+            0,
+            1,
+            2,
+            0
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "safe",
+          "locations": [
+            2,
+            0,
+            1,
+            2
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "auto",
+          "locations": [
+            1,
+            1,
+            0,
+            0
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "off",
+          "locations": [
+            0,
+            2,
+            2,
+            1
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "auto",
+          "locations": [
+            2,
+            1,
+            0,
+            2
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "auto",
+          "locations": [
+            1,
+            0,
+            2,
+            1
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        }
+      ],
+      "reconnected": 1,
+      "errors": 0
+    }
+  ]
+}

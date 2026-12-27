@@ -48,6 +48,7 @@ export function reportModel(meta,results) {
         ['跨区实体可见性','4 名玩家，108 个盔甲架','每轮核对四名玩家看到的全部实体。切换模式时跨区，随后一人掉线重连。对照空 Forge、单独关闭跟踪窗口和未审查模组。'],
         ['实体调度采样','每轮 512 只动物','2 和 4 个区域线程各自比较 16 对批次。核对每只动物繁殖冷却与游戏刻的差值。逐批次只走一条执行路径，另测关闭和模组保护。'],
         ['模式切换','2 组，共 '+[results.modes,results['modes-create']].flatMap(x=>x.runs[0].rounds).reduce((n,p)=>n+p.refused,0)+' 次嵌套切换被拒绝','任务结束回调可以查询状态。切换期间不能重开时钟。恢复后新任务均恰好提交一次。'],
+        ['脚下支撑方块','4 处，'+results.support.runs[0].rounds.reduce((n,p)=>n+p.supportRegional,0)+' 次区域线程查找','每轮核对 52 头牛的落地状态和高度，覆盖方块交界、区块边界、半砖、栅栏和移走脚下方块。'],
         ['实体与流体','4 处，'+results.fluids.runs[0].rounds.reduce((n,p)=>n+p.regionalDry,0)+' 次区域线程空表处理','每轮为 40 头牛核对干地、水、含水台阶和岩浆。让着火的牛入水，核对灭火和摔落距离重置。'],
         ['步行寻路','4 群牛，'+results.walkers.runs[0].rounds.reduce((n,p)=>n+p.walkRegional,0)+' 次区域线程快速检查','先对照 128 次原版结果和最终坐标。用小麦引导牛群穿过区块边界，并检查额外模组、手动关闭和空 Forge。'],
         ['刷怪玩家筛选',results.spawning.runs[0].rounds.length+' 轮，两个相距较远的区块','4 个协议客户端反复穿过 128 格边界，检查旁观、负坐标、重连和跨维度。关闭开关或加载测试模组后核对同样的人数。'],
@@ -77,7 +78,7 @@ export function reportModel(meta,results) {
         const {workers,batched,samples}=results[id].runs[0];
         return {workers,batched,samples};
     });
-    const names={modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',blockjobs:'方块实体任务',packets:'网络压缩与区块顺序',sections:'小范围实体查询',goals:'原版生物选目标',entities:'随实体移动的任务',residents:'玩家和营火时钟',compatibility:'分项模组兼容',verify:'空服与模组',live:'实体与掉落物',topology:'动态合并与拆分',crossover:'仅实体并行',isolation:'阻塞隔离',furnaces:'独立熔炉',physics:'水流与重力',
+    const names={support:'脚下支撑方块',modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',blockjobs:'方块实体任务',packets:'网络压缩与区块顺序',sections:'小范围实体查询',goals:'原版生物选目标',entities:'随实体移动的任务',residents:'玩家和营火时钟',compatibility:'分项模组兼容',verify:'空服与模组',live:'实体与掉落物',topology:'动态合并与拆分',crossover:'仅实体并行',isolation:'阻塞隔离',furnaces:'独立熔炉',physics:'水流与重力',
         plants:'植被随机刻',hoppers:'漏斗与比较器',circuits:'红石时序',village:'工作站',launch:'启动脚本',players:'协议客户端',benchmark:'性能采样'};
     const tests=meta.cases.map(t=>({id:t.id,group:t.id.startsWith("dispatch-")?"实体调度采样":names[t.script],mode:t.mode,audit:Boolean(t.audit)}));
     return {version:meta.version,forge:meta.forge,game:meta.game,sha:meta.modSha256,scenarios,proof,tests,

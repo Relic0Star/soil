@@ -10,12 +10,12 @@ import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
 const [baseArg,output,kind='auto']=process.argv.slice(2);
-if(!output||!['baseline','auto','mods','trusted','api','probe','create','create-trusted','utility','utility-strict','utility-extra','scoped','noentity','nosections','packets','packet-guard','stock-packets','noblock','machine-create','nopages','noview','immediate','nospawn','nowalk','nofluid'].includes(kind))throw Error(
-    'node test/integration/prepare.mjs <Forge install> <new test folder> baseline|auto|mods|trusted|api|probe|create|create-trusted|utility|utility-strict|utility-extra|scoped|noentity|nosections|packets|packet-guard|stock-packets|noblock|machine-create|nopages|noview|immediate|nospawn|nowalk|nofluid');
+if(!output||!['baseline','auto','mods','trusted','api','probe','create','create-trusted','utility','utility-strict','utility-extra','scoped','noentity','nosections','packets','packet-guard','stock-packets','noblock','machine-create','nopages','noview','immediate','nospawn','nowalk','nofluid','nosupport'].includes(kind))throw Error(
+    'node test/integration/prepare.mjs <Forge install> <new test folder> baseline|auto|mods|trusted|api|probe|create|create-trusted|utility|utility-strict|utility-extra|scoped|noentity|nosections|packets|packet-guard|stock-packets|noblock|machine-create|nopages|noview|immediate|nospawn|nowalk|nofluid|nosupport');
 const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'../..');
 const base=fs.realpathSync(baseArg), target=path.resolve(output), file=name=>path.join(target,name);
 if(fs.existsSync(target)||target.startsWith(path.join(base,'libraries')+path.sep))throw Error('Use a new test folder outside libraries');
-const mod='regionforge-1.20.1-0.3.7.jar', setup='regionforge-setup.jar';
+const mod='regionforge-1.20.1-0.3.8.jar', setup='regionforge-setup.jar';
 const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
 const verify=spawnSync(java,['-jar',path.join(root,'build',setup),'--verify'],{cwd:base,stdio:'inherit',windowsHide:true});
 assert.equal(verify.status,0,'Build the setup utility and provide a clean, verified Forge installation');
@@ -37,6 +37,7 @@ if(['packets','packet-guard'].includes(kind))fs.writeFileSync(file('config/regio
 if(['api','probe','scoped','noentity','noblock','machine-create','packet-guard','immediate'].includes(kind))fs.copyFileSync(path.join(root,'build/regionforgeprobe.jar'),file('mods/regionforgeprobe.jar'));
 if(kind==='stock-packets')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\ncenter-first-transfers=false\n');
 if(kind==='immediate')fs.writeFileSync(file('config/regionforge.properties'),'trusted-mods=regionforgeprobe\nworkers=4\nmin-entities=4\nowner-batching=false\n');
+if(kind==='nosupport')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nsupporting-block-search=false\n');
 if(kind==='nofluid')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nempty-fluid-finish=false\n');
 if(kind==='nowalk')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nwalk-neighbour-filter=false\n');
 if(kind==='nospawn')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nspawn-player-filter=false\n');

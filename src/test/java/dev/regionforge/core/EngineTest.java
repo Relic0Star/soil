@@ -32,6 +32,7 @@ public final class EngineTest {
         assertions += new SpawnGridTest().run();
         assertions += new DispatchTunerTest().run();
         assertions += new WalkSectionTest().run();
+        assertions += new SupportBoxTest().run();
         assertions += new ResidentTest().run();
         assertions += new SectionOrderTest().run();
         assertions += new PacketModeTest().run();
@@ -337,6 +338,10 @@ public final class EngineTest {
         var timedDispatch = new Properties();
         timedDispatch.setProperty("adaptive-entity-batches","true");
         check(Settings.parse(timedDispatch,8).adaptiveDispatch(),"enable entity timing");
+        check(a.supportLookup() && !Settings.disabled().supportLookup(), "support search default");
+        Properties stockSupport = new Properties();
+        stockSupport.setProperty("supporting-block-search","false");
+        check(!Settings.parse(stockSupport,8).supportLookup(), "support override");
         check(a.emptyFluidFinish() && !Settings.disabled().emptyFluidFinish(),"dry finish default");
         Properties stockFluids = new Properties();
         stockFluids.setProperty("empty-fluid-finish","false");
@@ -364,7 +369,7 @@ public final class EngineTest {
         check(!Settings.parse(tracking, 8).fastTracking(), "tracking is independently switchable");
         check(!Settings.disabled().circuits() && !Settings.disabled().randomTicks(), "disabled live callbacks");
         for (String key : List.of("entity-ticks","idle-villagers","independent-tasks","independent-item-merges","independent-furnaces",
-                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish")) {
+                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish","supporting-block-search")) {
             p.clear(); p.setProperty(key,"unsafe");
             expect(IllegalArgumentException.class,()->Settings.parse(p,8));
         }

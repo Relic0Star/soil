@@ -1,0 +1,35 @@
+{
+  "mode": "baseline",
+  "world": "rf-goals-r38t-goals-base",
+  "profile": "r38t-goals-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "players": 4,
+      "choices": [
+        [
+          0,
+          "wheat",
+          "RFNear"
+        ],
+        [
+          0,
+          "combat",
+          "RFNear"
+        ],
+        [
+          1,
+          "wheat",
+          "RFDistant"
+        ],
+        [
+          1,
+          "combat",
+          "RFDistant"
+        ]
+      ],
+      "proof": []
+    }
+  ]
+}

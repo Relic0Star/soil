@@ -1,4 +1,4 @@
-# RegionForge 0.3.7
+# RegionForge 0.3.8
 
 面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，随包只装 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
@@ -12,13 +12,13 @@
 
 ## 开服
 
-1. 把 `RegionForge-1.20.1-0.3.7-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
+1. 把 `RegionForge-1.20.1-0.3.8-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
 3. Windows 双击 `start.bat`。Linux 使用 `sh start.sh`。脚本需要 64 位 Java 17，可用 `JAVA17_HOME` 指定。默认堆内存为 1 至 4 GiB，可在 `user_jvm_args.txt` 调整。
 4. 控制台出现 `Done` 后，用 Java 版 1.20.1 连接 `127.0.0.1:25565`。首次开服生成普通地形生存世界，默认只接受本机连接并保留正版验证。
 5. 在控制台输入 `regionforge health` 和 `regionforge cpu` 查看运行情况。关服用 `stop`，等所有维度保存完毕。
 
-已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.3.7.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
+已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.3.8.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
 
 ## 怎样确认真的在并行
 
@@ -65,6 +65,8 @@
 - 项目代码采用 MIT 许可。Minecraft、Forge 和第三方模组各自的许可独立适用。
 
 ## 版本变化与单项开关
+
+**0.3.8 缩小脚下支撑方块的搜索范围。** 仅在没有其他模组的自动模式下生效。搜索框连同外层都在一个已加载区块内时，先排除会伸入搜索框的特殊形状，再检查脚下候选。仍按原规则比较距离和等距顺序。跨区块、半砖和特殊形状回到原查找。可用 `supporting-block-search=false` 关闭。
 
 **0.3.7 减少干地实体的空遍历。** Forge 先照常检查水、岩浆和水流。没有接触流体时，跳过空集合的摔落距离与灭火检查。仅在没有其他模组的自动模式下启用，可用 `empty-fluid-finish=false` 关闭。
 
