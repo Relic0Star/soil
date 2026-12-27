@@ -1,0 +1,136 @@
+{
+  "mode": "api",
+  "profile": "r11",
+  "mods": [
+    "regionforge-1.20.1-0.1.0.jar",
+    "regionforgeprobe.jar"
+  ],
+  "world": "rf-verify-r11",
+  "runs": [
+    {
+      "restart": false,
+      "readyMs": 8527,
+      "sand": 784,
+      "water": 784,
+      "endPortal": true,
+      "machineOutputs": 256,
+      "furnaces": 3,
+      "entities": 3,
+      "remoteInventories": 64,
+      "remoteEntities": 64,
+      "api": [
+        {
+          "variant": "auto",
+          "threads": "[RegionForge-Region-1, RegionForge-Region-2, RegionForge-Region-3]"
+        },
+        {
+          "variant": "off",
+          "threads": "[Server thread]"
+        },
+        {
+          "variant": "safe",
+          "threads": "[RegionForge-Region-1, RegionForge-Region-2, RegionForge-Region-3]"
+        }
+      ],
+      "stats": {
+        "dimensions": "unreviewed-mods",
+        "regionBatches": 12,
+        "regions": 40,
+        "regionPeak": 3,
+        "blocks": 3128,
+        "fluids": 7840,
+        "errors": 0,
+        "machineBatches": 0,
+        "machineTicks": 0,
+        "worldBatches": 0,
+        "worldPeak": 0,
+        "workerTicks": 0,
+        "portals": 0,
+        "levelTicks": "",
+        "modPending": 0,
+        "modGroups": 8,
+        "modCommitted": 15,
+        "modSkipped": 9,
+        "modErrors": 3,
+        "parallelReads": true,
+        "chunkDecodes": 0,
+        "decodePeak": 0,
+        "decodeInline": 0,
+        "decodeErrors": 0,
+        "meanMs": 20.52
+      },
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "readyMs": 8814,
+      "machineOutputs": 256,
+      "furnaces": 3,
+      "entities": 3,
+      "persisted": true,
+      "remoteInventories": 64,
+      "remoteEntities": 64,
+      "api": [
+        {
+          "variant": "auto",
+          "threads": "[RegionForge-Region-1, RegionForge-Region-2, RegionForge-Region-3]"
+        },
+        {
+          "variant": "off",
+          "threads": "[Server thread]"
+        },
+        {
+          "variant": "safe",
+          "threads": "[RegionForge-Region-1, RegionForge-Region-2, RegionForge-Region-3]"
+        }
+      ],
+      "stats": {
+        "dimensions": "unreviewed-mods",
+        "regionBatches": 2,
+        "regions": 0,
+        "regionPeak": 3,
+        "blocks": 0,
+        "fluids": 0,
+        "errors": 0,
+        "machineBatches": 0,
+        "machineTicks": 0,
+        "worldBatches": 0,
+        "worldPeak": 0,
+        "workerTicks": 0,
+        "portals": 0,
+        "levelTicks": "",
+        "modPending": 0,
+        "modGroups": 8,
+        "modCommitted": 15,
+        "modSkipped": 9,
+        "modErrors": 3,
+        "parallelReads": true,
+        "chunkDecodes": 3862,
+        "decodePeak": 3,
+        "decodeInline": 2,
+        "decodeErrors": 0,
+        "meanMs": 15.592
+      },
+      "stopped": true
+    }
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.1.0.jar": "aacec19c7e5aa8ca34477346ab8c13aff236870255312fc76c070989721be673",
+    "regionforgeprobe.jar": "8207ec806c7044328d63f39c8e4a54d7666c0a1dab3cfd1296a609a34cc22f28"
+  },
+  "anvil": {
+    "world": "rf-verify-r11",
+    "mode": "remote",
+    "dimensions": {
+      "overworld": {
+        "barrels": 64,
+        "emeralds": 2080,
+        "inventoryDigest": "20a7ec84684f7fe124cb3727d049734ab0b7da2f52fcafbcef989ecfd91e870b",
+        "items": 64,
+        "tags": 64
+      }
+    },
+    "files": 8,
+    "passed": true
+  }
+}

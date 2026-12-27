@@ -1,0 +1,218 @@
+{
+  "mode": "machines",
+  "profile": "isolate-machines",
+  "mods": [
+    "regionforge-1.20.1-0.1.0.jar"
+  ],
+  "logicalProcessors": 6,
+  "heapMiB": 2304,
+  "windows": 5,
+  "dimensions": 3,
+  "groupsPerDimension": 4,
+  "machinesPerGroup": 576,
+  "phases": [
+    {
+      "name": "idle",
+      "count": 0,
+      "samples": [
+        {
+          "tick": 238,
+          "elapsed": 106,
+          "ms": 1.474,
+          "tps": 20,
+          "perDim": {
+            "overworld": 0.557,
+            "the_end": 0.37,
+            "the_nether": 0.482
+          },
+          "machineTicks": 0,
+          "worldBatches": 0
+        },
+        {
+          "tick": 344,
+          "elapsed": 106,
+          "ms": 1.261,
+          "tps": 20,
+          "perDim": {
+            "overworld": 0.503,
+            "the_end": 0.323,
+            "the_nether": 0.392
+          },
+          "machineTicks": 0,
+          "worldBatches": 0
+        },
+        {
+          "tick": 450,
+          "elapsed": 106,
+          "ms": 1.42,
+          "tps": 20,
+          "perDim": {
+            "overworld": 0.544,
+            "the_end": 0.342,
+            "the_nether": 0.5
+          },
+          "machineTicks": 0,
+          "worldBatches": 0
+        }
+      ],
+      "medianMs": 1.42,
+      "meanMs": 1.385
+    },
+    {
+      "name": "overworld",
+      "count": 2304,
+      "samples": [
+        {
+          "tick": 748,
+          "elapsed": 106,
+          "ms": 2.38,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.723,
+            "the_end": 0.325,
+            "the_nether": 0.291
+          },
+          "machineTicks": 672192,
+          "worldBatches": 0
+        },
+        {
+          "tick": 854,
+          "elapsed": 106,
+          "ms": 1.891,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.205,
+            "the_end": 0.34,
+            "the_nether": 0.316
+          },
+          "machineTicks": 911232,
+          "worldBatches": 0
+        },
+        {
+          "tick": 960,
+          "elapsed": 106,
+          "ms": 1.802,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.123,
+            "the_end": 0.336,
+            "the_nether": 0.301
+          },
+          "machineTicks": 1154880,
+          "worldBatches": 0
+        },
+        {
+          "tick": 1066,
+          "elapsed": 106,
+          "ms": 1.828,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.17,
+            "the_end": 0.333,
+            "the_nether": 0.297
+          },
+          "machineTicks": 1393344,
+          "worldBatches": 0
+        },
+        {
+          "tick": 1172,
+          "elapsed": 106,
+          "ms": 1.805,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.125,
+            "the_end": 0.341,
+            "the_nether": 0.311
+          },
+          "machineTicks": 1637568,
+          "worldBatches": 0
+        }
+      ],
+      "medianMs": 1.828,
+      "meanMs": 1.9411999999999998
+    },
+    {
+      "name": "balanced",
+      "count": 6912,
+      "samples": [
+        {
+          "tick": 1474,
+          "elapsed": 106,
+          "ms": 3.393,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.135,
+            "the_end": 1.185,
+            "the_nether": 1.024
+          },
+          "machineTicks": 3675456,
+          "worldBatches": 0
+        },
+        {
+          "tick": 1580,
+          "elapsed": 106,
+          "ms": 3.451,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.133,
+            "the_end": 1.254,
+            "the_nether": 1.048
+          },
+          "machineTicks": 4397184,
+          "worldBatches": 0
+        },
+        {
+          "tick": 1686,
+          "elapsed": 106,
+          "ms": 2.982,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.199,
+            "the_end": 0.931,
+            "the_nether": 0.826
+          },
+          "machineTicks": 5123520,
+          "worldBatches": 0
+        },
+        {
+          "tick": 1792,
+          "elapsed": 106,
+          "ms": 3.015,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.157,
+            "the_end": 0.978,
+            "the_nether": 0.87
+          },
+          "machineTicks": 5844672,
+          "worldBatches": 0
+        },
+        {
+          "tick": 1898,
+          "elapsed": 106,
+          "ms": 2.823,
+          "tps": 20,
+          "perDim": {
+            "overworld": 1.136,
+            "the_end": 0.875,
+            "the_nether": 0.783
+          },
+          "machineTicks": 6571584,
+          "worldBatches": 0
+        }
+      ],
+      "medianMs": 3.015,
+      "meanMs": 3.1328000000000005
+    }
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.1.0.jar": "aacec19c7e5aa8ca34477346ab8c13aff236870255312fc76c070989721be673"
+  },
+  "passed": true,
+  "lagWarnings": [
+    {
+      "millisecondsBehind": 2993,
+      "beforeFirstSample": true
+    }
+  ]
+}

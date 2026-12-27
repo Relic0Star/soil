@@ -1,0 +1,244 @@
+{
+  "mode": "auto",
+  "profile": "r27j-mix-auto",
+  "regional": true,
+  "mixed": true,
+  "vanillaClients": [
+    {
+      "username": "RFNorth",
+      "login": true,
+      "positions": 11,
+      "respawns": 0,
+      "chunks": 109,
+      "worlds": [
+        "minecraft:overworld"
+      ],
+      "keepalives": 3
+    },
+    {
+      "username": "RFSouth",
+      "login": true,
+      "positions": 11,
+      "respawns": 0,
+      "chunks": 109,
+      "worlds": [
+        "minecraft:overworld"
+      ],
+      "keepalives": 3
+    },
+    {
+      "username": "RFEast",
+      "login": true,
+      "positions": 11,
+      "respawns": 0,
+      "chunks": 109,
+      "worlds": [
+        "minecraft:overworld"
+      ],
+      "keepalives": 3
+    }
+  ],
+  "aiMobs": 192,
+  "census": [
+    {
+      "stage": "round-1",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-2",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-3",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-4",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-5",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-6",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-7",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-8",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-9",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-10",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-1",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-2",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-3",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-4",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-5",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    }
+  ],
+  "rounds": 10,
+  "terrain": "normal",
+  "sha256": {
+    "regionforge-1.20.1-0.2.7.jar": "c298449dc87a39b2b587c9bfb1544da0be4ae2916536dc6368203ea374b022b4"
+  },
+  "worldBatches": 1190,
+  "worldPeak": 3,
+  "workerTicks": 2380,
+  "animalTicks": 177703,
+  "entityBatches": 2340,
+  "entityPeak": 3,
+  "ownerCalls": 34518,
+  "ownerActors": 1,
+  "villagerTicks": 54864,
+  "poiOwnerCalls": 5760,
+  "poiDistanceHits": 0,
+  "randomBatches": 0,
+  "randomPeak": 0,
+  "cropTicks": 0,
+  "grassTicks": 0,
+  "errors": 0,
+  "enclosed": true,
+  "invulnerable": true,
+  "reload": true,
+  "save": true,
+  "stopped": true,
+  "tickSamples": [
+    {
+      "tick": 755,
+      "elapsed": 106,
+      "ms": 5.197,
+      "tps": 20
+    },
+    {
+      "tick": 863,
+      "elapsed": 108,
+      "ms": 6.983,
+      "tps": 20
+    },
+    {
+      "tick": 971,
+      "elapsed": 108,
+      "ms": 5.269,
+      "tps": 20
+    },
+    {
+      "tick": 1079,
+      "elapsed": 108,
+      "ms": 5.036,
+      "tps": 20
+    },
+    {
+      "tick": 1187,
+      "elapsed": 108,
+      "ms": 5.5,
+      "tps": 20
+    }
+  ],
+  "anvil": {
+    "world": "rf-clients-r27j-mix-auto",
+    "mode": "regional",
+    "dimensions": {
+      "-512,-512": {
+        "living": 64,
+        "items": 0
+      },
+      "32,32": {
+        "living": 64,
+        "items": 0
+      },
+      "512,512": {
+        "living": 64,
+        "items": 0
+      }
+    },
+    "unique": 192,
+    "apples": 0,
+    "files": 3,
+    "passed": true
+  }
+}

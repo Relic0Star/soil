@@ -1,0 +1,153 @@
+import java.io.*;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.*;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.jar.JarFile;
+import java.util.zip.*;
+
+/**
+ * Allowlist-only packaging. ZIP distributions contain only project files.
+ * The optional local installation is populated with the verified libraries
+ * from a vanilla Forge install, never with that server's settings or saves.
+ */
+class Release {
+    static final String VERSION = "1.20.1-0.3.7";
+    static final String MOD = "regionforge-" + VERSION + ".jar";
+    static final String NAME = "RegionForge-1.20.1";
+    static final String SETUP = "regionforge-setup.jar";
+    static final Path ROOT = Path.of("").toAbsolutePath().normalize();
+    static final Path BUILD = ROOT.resolve("build");
+    static final Set<String> IGNORE = Set.of(".git",".work","dist","build","node_modules",".idea",".DS_Store","Thumbs.db");
+    static final LocalDateTime FIXED = LocalDateTime.of(2025,1,1,0,0);
+
+    static String hash(Path file) throws Exception {
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        try (var data = new DigestInputStream(Files.newInputStream(file),sha)) {
+            data.transferTo(OutputStream.nullOutputStream());
+        }
+        return HexFormat.of().formatHex(sha.digest());
+    }
+    static String rel(Path p) { return p.toString().replace('\\','/'); }
+    static List<Path> files(Path root) throws IOException {
+        if (!Files.isDirectory(root) || Files.isSymbolicLink(root)) throw new FileNotFoundException(root.toString());
+        List<Path> list = new ArrayList<>();
+        try (var entries = Files.newDirectoryStream(root)) {
+            for (var file : entries) {
+                if (IGNORE.contains(file.getFileName().toString())) continue;
+                if (Files.isSymbolicLink(file)) throw new IOException("Symlink in input " + file);
+                if (Files.isDirectory(file)) list.addAll(files(file));
+                else if (Files.isRegularFile(file)) list.add(file);
+            }
+        }
+        list.sort(Comparator.comparing(Release::rel));
+        return list;
+    }
+    static void copy(Path input, Path output) throws IOException {
+        Files.createDirectories(output.getParent());
+        if (input.toString().endsWith(".bat") || input.toString().endsWith(".sh")) {
+            String text = Files.readString(input).replace("\r\n","\n");
+            if (input.toString().endsWith(".bat")) text = text.replace("\n","\r\n");
+            Files.writeString(output, text, StandardOpenOption.CREATE_NEW);
+        } else Files.copy(input, output);
+    }
+    static void tree(Path from, Path to) throws IOException {
+        for (var path : files(from)) copy(path, to.resolve(from.relativize(path)));
+    }
+    static void archive(Path target, String parent, Map<String,Path> inputs) throws Exception {
+        try (var out = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(target, StandardOpenOption.CREATE_NEW)))) {
+            out.setLevel(9);
+            for (var entry : inputs.entrySet()) {
+                var name = entry.getKey();
+                if (name.startsWith("/") || name.contains("../") || name.startsWith("libraries/")
+                        || name.contains("/libraries/") || name.startsWith(".work/") || name.contains("test-results/")
+                        || name.endsWith(".log") || name.endsWith(".class") || name.contains("node_modules/"))
+                    throw new IOException("Unexpected archive member " + name);
+                var e = new ZipEntry(parent + "/" + name);
+                e.setTimeLocal(FIXED);
+                out.putNextEntry(e);
+                Files.copy(entry.getValue(),out);
+                out.closeEntry();
+            }
+        }
+        System.out.println(target.getFileName() + "  " + Files.size(target) + " bytes");
+    }
+    static void cleanServer(Path server) throws Exception {
+        if (!Files.readString(server.resolve("eula.txt")).contains("\neula=false") ||
+            !Files.readString(server.resolve("server.properties")).contains("\nonline-mode=true") ||
+            !Files.readString(server.resolve("server.properties")).contains("\nserver-ip=127.0.0.1"))
+            throw new IOException("Invalid initial settings");
+        for (String forbidden : List.of("world","logs","ops.json",".regionforge-test-only",".regionforge","usercache.json","crash-reports"))
+            if (Files.exists(server.resolve(forbidden))) throw new IOException("Refused " + forbidden);
+        if (!files(server.resolve("mods")).equals(List.of(server.resolve("mods").resolve(MOD))))
+            throw new IOException("Unexpected test mods");
+        try (var jar = new JarFile(server.resolve("mods").resolve(MOD).toFile())) {
+            if (jar.getEntry("dev/regionforge/RegionForge.class") == null || jar.stream().anyMatch(e ->
+                    e.getName().endsWith(".class") && !e.getName().startsWith("dev/regionforge/")))
+                throw new IOException("Invalid mod artifact");
+        }
+    }
+    static void verify(Path server) throws Exception {
+        var p = new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
+                "-jar",SETUP,"--verify").directory(server.toFile()).inheritIO().start();
+        if (p.waitFor() != 0) throw new IOException("Failed to validate local installation");
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length < 1 || args.length > 2) throw new IllegalArgumentException(
+                "java tools/Release.java <Forge-server-directory> [new-output-directory]");
+        Path base = Path.of(args[0]).toRealPath();
+        Path out = Path.of(args.length == 2 ? args[1] : "dist").toAbsolutePath().normalize();
+        if (Files.exists(out)) throw new IOException("Choose a new output folder. Existing servers are never overwritten: " + out);
+        for (var root : List.of("src","tools","test","docs","server")) if (out.startsWith(ROOT.resolve(root)))
+            throw new IOException("Cannot package into own source directory");
+        if (out.startsWith(base.resolve("libraries"))) throw new IOException("Invalid output under libraries");
+        Files.createDirectories(out);
+        var local = out.resolve(NAME);
+        tree(ROOT.resolve("server"),local);
+        copy(ROOT.resolve("LICENSE"), local.resolve("LICENSE"));
+        copy(BUILD.resolve(MOD), out.resolve(MOD));
+        copy(BUILD.resolve(MOD), local.resolve("mods").resolve(MOD));
+        copy(BUILD.resolve(SETUP), local.resolve(SETUP));
+        try (var cl = new URLClassLoader(new java.net.URL[]{BUILD.resolve(MOD).toUri().toURL()})) {
+            String defaults = (String)cl.loadClass("dev.regionforge.core.Settings").getField("DEFAULTS").get(null);
+            Files.createDirectories(local.resolve("config"));
+            Files.writeString(local.resolve("config/regionforge.properties"),defaults,StandardOpenOption.CREATE_NEW);
+        }
+        for (String doc : List.of("README.md","docs/OPERATIONS.md","docs/API.md","docs/VALIDATION.md","docs/BENCHMARK.html"))
+            copy(ROOT.resolve(doc),local.resolve(doc));
+        cleanServer(local);
+        var distribution = new TreeMap<String, Path>();
+        for (var file : files(local)) distribution.put(rel(local.relativize(file)),file);
+        Path zip = out.resolve("RegionForge-" + VERSION + "-server.zip");
+        archive(zip, NAME, distribution);
+        var sources = new TreeMap<String, Path>();
+        for (String dir : List.of("src", "tools", "test", "server", "docs"))
+            for (var file : files(ROOT.resolve(dir))) sources.put(rel(ROOT.relativize(file)),file);
+        for (String f : List.of(".gitignore", ".gitattributes", "LICENSE", "README.md")) sources.put(f,ROOT.resolve(f));
+        Path source = out.resolve("RegionForge-" + VERSION + "-source.zip");
+        archive(source, "RegionForge", sources);
+        // Copy only the library files from the verified empty baseline. No run
+        // scripts, test plugins, profiles, EULA state, world, or operator lists.
+        Path libs = base.resolve("libraries");
+        Set<String> allow = new TreeSet<>();
+        for(String line:Files.readAllLines(ROOT.resolve("tools/installer/runtime.tsv"))) {
+            if (!line.startsWith("#") && !line.isBlank()) allow.add(line.split("\t")[2]);
+        }
+        allow.addAll(List.of(
+            "net/minecraftforge/forge/1.20.1-47.4.32/win_args.txt",
+            "net/minecraftforge/forge/1.20.1-47.4.32/unix_args.txt",
+            "net/minecraft/server/1.20.1-20230612.114412/server-1.20.1-20230612.114412-mappings.txt",
+            "de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/mcp_config-1.20.1-20230612.114412-mappings-merged.txt"));
+        for(String s : allow) copy(libs.resolve(s),local.resolve("libraries").resolve(s));
+        verify(local);
+        cleanServer(local);
+        StringBuilder sums = new StringBuilder();
+        for (var file : List.of(out.resolve(MOD),zip,source,local.resolve(SETUP)))
+            sums.append(hash(file)).append("  ").append(rel(out.relativize(file))).append('\n');
+        Files.writeString(out.resolve("SHA256SUMS.txt"),sums,StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        System.out.println(sums + "Local server: " + local);
+    }
+}

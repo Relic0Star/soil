@@ -1,0 +1,27 @@
+PASS boundaries, adjacency, transitive merge, split and ordering
+PASS 500 randomized region graphs against flood fill
+PASS 2,000 priority queue comparisons with ties, quotas and failures
+PASS lifecycle, backpressure, overlap, nested jobs, interruption and exception barriers
+PASS concurrent decoding, saturation, callback isolation, failure and shutdown
+PASS region task isolation, order, cancellation, bounded intake, stale targets, stop and 4,000 concurrent submissions
+PASS real overlap, exclusive owner transfers, nested failures and three dimension coordinators
+PASS region clocks advance without owner ticks, adjacent exclusion, error isolation and stale commits
+PASS off/auto epochs, bounded admission and shutdown with suspended work
+PASS 24,000 spatial searches vs exhaustive reference, strict AABB edges, dense fallback
+PASS 2,000 randomized cook windows, publication lag, fuel and output boundaries
+PASS 4 concurrent read leases, 51,200 lookups, 808 handoffs, misses, failures and invalidation
+PASS 4,100 ordered visits, per-visitor cache expiry, 261 exclusive handoffs and recovery
+PASS 117,000 spawn searches, negative cells, spectators, 64-player order and movement invalidation
+PASS 50,000 changing entity batches, paired timing, outliers, stale choices and no replay
+PASS 60,000 path neighborhoods, 274,625 section positions and parallel startup checks
+PASS cancellation without owner polling, shutdown inside a wave, finite simulations, pause and resume, persistent 20 Hz region residents, blocked neighbours, ABA migration, lifecycle, 12,000 moves and 5,000 campfires
+PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation
+PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges
+PASS 120,000 AI target searches, ties, vertical distance, invisibility and unbounded ranges
+PASS JVM and worker CPU, timer wrap, uneven samples, invalid readings and worker retirement
+PASS tick intervals, work times, event gaps, wrapped clocks, P95 and 1,200-tick moving windows
+PASS original entity data entries, writer fallback, publication and per-entity isolation
+PASS 30,720 tracking windows, range exits, viewer collisions, late pairs and order
+PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
+PASS configuration and exact mod trust policy
+PASS 12734742 assertions

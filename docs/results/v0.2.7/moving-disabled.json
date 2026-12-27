@@ -1,0 +1,23 @@
+{
+  "mode": "disabled",
+  "world": "rf-entities-r27j-moving-disabled",
+  "profile": "r27j-moving-disabled",
+  "mods": [
+    "regionforge-1.20.1-0.2.7.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.2.7.jar": "c298449dc87a39b2b587c9bfb1544da0be4ae2916536dc6368203ea374b022b4",
+    "regionforgeprobe.jar": "670cf8b3fed800b3722d4b407fa0f5e0c3e6e378e0e105f98d34468c8defab22"
+  },
+  "runs": [
+    {
+      "independentOff": true,
+      "stopped": 2
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "entity-clocks=false"
+  ]
+}

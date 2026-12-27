@@ -1,0 +1,47 @@
+{
+  "mode": "scoped",
+  "world": "rf-features-r36seal-feature-only",
+  "profile": "r36seal-feature-only",
+  "mods": [
+    "regionforge-1.20.1-0.3.6.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.6.jar": "0d8604ac92d617aa2c31fba7dc554de405416348f73b3d2190eb04995f962e98",
+    "regionforgeprobe.jar": "d75f0a83c75ea6065629bb9caf0d4a97928c1300f656453c09edae7178721869"
+  },
+  "runs": [
+    {
+      "checks": {
+        "dimensions": "regionforgeprobe",
+        "entities": "regionforgeprobe",
+        "scheduled": "regionforgeprobe",
+        "random": "regionforgeprobe",
+        "machines": "regionforgeprobe",
+        "hoppers": "regionforgeprobe",
+        "furnaces": "regionforgeprobe",
+        "campfires": "clear"
+      },
+      "profile": "strict",
+      "furnace": false,
+      "campfire": true,
+      "oven": 39,
+      "fire": 38,
+      "cookSteps": 0,
+      "campfireSteps": 28,
+      "liveTicks": 0,
+      "joined": 0
+    },
+    {
+      "oven": 43,
+      "fire": 42,
+      "ironIngot": true,
+      "cookedBeef": true
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "trusted-mods=",
+    "reviewed-mods.campfires=regionforgeprobe"
+  ]
+}

@@ -1,0 +1,9 @@
+[server]
+advertiseDedicatedServerToLan=false
+removeErroringBlockEntities=false
+removeErroringEntities=false
+fullBoundingBoxLadders=false
+zombieBaseSummonChance=0.1
+zombieBabyChance=0.05
+permissionHandler="forge:default_handler"
+useItemWithDurationZero=false

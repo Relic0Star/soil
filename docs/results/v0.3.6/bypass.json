@@ -1,0 +1,39 @@
+{
+  "profile": "r36seal-bypass",
+  "bypass": true,
+  "launcher": "start-forge-only.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.3.6.jar"
+  ],
+  "sha256": "0d8604ac92d617aa2c31fba7dc554de405416348f73b3d2190eb04995f962e98",
+  "setupSha256": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 22377,
+      "observedSeed": "1406192349619299901",
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 0,
+      "worldBatches": 0,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 13829,
+      "observedSeed": "1406192349619299901",
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 0,
+      "worldBatches": 0,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

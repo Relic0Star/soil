@@ -1,0 +1,226 @@
+package dev.regionforge.runtime;
+
+import dev.regionforge.core.*;
+import dev.regionforge.mixin.LevelOwnerAccess;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.TickingBlockEntity;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.PositionalRandomFactory;
+
+import java.util.*;
+import java.util.concurrent.atomic.*;
+import java.util.function.*;
+
+/** Shared lifetime of a single live-world phase. Scope is installed only
+ * for a worker holding the owner's read lease. World effects run exclusively
+ * on the calling level thread. That thread cannot advance until all leases end. */
+public final class LivePhase {
+    private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
+    private static final AtomicInteger ACTIVE = new AtomicInteger();
+    private final Engine engine;
+    private final ServerLevel level;
+    private final String name;
+    private final int cellSize;
+    private final OwnerGate gate;
+    private final AtomicInteger active = new AtomicInteger(), peak = new AtomicInteger();
+    private final LongAdder animals = new LongAdder(), items = new LongAdder();
+    private final LongAdder falling = new LongAdder(), orbs = new LongAdder();
+    private final LongAdder ownerActors = new LongAdder();
+    private final LongAdder villagers = new LongAdder(), poiCalls = new LongAdder();
+    private final LongAdder retryDraws = new LongAdder();
+    private final LongAdder distanceHits = new LongAdder();
+    private final LongAdder settledReads = new LongAdder(), pendingReads = new LongAdder();
+    private final LongAdder blocks = new LongAdder(), fluids = new LongAdder();
+    private final LongAdder circuits = new LongAdder();
+    private final LongAdder hoppers = new LongAdder(), transfers = new LongAdder();
+    private final LongAdder deferredChanges = new LongAdder();
+    private final LongAdder crops = new LongAdder(), soil = new LongAdder(), grass = new LongAdder();
+    private long batches;
+
+    LivePhase(Engine engine, ServerLevel level, String name, int cellSize) {
+        this.engine = engine;
+        this.gate = new OwnerGate(engine.settings.ownerBatching());
+        this.level = level;
+        this.name = name;
+        this.cellSize = cellSize;
+    }
+
+    int peak() { return peak.get(); }
+    long handoffs() { return gate.handoffs(); }
+    long ownerRounds() { return gate.rounds(); }
+    int ownerBatchPeak() { return gate.peakBatch(); }
+    long animals() { return animals.sum(); }
+    long falling() { return falling.sum(); }
+    long orbs() { return orbs.sum(); }
+    long ownerActors() { return ownerActors.sum(); }
+    long villagers() { return villagers.sum(); }
+    long poiCalls() { return poiCalls.sum(); }
+    long retryDraws() { return retryDraws.sum(); }
+    long distanceHits() { return distanceHits.sum(); }
+    long settledReads() { return settledReads.sum(); }
+    long pendingReads() { return pendingReads.sum(); }
+    long items() { return items.sum(); }
+    long blocks() { return blocks.sum(); }
+    long fluids() { return fluids.sum(); }
+    long circuits() { return circuits.sum(); }
+    long hoppers() { return hoppers.sum(); }
+    long transfers() { return transfers.sum(); }
+    long deferredChanges() { return deferredChanges.sum(); }
+    long crops() { return crops.sum(); }
+    long soil() { return soil.sum(); }
+    long grass() { return grass.sum(); }
+
+    public static Scope scope() {
+        return ACTIVE.get() == 0 ? null : CURRENT.get();
+    }
+
+    public final class Scope {
+        private final RandomSource random;
+        private final ReadLease<LevelChunk> chunks = new ReadLease<>(gate, engine.settings.leaseChunkCache());
+        private HopperTransfer route;
+        private Map<Long,Integer> distances;
+        private long distanceVersion;
+
+        private Scope(long seed) {
+            this.random = RandomSource.create(seed);
+        }
+        public void record(Entity entity) {
+            if (entity instanceof ItemEntity) items.increment();
+            else if (entity instanceof Animal) animals.increment();
+            else if (entity instanceof ExperienceOrb) orbs.increment();
+            else if (entity instanceof FallingBlockEntity) falling.increment();
+            else if (entity instanceof Villager) villagers.increment();
+        }
+        public void recordFluid() { fluids.increment(); }
+        public void recordBlock() { blocks.increment(); }
+        public void recordCircuit() { circuits.increment(); }
+        public void recordHopper() { hoppers.increment(); }
+        public void recordTransfer() { transfers.increment(); }
+        public BlockEntity container(BlockPos pos) { return route == null ? null : route.lookup(pos); }
+        public void containerChanged(BlockPos pos, Runnable effect) {
+            if (route != null && route.buffer(level, pos, effect)) deferredChanges.increment();
+            else perform(effect);
+        }
+        void transfer(HopperTransfer checked, TickingBlockEntity ticker) {
+            route = checked;
+            try { ticker.tick(); }
+            finally { route = null; }
+        }
+        void recordCrop() { crops.increment(); }
+        void recordSoil() { soil.increment(); }
+        void recordGrass() { grass.increment(); }
+        public boolean deferMerge(ItemEntity item) { return engine.merges.request(level, item); }
+        public int retryDelay(int bound) {
+            retryDraws.increment();
+            return random.nextInt(bound);
+        }
+        public void checkPoi(PoiManager manager) {
+            if (level.getPoiManager() != manager) throw new IllegalStateException("Cross-dimension POI access");
+            poiCalls.increment();
+        }
+        public int distance(PoiManager manager, SectionPos pos, long version, VillageDistances graph) {
+            if (level.getPoiManager() != manager) throw new IllegalStateException("Cross-dimension POI distance");
+            // No value is kept across live phases. A graph with outstanding
+            // updates always drains through the original owner-only path.
+            if (graph != null && engine.settings.settledPoiReads()) {
+                int result = graph.regionforge$readSettled(pos.asLong());
+                if (result != VillageDistances.PENDING) {
+                    settledReads.increment();
+                    return result;
+                }
+                pendingReads.increment();
+                poiCalls.increment();
+                return call(() -> manager.sectionsToVillage(pos));
+            }
+            if (distances == null) distances = new HashMap<>();
+            if (distanceVersion != version) {
+                distances.clear();
+                distanceVersion = version;
+            }
+            long key = pos.asLong();
+            Integer cached = distances.get(key);
+            if (cached != null) {
+                distanceHits.increment();
+                return cached;
+            }
+            poiCalls.increment();
+            int value = call(() -> manager.sectionsToVillage(pos));
+            // Retain the version from before the handoff. If another request
+            // changed the inputs while we waited, the next read clears this.
+            if (distances.size() < 256) distances.put(key, value);
+            return value;
+        }
+        public boolean owns(Level world) { return level == world; }
+        public void check(Level world) {
+            if (level != world) throw new IllegalStateException("Cross-dimension access during a regional world tick");
+        }
+        public LevelChunk cachedChunk(long key) { return chunks.lookup(key); }
+        public LevelChunk rememberChunk(long key, LevelChunk chunk) { return chunks.remember(key, chunk); }
+        public <T> T call(Supplier<T> job) { return chunks.call(job); }
+        public void perform(Runnable job) { call(() -> { job.run(); return null; }); }
+        public void ownerActor(Runnable job) { ownerActors.increment(); perform(job); }
+    }
+
+    <T> void run(List<RegionPlan.Group<T>> lanes, Consumer<T> visitor) {
+        var access = (LevelOwnerAccess) level;
+        var random = level.random;
+        var dimension = level.dimension().location().toString();
+        long seed = level.getSeed() ^ (level.getGameTime() * 0x9e3779b97f4a7c15L) ^ batches
+                ^ ((long) dimension.hashCode() << 32) ^ name.hashCode();
+        access.regionforge$setRandom(new ScopedRandom(random));
+        ACTIVE.incrementAndGet();
+        try {
+            gate.run(engine.regions, lanes, group -> {
+                long key = RegionPlan.pack(group.cellX(), group.cellZ());
+                var scope = new Scope(seed ^ Long.rotateLeft(key * 0xd6e8feb86659fd93L, 21));
+                CURRENT.set(scope);
+                long begin = System.nanoTime();
+                peak.accumulateAndGet(active.incrementAndGet(), Math::max);
+                try {
+                    scope.chunks.readAll(group.items(), visitor);
+                } finally {
+                    active.decrementAndGet();
+                    CURRENT.remove();
+                    engine.recordChunkLookups(scope.chunks.hits(), scope.chunks.misses());
+                    engine.activity.record(dimension, name, cellSize, group.cellX(), group.cellZ(),
+                            group.items().size(), System.nanoTime() - begin);
+                }
+            }, group -> group.items().forEach(visitor));
+        } finally {
+            access.regionforge$setRandom(random);
+            ACTIVE.decrementAndGet();
+        }
+        batches++;
+    }
+
+    /** Direct reads of Level.random and getRandom() must never share a
+     * LegacyRandomSource across workers. The owner keeps its original stream. */
+    private record ScopedRandom(RandomSource original) implements RandomSource {
+        private RandomSource source() {
+            Scope s = CURRENT.get();
+            return s == null ? original : s.random;
+        }
+        public RandomSource fork() { return source().fork(); }
+        public PositionalRandomFactory forkPositional() { return source().forkPositional(); }
+        public void setSeed(long seed) { source().setSeed(seed); }
+        public int nextInt() { return source().nextInt(); }
+        public int nextInt(int bound) { return source().nextInt(bound); }
+        public long nextLong() { return source().nextLong(); }
+        public boolean nextBoolean() { return source().nextBoolean(); }
+        public float nextFloat() { return source().nextFloat(); }
+        public double nextDouble() { return source().nextDouble(); }
+        public double nextGaussian() { return source().nextGaussian(); }
+    }
+}

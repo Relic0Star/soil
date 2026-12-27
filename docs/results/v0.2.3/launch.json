@@ -1,0 +1,37 @@
+{
+  "profile": "res23-launch",
+  "bypass": false,
+  "launcher": "start.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.2.3.jar"
+  ],
+  "sha256": "b0e793d6bea31692e4b14643ada5d942ea2d50c3e169cfba00d442a8b9e689f0",
+  "setupSha256": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 19200,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 1,
+      "worldPeak": 3,
+      "worldBatches": 62,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 11992,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 3,
+      "worldBatches": 40,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

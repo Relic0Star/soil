@@ -1,0 +1,98 @@
+{
+  "mode": "guard",
+  "world": "rf-goals-r28j-goals-guard",
+  "profile": "r28j-goals-guard",
+  "mods": [
+    "regionforge-1.20.1-0.2.8.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.2.8.jar": "30b462eeb28e4d6ed7eb66ddd638333acf80049da7b25a4c46174f16fb68b64b",
+    "regionforgeprobe.jar": "670cf8b3fed800b3722d4b407fa0f5e0c3e6e378e0e105f98d34468c8defab22"
+  },
+  "runs": [
+    {
+      "players": 4,
+      "choices": [
+        [
+          0,
+          "wheat",
+          "RFNear"
+        ],
+        [
+          0,
+          "combat",
+          "RFNear"
+        ],
+        [
+          1,
+          "wheat",
+          "RFDistant"
+        ],
+        [
+          1,
+          "combat",
+          "RFDistant"
+        ]
+      ],
+      "proof": [
+        {
+          "option": "guard",
+          "searches": 0,
+          "excluded": 0
+        },
+        {
+          "option": "guard",
+          "searches": 0,
+          "excluded": 0
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "enabled=true",
+    "workers=0",
+    "cell-chunks=4",
+    "scheduled-ticks=true",
+    "min-queue-size=8",
+    "min-batch=256",
+    "parallel-scheduled-callbacks=true",
+    "min-callbacks=64",
+    "parallel-circuits=true",
+    "parallel-random-ticks=true",
+    "min-random-ticks=16",
+    "parallel-chunk-reads=true",
+    "entity-ticks=true",
+    "min-entities=8",
+    "idle-villagers=true",
+    "settled-poi-reads=true",
+    "lease-chunk-cache=true",
+    "independent-tasks=true",
+    "player-clocks=true",
+    "entity-clocks=true",
+    "independent-campfires=true",
+    "independent-furnaces=true",
+    "independent-item-merges=true",
+    "min-merge-items=8",
+    "machine-ticks=true",
+    "min-machines=96",
+    "hopper-transfers=true",
+    "fast-tracking=true",
+    "tracking-window=true",
+    "entity-data-index=true",
+    "goal-player-filter=true",
+    "small-section-queries=true",
+    "parallel-dimensions=auto",
+    "dimension-workers=2",
+    "trusted-mods=",
+    "compatibility-profile=strict",
+    "reviewed-mods.dimensions=",
+    "reviewed-mods.entities=",
+    "reviewed-mods.scheduled=",
+    "reviewed-mods.random=",
+    "reviewed-mods.machines=",
+    "reviewed-mods.hoppers=",
+    "reviewed-mods.furnaces=",
+    "reviewed-mods.campfires="
+  ]
+}

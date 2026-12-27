@@ -1,0 +1,57 @@
+{
+  "mode": "probe",
+  "world": "rf-residents-r24-residents",
+  "profile": "r24-residents",
+  "mods": [
+    "regionforge-1.20.1-0.2.4.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.2.4.jar": "4a9b4715eddfc9346eef791b46b97b84ccc2ec058fb9be8a87864333a4967dfd",
+    "regionforgeprobe.jar": "671d62e2fa90c278277935fddb3745a49dbd58eeab8ad6849c9dd78111727487"
+  },
+  "runs": [
+    {
+      "before": [
+        17,
+        20
+      ],
+      "after": [
+        17,
+        37
+      ],
+      "slowDelta": 0,
+      "fastDelta": 17,
+      "confirmedSwaps": 6,
+      "savedWhileBlocked": true,
+      "moves": 5,
+      "retired": 2,
+      "invalid": 3,
+      "steps": 199,
+      "delivered": 7,
+      "packets": [
+        2,
+        3,
+        1
+      ],
+      "saved": [
+        110,
+        123
+      ]
+    },
+    {
+      "reopened": [
+        114,
+        127
+      ],
+      "steps": 46,
+      "exactlyTwoItems": true,
+      "errors": 0
+    }
+  ],
+  "policy": [
+    "trusted-mods=regionforgeprobe",
+    "workers=4",
+    "min-entities=4"
+  ]
+}

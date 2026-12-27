@@ -1,0 +1,399 @@
+package dev.regionforge.core;
+
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.stream.IntStream;
+
+/** Deterministic unit and property tests. Deliberately has no game or test dependencies. */
+public final class EngineTest {
+    private static int assertions;
+    private static void check(boolean condition, String reason) {
+        assertions++;
+        if (!condition) throw new AssertionError(reason);
+    }
+    private static void expect(Class<? extends Throwable> type, Runnable action) {
+        try { action.run(); } catch (Throwable t) {
+            check(type.isInstance(t), "Expected " + type.getName() + ", got " + t);
+            return;
+        }
+        throw new AssertionError("Expected " + type.getName());
+    }
+
+    public static void main(String[] args) throws Exception {
+        regions();
+        modelCheckTopology();
+        queues();
+        workerSafety();
+        decoders();
+        assertions += new MailboxTest().run();
+        assertions += new ConcurrencyTest().run();
+        assertions += new ReadLeaseTest().run();
+        assertions += new SpawnGridTest().run();
+        assertions += new DispatchTunerTest().run();
+        assertions += new WalkSectionTest().run();
+        assertions += new ResidentTest().run();
+        assertions += new SectionOrderTest().run();
+        assertions += new PacketModeTest().run();
+        assertions += new LandingOrderTest().run();
+        assertions += new BlockPagesTest().run();
+        System.out.println("PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation");
+        System.out.println("PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges");
+        assertions += new GoalRangeTest().run();
+        System.out.println("PASS 120,000 AI target searches, ties, vertical distance, invisibility and unbounded ranges");
+        assertions += new CpuUsageTest().run();
+        assertions += new TickHealthTest().run();
+        System.out.println("PASS tick intervals, work times, event gaps, wrapped clocks, P95 and 1,200-tick moving windows");
+        assertions += new DataIndexTest().run();
+        System.out.println("PASS original entity data entries, writer fallback, publication and per-entity isolation");
+        assertions += new TrackingFrameTest().run();
+        assertions += new CompatibilityTest().run();
+        settings();
+        System.out.println("PASS " + assertions + " assertions");
+    }
+    private static void regions() {
+        RegionPlan<Integer> plan = new RegionPlan<>(4);
+        plan.add(-1,-1,1,1);
+        plan.add(4,4,1,2);
+        plan.add(0,0,1,3); // diagonal bridge
+        plan.add(4000,4000,7,4);
+        var groups = plan.seal();
+        check(groups.size() == 2, "touching cells must be merged");
+        check(groups.get(0).items().equals(List.of(4)), "weighted dispatch");
+        check(groups.get(1).items().equals(List.of(1,2,3)), "stable in-group order");
+        expect(UnsupportedOperationException.class, () -> groups.get(0).items().add(7));
+        expect(IllegalStateException.class, () -> plan.add(0,0,5,9));
+        expect(IllegalStateException.class, plan::seal);
+        RegionPlan<Integer> split = new RegionPlan<>(4);
+        split.add(-1,-1,1,1);
+        split.add(4,4,1,2);
+        check(split.seal().size()==2, "removing the bridge must split the next batch, floor negative positions");
+        RegionPlan<Integer> edge = new RegionPlan<>(1);
+        edge.add(Integer.MIN_VALUE, 0, 1, 1);
+        edge.add(Integer.MAX_VALUE, 0, 1, 2);
+        check(edge.seal().size()==2, "signed coordinate overflow");
+        check(RegionPlan.pack(1,-1) != RegionPlan.pack(-1,1), "packed axes must differ");
+        expect(IllegalArgumentException.class, () -> new RegionPlan<>(0));
+        System.out.println("PASS boundaries, adjacency, transitive merge, split and ordering");
+    }
+
+    private static void modelCheckTopology() {
+        var rand = new Random(0x4f19ab77L);
+        for (int round=0; round<500; round++) {
+            int width=1+rand.nextInt(10), n=1+rand.nextInt(90);
+            int[] xs=new int[n], zs=new int[n], seen=new int[n];
+            Arrays.fill(seen,-1);
+            RegionPlan<Integer> plan = new RegionPlan<>(width);
+            for (int i=0;i<n;i++) {
+                int x=rand.nextInt(81)-40,z=rand.nextInt(81)-40;
+                xs[i]=Math.floorDiv(x,width);
+                zs[i]=Math.floorDiv(z,width);
+                plan.add(x,z,1+rand.nextInt(10),i);
+            }
+            var groups = plan.seal();
+            long lastWeight=Long.MAX_VALUE;
+            for (int i=0;i<groups.size();i++) {
+                var group=groups.get(i);
+                check(group.weight()<=lastWeight,"weight ordering");
+                lastWeight=group.weight();
+                int previous=-1;
+                for(int v:group.items()) {
+                    check(v>previous&&seen[v]<0,"duplicate or unstable order");
+                    seen[v]=i;
+                    previous=v;
+                }
+            }
+            // Independent flood fill is the reference implementation.
+            boolean[] marked = new boolean[n];
+            Set<Integer> unique=new HashSet<>();
+            int components=0;
+            for(int i=0;i<n;i++) if(!marked[i]){
+                components++;
+                check(unique.add(seen[i]),"unconnected regions merged");
+                var queue=new ArrayDeque<Integer>();queue.add(i);marked[i]=true;
+                while(!queue.isEmpty()){
+                    int a=queue.remove();
+                    check(seen[a]>=0&&seen[a]==seen[i],"component split or lost");
+                    for(int j=0;j<n;j++)if(!marked[j]&&Math.abs(xs[a]-xs[j])<=1&&Math.abs(zs[a]-zs[j])<=1){
+                        marked[j]=true;queue.add(j);
+                    }
+                }
+            }
+            check(components==groups.size(),"component count");
+        }
+        System.out.println("PASS 500 randomized region graphs against flood fill");
+    }
+
+    private record Event(long time, int priority, int subOrder, int id) {}
+    private static void queues() {
+        Random random=new Random(0x6a22bd9L);
+        Comparator<Event> cmp=Comparator.comparingLong(Event::time).thenComparingInt(Event::priority).thenComparingInt(Event::subOrder);
+        for(int round=0;round<2000;round++){
+            PriorityQueue<Event> source=new PriorityQueue<>(cmp);
+            int n=random.nextInt(200);
+            for(int i=0;i<n;i++)source.add(new Event(random.nextInt(7)-3,random.nextInt(3),random.nextInt(4),i));
+            PriorityQueue<Event> reference=new PriorityQueue<>(source);
+            var computed=new PreparedQueue<>(source);
+            computed.prepare(e->e.time()<=0);
+            check(source.size()==n,"snapshot mutated source");
+            check(computed.size()==n,"lost events");
+            check(computed.prepared()==source.stream().filter(e->e.time()<=0).count(),"bad due count");
+            while(!reference.isEmpty()&&reference.element().time()<=0){
+                check(reference.peek()==computed.peek(),"tie or heap order changed at peek");
+                check(reference.poll()==computed.poll(),"identity/order changed during drain");
+            }
+            var rest=computed.release();
+            while(!reference.isEmpty())check(reference.poll()==rest.poll(),"non-due heap order changed");
+            check(rest.isEmpty(),"unexpected extra entry");
+            var partial=new PreparedQueue<>(source);
+            partial.prepare(e->e.time()<=0);
+            var ids = new BitSet(n);
+            int count=random.nextInt(n+1);
+            for(int i=0;i<count;i++)ids.set(partial.remove().id());
+            for(var event:partial.release())ids.set(event.id());
+            check(ids.cardinality()==n,"lost leftover tick at external quota");
+        }
+        var source = new PriorityQueue<>(List.of(7,3,5));
+        var failed = new PreparedQueue<>(source);
+        expect(IllegalStateException.class, () -> failed.prepare(v->{if(v==5)throw new IllegalStateException();return true;}));
+        check(source.remove()==3&&source.remove()==5&&source.remove()==7,"failed worker mutated original");
+        expect(IllegalStateException.class, ()->failed.prepare(v->true));
+        System.out.println("PASS 2,000 priority queue comparisons with ties, quotas and failures");
+    }
+    private static void workerSafety() throws Exception {
+        var pool = new BarrierPool("RF-Unit",4,Thread.currentThread().getThreadGroup());
+        try {
+            var threads=ConcurrentHashMap.<String>newKeySet();
+            var barrier=new CyclicBarrier(4);
+            var array=new AtomicIntegerArray(4096);
+            var items=IntStream.range(0,4096).boxed().toList();
+            pool.run(items,i->{
+                if(i<4){
+                    try {barrier.await(5,TimeUnit.SECONDS);} catch(Exception e){throw new RuntimeException(e);}
+                }
+                threads.add(Thread.currentThread().getName());
+                array.incrementAndGet(i);
+            });
+            check(threads.size()==4&&pool.stats().peak()==4,"jobs did not overlap");
+            for(int i=0;i<array.length();i++)check(array.get(i)==1,"job lost or executed twice");
+            var count=new AtomicInteger();
+            pool.run(List.of(1,2,3,4),a->pool.run(List.of(1,2,3),b->count.incrementAndGet()));
+            check(count.get()==12,"nested submit must run inline");
+            count.set(0);
+            expect(IllegalStateException.class, ()->pool.run(items,i->{
+                count.incrementAndGet();
+                if(i==150)throw new IllegalStateException("intentional");
+            }));
+            check(count.get()==items.size(),"failed batch did not join all jobs");
+            var active=new CountDownLatch(1);
+            var release=new CountDownLatch(1);
+            var left=new AtomicBoolean();
+            var interrupted=new AtomicBoolean();
+            var caller=new Thread(()->{
+                pool.run(List.of(1),i->{
+                    active.countDown();
+                    await(release);
+                });
+                left.set(true);
+                interrupted.set(Thread.currentThread().isInterrupted());
+            });
+            caller.start();
+            check(active.await(5,TimeUnit.SECONDS),"worker did not start");
+            caller.interrupt();
+            try { caller.join(40); check(!left.get(),"interrupt escaped barrier"); }
+            finally { release.countDown(); }
+            caller.join(5000);
+            check(left.get()&&interrupted.get(),"coordinator interrupt flag not restored");
+            var gate=new CountDownLatch(1);
+            count.set(0);
+            expect(IllegalArgumentException.class,()->pool.run(List.of(1,2),i->{await(gate);count.incrementAndGet();},
+                    ()->{try{throw new IllegalArgumentException("coordinator failure");}finally{gate.countDown();}}));
+            check(count.get()==2,"failed coordinator did not join levels");
+            var producers=Executors.newFixedThreadPool(12);
+            try{
+                count.set(0);
+                var launch=new CountDownLatch(1);
+                List<Future<?>> futures=new ArrayList<>();
+                for(int i=0;i<12;i++)futures.add(producers.submit(()->{
+                    await(launch);
+                    for(int batch=0;batch<40;batch++)pool.run(items.subList(0,256),item->count.incrementAndGet());
+                }));
+                launch.countDown();
+                for(var f:futures)f.get(20,TimeUnit.SECONDS);
+                check(count.get()==12*40*256,"concurrent level batches lost work");
+            }finally{producers.shutdownNow();}
+        } finally { pool.close(); }
+        pool.close();
+        check(pool.stats().threads()==0,"workers leaked");
+        expect(RejectedExecutionException.class,()->pool.run(List.of(1),i->{}));
+        try (var gated = new BarrierPool("RF-Gated", 1, Thread.currentThread().getThreadGroup())) {
+            var callers = Executors.newFixedThreadPool(9);
+            var started = new CountDownLatch(9);
+            var release = new CountDownLatch(1);
+            var completed = new AtomicInteger();
+            var futures = new ArrayList<Future<?>>();
+            try {
+                for (int i = 0; i < 9; i++) futures.add(callers.submit(() -> {
+                    var gate = new CountDownLatch(1);
+                    gated.run(List.of(1), v -> { await(gate); completed.incrementAndGet(); }, () -> {
+                        started.countDown();
+                        try { await(release); } finally { gate.countDown(); }
+                    });
+                }));
+                try { check(started.await(3, TimeUnit.SECONDS), "A rejected lane ran before its own gate opened"); }
+                finally { release.countDown(); }
+                for (var future : futures) future.get(5, TimeUnit.SECONDS);
+                check(completed.get() == 9, "Busy pool failed to join all gated lanes");
+            } finally { callers.shutdownNow(); }
+        }
+        System.out.println("PASS lifecycle, backpressure, overlap, nested jobs, interruption and exception barriers");
+    }
+    private static void await(CountDownLatch latch) {
+        try {if (!latch.await(5,TimeUnit.SECONDS))throw new AssertionError("barrier timeout");}
+        catch(InterruptedException e){throw new AssertionError(e);}
+    }
+    private static void decoders() throws Exception {
+        var callbacks = Executors.newSingleThreadExecutor(task -> new Thread(task, "RF-I/O-callback"));
+        var owner = Thread.currentThread();
+        var done = new AtomicInteger();
+        var start = new CountDownLatch(2);
+        var release = new CountDownLatch(1);
+        var pool = new DecodePool(2, owner.getThreadGroup(), callbacks);
+        try {
+            var futures = new ArrayList<CompletableFuture<Integer>>();
+            for (int i = 0; i < 6; i++) {
+                futures.add(pool.submit(() -> {
+                    start.countDown();
+                    await(release);
+                    return done.incrementAndGet();
+                }));
+            }
+            check(start.await(3,TimeUnit.SECONDS), "Decoders did not overlap");
+            check(pool.submit(Thread::currentThread).get() == owner, "Full queue did not apply backpressure");
+            var relay = futures.get(0).thenApply(value -> Thread.currentThread().getName());
+            futures.get(2).cancel(false); // the buffer must still be read and closed
+            release.countDown();
+            check(relay.get(5,TimeUnit.SECONDS).equals("RF-I/O-callback"), "Callback ran on decoder");
+            for (var job : futures) if (!job.isCancelled()) job.get(5,TimeUnit.SECONDS);
+            var failed=pool.submit(() -> { throw new java.io.IOException("invalid NBT"); });
+            expect(CompletionException.class, failed::join);
+            pool.close();
+            check(done.get() == 6, "Queued decode lost during completion/cancellation");
+            check(pool.submit(Thread::currentThread).get() == owner, "Late read dropped");
+            check(pool.status().contains("decodePeak=2") && pool.status().contains("decodeErrors=1"), "Decode stats");
+        } finally {
+            release.countDown();
+            pool.close();
+            callbacks.shutdownNow();
+        }
+        System.out.println("PASS concurrent decoding, saturation, callback isolation, failure and shutdown");
+    }
+    private static void settings(){
+        var p=new Properties();
+        var a=Settings.parse(p,256);
+        check(a.workers()==8&&Settings.parse(p,1).workers()==1,"worker auto sizing");
+        check(a.entityTicks() && a.independentTasks() && a.itemMerges(),"new feature defaults");
+        check(a.circuits() && a.randomTicks() && a.minRandomTicks()==16 && a.idleVillagers(),"live tick defaults");
+        check(a.entityClocks() && !Settings.disabled().entityClocks(), "entity clock defaults");
+        check(a.blockEntityClocks() && !Settings.disabled().blockEntityClocks(), "block entity clock defaults");
+        var noBlocks = new Properties();
+        noBlocks.setProperty("block-entity-clocks","false");
+        var withoutBlocks = Settings.parse(noBlocks,8);
+        check(!withoutBlocks.blockEntityClocks() && withoutBlocks.entityClocks() && withoutBlocks.machineTicks()
+                && withoutBlocks.campfireClocks(), "block entity clocks are individually gated");
+        var attached = new Properties();
+        attached.setProperty("entity-clocks","false");
+        var noActors = Settings.parse(attached,8);
+        check(!noActors.entityClocks() && noActors.playerClocks() && noActors.entityTicks(), "separate entity clocks");
+        check(a.centerFirst() && !Settings.disabled().centerFirst(), "distant move policy");
+        var standardOrder=new Properties();
+        standardOrder.setProperty("center-first-transfers","false");
+        check(!Settings.parse(standardOrder,8).centerFirst(), "can restore vanilla watch order");
+        check(!a.fastPackets() && !Settings.disabled().fastPackets(), "fast compression must be opt-in");
+        var fastPackets = new Properties();
+        fastPackets.setProperty("fast-packet-compression","true");
+        check(Settings.parse(fastPackets,8).fastPackets(), "fast compression explicitly enabled");
+        check(a.sectionQueries() && !Settings.disabled().sectionQueries(), "section query defaults");
+        var noSections = new Properties();
+        noSections.setProperty("small-section-queries","false");
+        check(!Settings.parse(noSections,8).sectionQueries() && Settings.parse(noSections,8).goalPlayerFilter(), "separate section query guard");
+        check(a.goalPlayerFilter() && !Settings.disabled().goalPlayerFilter(), "goal filter defaults");
+        var noGoals = new Properties();
+        noGoals.setProperty("goal-player-filter", "false");
+        check(!Settings.parse(noGoals,8).goalPlayerFilter() && Settings.parse(noGoals,8).entityDataIndex(),
+                "independent AI goal filter");
+        check(a.entityDataIndex() && !Settings.disabled().entityDataIndex(), "data index defaults");
+        Properties dataIndex = new Properties();
+        dataIndex.setProperty("entity-data-index", "false");
+        check(!Settings.parse(dataIndex,8).entityDataIndex() && Settings.parse(dataIndex,8).trackingWindow(), "independent data index guard");
+        check(a.trackingWindow() && !Settings.disabled().trackingWindow(), "tracking filter defaults");
+        var noWindow = new Properties();
+        noWindow.setProperty("tracking-window","false");
+        check(!Settings.parse(noWindow,8).trackingWindow() && Settings.parse(noWindow,8).fastTracking(),
+                "tracking filter independently switchable");
+        check(a.fastTracking() && !Settings.disabled().fastTracking(), "tracking defaults and failsafe");
+        check(a.settledPoiReads() && !Settings.disabled().settledPoiReads(), "stable POI defaults and failsafe");
+        check(!a.adaptiveDispatch() && !Settings.disabled().adaptiveDispatch(),"entity timing is opt in");
+        var timedDispatch = new Properties();
+        timedDispatch.setProperty("adaptive-entity-batches","true");
+        check(Settings.parse(timedDispatch,8).adaptiveDispatch(),"enable entity timing");
+        check(a.emptyFluidFinish() && !Settings.disabled().emptyFluidFinish(),"dry finish default");
+        Properties stockFluids = new Properties();
+        stockFluids.setProperty("empty-fluid-finish","false");
+        check(!Settings.parse(stockFluids,8).emptyFluidFinish(),"dry finish override");
+        check(a.walkNeighbours() && !Settings.disabled().walkNeighbours(),"walk scan default");
+        var vanillaWalk = new Properties();
+        vanillaWalk.setProperty("walk-neighbour-filter","false");
+        check(!Settings.parse(vanillaWalk,8).walkNeighbours(),"walk scan override");
+        check(a.spawnCandidates() && !Settings.disabled().spawnCandidates(),"spawn filter default");
+        var plainSpawn = new Properties();
+        plainSpawn.setProperty("spawn-player-filter","false");
+        check(!Settings.parse(plainSpawn,8).spawnCandidates(),"disable spawn filter");
+        check(a.ownerBatching() && !Settings.disabled().ownerBatching(), "owner batching default");
+        Properties immediate = new Properties();
+        immediate.setProperty("owner-batching","false");
+        check(!Settings.parse(immediate,8).ownerBatching(), "immediate wakeup override");
+        check(a.leaseChunkCache() && !Settings.disabled().leaseChunkCache(), "lease cache defaults and failsafe");
+        Properties graphReads = new Properties();
+        graphReads.setProperty("lease-chunk-cache", "false");
+        check(!Settings.parse(graphReads, 8).leaseChunkCache(), "lease cache independently switchable");
+        graphReads.setProperty("settled-poi-reads", "false");
+        check(!Settings.parse(graphReads, 8).settledPoiReads(), "stable POI queries independently switchable");
+        Properties tracking = new Properties();
+        tracking.setProperty("fast-tracking", "false");
+        check(!Settings.parse(tracking, 8).fastTracking(), "tracking is independently switchable");
+        check(!Settings.disabled().circuits() && !Settings.disabled().randomTicks(), "disabled live callbacks");
+        for (String key : List.of("entity-ticks","idle-villagers","independent-tasks","independent-item-merges","independent-furnaces",
+                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish")) {
+            p.clear(); p.setProperty(key,"unsafe");
+            expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        }
+        p.clear(); p.setProperty("min-merge-items","1");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        p.clear(); p.setProperty("min-random-ticks","1");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        p.clear(); p.setProperty("min-entities","0");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        p.clear();
+        check(a.untrusted(List.of("minecraft","forge","regionforge")).isEmpty(),"base server policy");
+        check(a.untrusted(List.of("forge","other")).equals(Set.of("other")),"unknown mod bypass");
+        p.setProperty("trusted-mods"," allowed, allowed ,another");
+        check(Settings.parse(p,12).untrusted(List.of("allowed","another","unapproved")).equals(Set.of("unapproved")),"exact allowlist");
+        p.setProperty("trusted-mods","*");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        p.clear();p.setProperty("enabled","on");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        p.clear();p.setProperty("cell-chunks","-1");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        p.clear();p.setProperty("parallel-dimensions","force");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        p.clear();p.setProperty("workers","500");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        check(!Settings.disabled().enabled()&&!Settings.disabled().machineTicks(),"invalid config policy");
+        p.clear();p.setProperty("parallel-chunk-reads","false");
+        check(!Settings.parse(p,8).chunkReads(),"Disabled reads ignored");
+        p.setProperty("parallel-chunk-reads","yes");
+        expect(IllegalArgumentException.class,()->Settings.parse(p,8));
+        System.out.println("PASS configuration and exact mod trust policy");
+    }
+}

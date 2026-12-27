@@ -1,0 +1,127 @@
+// Loopback-only integration harness. Keeps the full transcript and JAR hashes.
+import fs from 'node:fs';
+import path from 'node:path';
+import net from 'node:net';
+import crypto from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+export const nums = s => Object.fromEntries(Array.from(s.matchAll(/\b(\w+)=(-?\d+(?:\.\d+)?)(?=\s|$|,)/g),m=>[m[1],Number(m[2])]));
+export function lab(folder, profile, mode, prefix='live', {clients=false}={}) {
+    const root=fs.realpathSync(folder), file=p=>path.join(root,p);
+    if(!/^[a-z0-9-]+$/.test(profile)||!/^[-a-z0-9]+$/.test(prefix))throw Error('Unsafe world name');
+    const world='rf-'+prefix+'-'+profile;
+    assert.ok(fs.existsSync(file('.regionforge-test-only')) && !fs.existsSync(file(world)),'Use a fresh test profile');
+    assert.match(fs.readFileSync(file('eula.txt'),'utf8'),/^eula=true\s*$/mi);
+    const mods=fs.readdirSync(file('mods')).filter(s=>s.endsWith('.jar')).sort();
+    const sha256=Object.fromEntries(mods.map(m=>[m,crypto.createHash('sha256').update(fs.readFileSync(file('mods/'+m))).digest('hex')]));
+    const results={mode,world,profile,mods,sha256,runs:[]};
+    const config=file('config/regionforge.properties');
+    if(fs.existsSync(config))results.policy=fs.readFileSync(config,'utf8').split(/\r?\n/).filter(l=>l.trim()&&!l.startsWith('#'));
+    const props=fs.readFileSync(path.join(dir,'server.properties'),'utf8').replace('level-name=world','level-name='+world)
+        .replace('spawn-npcs=false','spawn-npcs='+(prefix==='village'));
+    assert.match(props,/^server-ip=127\.0\.0\.1$/m);
+    fs.writeFileSync(file('server.properties'),props+'\nenable-command-block=false\n');
+    fs.mkdirSync(file('test-results'),{recursive:true});
+    const logfile=file('test-results/'+world);
+    const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
+    const args='@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+(process.platform==='win32'?'win_args.txt':'unix_args.txt');
+    async function session(fn) {
+        const n=results.runs.length;
+        let port;
+        if(clients) {
+            assert.ok(['residents','goals','packets','viewers','spawning','walkers'].includes(prefix));
+            port=await new Promise((resolve,reject)=>{
+                const socket=net.createServer();
+                socket.once('error',reject);
+                socket.listen(0,'127.0.0.1',()=>{const p=socket.address().port;socket.close(()=>resolve(p))});
+            });
+            const local=props.replace('server-port=0','server-port='+port)
+                .replace('spawn-monsters=false','spawn-monsters='+(prefix==='goals'))
+                .replace('online-mode=true','online-mode=false')
+                .replace('enforce-secure-profile=true','enforce-secure-profile=false');
+            assert.match(local,/^server-ip=127\.0\.0\.1$/m);
+            fs.writeFileSync(file('server.properties'),local+'\nenable-command-block=false\nallow-flight=true\ngamemode=creative\n');
+        }
+        const log=fs.createWriteStream(logfile+(n?'-'+n:'')+'.log',{flags:'wx'});
+        const flight=process.argv.includes('--record-cpu')&&!n;
+        if(flight){
+            assert.ok(mode==='auto'&&mods.length===1&&prefix==='live','Use the isolated, uninstrumented mod set');
+            assert.ok(!fs.existsSync(logfile+'.jfr'),'Use a fresh recording name');
+        }
+        const child=spawn(java,[...(flight?['-XX:FlightRecorderOptions=stackdepth=144',
+            '-XX:StartFlightRecording=filename=test-results/'+world+'.jfr,settings=profile,dumponexit=true,maxsize=96m,jdk.ExecutionSample#period=2ms,jdk.ThreadCPULoad#period=100ms']:[]),
+            '-Dfile.encoding=UTF-8','-Dterminal.jline=false','-Dterminal.ansi=false',
+            '-Dforge.disableUpdateChecker=true','-XX:ActiveProcessorCount=8','-Xms512M','-Xmx2304M',args,'nogui'],
+            {cwd:root,windowsHide:true,stdio:'pipe'});
+        let output='',ended=false,seq=0;
+        const done=new Promise(resolve=>{
+            child.once('error',e=>{ended=true;resolve(e.message)});
+            child.once('exit',(code,signal)=>{ended=true;resolve(signal??code)});
+        });
+        for(const stream of [child.stdout,child.stderr]){
+            stream.setEncoding('utf8');
+            stream.on('data',s=>{output+=s;log.write(s)});
+        }
+        const wait=async (match,from=0,ms=60000)=>{
+            const end=Date.now()+ms;
+            while(!output.includes(match,from)){
+                if(ended||Date.now()>end)throw Error('Server did not report '+match+'\n'+output.slice(-1800));
+                await delay(12);
+            }
+        };
+        const send=lines=>{
+            if(ended)throw Error('Unexpected exit\n'+output.slice(-1400));
+            log.write(lines.map(line=>'>>> '+line+'\n').join(''));
+            child.stdin.write(lines.join('\n')+'\n');
+        };
+        const batch=async lines=>{
+            const from=output.length, marker='RF_END_'+(++seq)+'_DONE';
+            send([...(typeof lines==='string'?[lines]:lines),'say '+marker]);
+            await wait(marker,from);
+            const out=output.slice(from);
+            assert.doesNotMatch(out,/Unknown or incomplete command|Incorrect argument for command|unexpected error occurred|Exception executing command|Error executing command/i);
+            return out;
+        };
+        const until=async (lines,condition,ms=45000)=>{
+            const end=Date.now()+ms;
+            for(;;){
+                const out=await batch(lines);
+                if(condition(out))return out;
+                if(Date.now()>end)throw Error('Condition timeout\n'+out.slice(-1500));
+                await delay(150);
+            }
+        };
+        let record;
+        try {
+            await wait('Done (',0,100000);
+            const list=await batch(['forge mods','gamerule doMobSpawning false','gamerule doWeatherCycle false',
+                'gamerule randomTickSpeed 0','gamerule maxEntityCramming 0','gamerule doFireTick false','gamerule doDaylightCycle false']);
+            assert.match(list,/forge \(47\.4\.32\)/);
+            if(mode!=='baseline')assert.match(list,/regionforge \(0\.3\.7\)/);
+            record=await fn({batch,until,wait,send,text:()=>output,delay,n,port});
+            await batch('save-all flush');
+        } finally {
+            if(!ended)send(['stop']);
+            const timeout=setTimeout(()=>{if(!ended)child.kill()},85000);
+            const code=await done;
+            if(clients)fs.writeFileSync(file('server.properties'),props+'\nenable-command-block=false\n');
+            clearTimeout(timeout);
+            log.end();
+            if(code!==0)throw Error('Server failed '+code+'\n'+output.slice(-1900));
+        }
+        if(clients)assert.equal((output.match(/moved too quickly|moved wrongly|was kicked for floating/g)||[]).length,0,'movement corrections');
+        assert.match(output,/All dimensions are saved/);
+        if(mode!=='baseline')assert.match(output,/All worker threads stopped/);
+        assert.doesNotMatch(output,/Encountered an unexpected exception|Exception ticking|Exception in server tick|Failed to handle packet|ConcurrentModificationException|deadlock detected|Task failed|RF_.+_FAILED|\[(?:[^\]]+)\/(?:ERROR|FATAL)\]/i);
+        results.runs.push(record);
+    }
+    function save() {
+        fs.writeFileSync(logfile+'.json',JSON.stringify(results,null,2)+'\n',{flag:'wx'});
+        console.log('PASS',world,mode);
+    }
+    return {session,save,results};
+}

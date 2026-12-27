@@ -1,0 +1,62 @@
+{
+  "mode": "baseline",
+  "world": "rf-packets-r34p-packets-base",
+  "profile": "r34p-packets-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "players": 2,
+      "verified": [
+        8,
+        8
+      ],
+      "chunks": [
+        327,
+        327
+      ],
+      "proof": [
+        {
+          "option": "baseline",
+          "chunk": 32,
+          "packets": 0,
+          "bytes": 0,
+          "transfers": 0,
+          "visits": 0,
+          "counts": [
+            [
+              109,
+              0,
+              55
+            ],
+            [
+              109,
+              0,
+              55
+            ]
+          ]
+        },
+        {
+          "option": "baseline",
+          "chunk": -32,
+          "packets": 0,
+          "bytes": 0,
+          "transfers": 0,
+          "visits": 0,
+          "counts": [
+            [
+              109,
+              109,
+              55
+            ],
+            [
+              109,
+              109,
+              55
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

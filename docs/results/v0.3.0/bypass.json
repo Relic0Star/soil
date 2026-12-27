@@ -1,0 +1,37 @@
+{
+  "profile": "r30j-bypass",
+  "bypass": true,
+  "launcher": "start-forge-only.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.3.0.jar"
+  ],
+  "sha256": "448323b3eaa97c2a293b2adfba1f01dd2866ee30ece18c9e390c2481b3dc1caa",
+  "setupSha256": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 25765,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 0,
+      "worldBatches": 0,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 15592,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 0,
+      "worldBatches": 0,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

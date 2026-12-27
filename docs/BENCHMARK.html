@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>RegionForge 0.3.7 · 并行实测</title>
+<style>
+:root{--ink:#102b38;--muted:#496170;--dark:#0d2b37;--teal:#007665;--mint:#dcf5ed;--paper:#f1f5f6;--line:#d9e4e7;--slate:#5c708b;--orange:#9a4c0c;--peach:#fff0e1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 "Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3.25vw,40px);line-height:1.4;letter-spacing:-.04em}h2{font-size:22px;line-height:1.45}h3{font-size:16px}p{color:var(--muted)}
+a{color:var(--teal);text-underline-offset:4px}
+main,.wrap{width:min(1160px,92%);margin:auto}
+header{background:var(--dark);color:white}
+header .wrap{padding:24px 0 34px}
+.top,.brand,.nav,.intro,.panelhead,.measure,.switch,.headrow,.delta,.line{display:flex;align-items:center;gap:12px}
+.top,.panelhead,.measure,.line,.headrow{justify-content:space-between}
+.brand{font:bold 19px/1.3 "Segoe UI",sans-serif;letter-spacing:-.35px}
+.brand small{font:500 12px/1.3 Consolas,monospace;color:#c6e4df;border:1px solid #42616b;padding:3px 7px;border-radius:5px}
+.nav{gap:22px}.nav a{color:#d2e4e6;text-decoration:none;font-size:14px}.nav a:hover{text-decoration:underline}
+.intro{margin-top:29px;justify-content:space-between;align-items:flex-end;gap:15px}
+.intro p{color:#c0d4d8;margin-top:7px}.stamp{text-align:right;color:#b7d3d9;font-size:13px;white-space:nowrap}
+.stamp strong{display:block;font-size:18px;color:#93ebcc}.stamp b{font-size:29px;margin-right:5px}
+main{padding:26px 0 38px}
+.card{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.comparison{display:grid;grid-template-columns:292px minmax(0,1fr);min-height:430px}
+aside{padding:24px 15px;background:#f9fcfd;border-right:1px solid var(--line)}
+aside h3{padding:0 12px 13px}
+button{border:0;font:inherit;color:inherit;cursor:pointer;background:none}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #e3a038;outline-offset:2px}
+#options{display:grid;gap:4px}
+.choice{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;padding:12px 11px;border-radius:8px;font-size:14px}
+.choice:hover{background:#eef4f4}
+.choice[aria-pressed="true"]{font-weight:700;background:#dff4ec;color:#00594b;box-shadow:inset 3px 0 0 #0a8a70}
+.badge{color:var(--teal);font:600 13px "Segoe UI",sans-serif}.loss{color:var(--orange)}
+aside p{font-size:12px;line-height:1.7;padding:13px 11px 0}
+article{padding:26px 32px;min-width:0}
+.switch{border-radius:8px;background:#edf3f5;padding:4px;gap:2px;flex-shrink:0}
+.switch button{padding:5px 12px;line-height:1.45;border-radius:6px;color:var(--muted);font-size:13px}
+.switch [aria-pressed="true"]{background:white;box-shadow:0 1px 4px #173f5020;color:var(--ink);font-weight:700}
+.mini{font-size:13px;color:var(--muted)}
+#method{margin:9px 0 18px;font-size:14px;min-height:45px;text-wrap:pretty}
+h1,.intro p{text-wrap:balance}
+.range{font-size:12px;color:var(--muted);margin-left:10px;font-variant-numeric:tabular-nums}
+.delta{align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+#difference{font:700 30px/1.2 "Segoe UI","Microsoft YaHei UI",sans-serif;letter-spacing:-.8px;color:var(--teal)}
+#difference.loss{color:var(--orange)}.track{height:25px;background:#edf2f4;overflow:hidden;border-radius:5px}
+.fill{display:block;height:100%;border-radius:5px;background:var(--slate)}.fill.rf{background:var(--teal)}
+.line{margin:12px 0 6px;font-size:14px}
+.value{font:700 18px/1.4 "Segoe UI",sans-serif}
+.measure{margin:18px 0 0;gap:10px;flex-wrap:wrap}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--slate);margin-right:7px}
+.key.rf{background:var(--teal)}
+#waitNote{margin-top:14px;padding:12px 14px;background:#f1f6f8;font-size:13px;color:#415e6a;border-radius:8px}
+[hidden]{display:none!important}
+details{border-top:1px solid var(--line);margin-top:18px}summary{cursor:pointer;padding:14px 0 0;font-size:14px;font-weight:600;color:var(--teal)}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:right}
+th,td{padding:9px 11px;border-bottom:1px solid #e6edef;white-space:nowrap}
+th{font-weight:600;color:var(--muted)}td:first-child,th:first-child{text-align:left}
+.scroll{overflow:auto;margin-top:12px}
+.headrow{margin:34px 0 15px;align-items:baseline}
+.proofs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.crossover{padding:20px 24px}.crossover p{font-size:14px;max-width:78em}
+.proof:last-child:nth-child(3n+1){grid-column:1/-1}
+.crossover details{margin-top:14px}
+.proof{padding:19px 20px}.proof h3{color:var(--muted);font-size:13px;font-weight:500}
+.proof strong{display:block;color:var(--ink);font-size:19px;line-height:1.5;margin:4px 0 7px}
+.proof p{font-size:14px}
+.note{margin-top:16px;padding:17px 21px;border-radius:10px;background:#e3eeef;line-height:1.8;font-size:14px}
+.note b{color:var(--ink)}
+.ledger{padding:20px 25px}.ledger details{margin:0;border:0}.ledger summary{padding:0;font-size:16px}
+.ledger tbody tr:last-child td{border:0}.ok{color:var(--teal);font-weight:600}
+footer{padding:21px 0 0;font-size:13px;color:var(--muted)}
+code{word-break:break-all;font-family:Consolas,monospace}
+@media(max-width:920px){
+ .comparison{grid-template-columns:1fr}aside{padding:15px;border:0;border-bottom:1px solid var(--line)}
+ #options{grid-template-columns:repeat(2,minmax(0,1fr))}aside h3{padding-bottom:7px}
+ .proofs{grid-template-columns:repeat(2,minmax(0,1fr))}.choice{padding:9px 10px}
+ article{padding:22px}.intro{align-items:flex-start}.stamp{padding-top:4px}
+}
+@media(max-width:625px){
+ body{font-size:14px}.wrap,main{width:94%}.nav{display:none}.intro{margin-top:20px;display:block}
+ .stamp{display:flex;gap:10px;align-items:center;margin-top:12px;text-align:left;white-space:normal}
+ .stamp strong{font-size:14px}.stamp b{font-size:18px}header .wrap{padding:20px 5px}
+ .headrow,.panelhead{flex-wrap:wrap;gap:7px}h2{font-size:19px}
+ .proofs{grid-template-columns:1fr}.proof{padding:15px 17px}.delta{gap:7px}#difference{font-size:26px}
+ #options{grid-template-columns:1fr 1fr;gap:5px}.choice{display:grid;font-size:12px;line-height:1.4;padding:8px 9px;gap:3px}
+ .badge{font-size:12px}aside{padding:12px 9px}article,.ledger,.crossover{padding:16px}
+ .line{font-size:13px}.value{font-size:16px}th,td{padding:8px 9px;font-size:13px}
+ .range{display:block;margin:2px 0 0 17px;font-size:11px}.value{flex-shrink:0}
+ .headrow{margin-top:24px}#method{min-height:0}.track{height:20px}
+}
+@media print{body{background:white}.comparison{display:block}.nav,aside,.switch{display:none}header{background:white;color:var(--ink)}header p,.stamp strong,.stamp,.brand small{color:var(--ink)!important}.card{break-inside:avoid}.proofs{grid-template-columns:repeat(2,1fr)}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="top"><div class="brand">
+<svg width="31" height="31" viewBox="0 0 31 31" aria-hidden="true"><path fill="#93ebcc" d="M1 1h12v12H1zm17 0h12v12H18zM1 18h12v12H1z"/><path fill="#40bca9" d="M18 18h12v12H18z"/></svg>
+RegionForge <small>0.3.7</small></div>
+<nav class="nav" aria-label="章节"><a href="#compare">性能对照</a><a href="#alone">仅实体并行</a><a href="#checks">并行验证</a><a href="#suite">测试清单</a></nav></div>
+<div class="intro"><div><h1>空 Forge 与区域并行实测</h1>
+<p>Minecraft 1.20.1　·　Forge 47.4.32　·　Java 17　·　单机顺序运行</p></div>
+<div class="stamp"><strong><b id="caseCount"></b>组通过</strong><span id="audits"></span></div></div>
+</div></header>
+<main>
+<section class="card comparison" id="compare" aria-label="每刻耗时比较">
+<aside><h3>选择负载</h3><div id="options"></div><p>百分比表示 RegionForge 相对空 Forge 的耗时变化。负值表示耗时减少。</p></aside>
+<article>
+<div class="panelhead"><h2 id="title"></h2>
+<div class="switch" role="group" aria-label="统计方式"><button id="median" aria-pressed="true">中位数</button><button id="mean" aria-pressed="false">平均值</button></div></div>
+<p id="method"></p>
+<div aria-live="polite"><div class="delta"><strong id="difference"></strong><span class="mini" id="absolute"></span></div>
+<div class="line"><span><i class="key"></i>空 Forge<span class="range" id="baseRange"></span></span><span class="value" id="baseValue"></span></div>
+<div class="track" aria-hidden="true"><span class="fill" id="baseBar"></span></div>
+<div class="line"><span><i class="key rf"></i>RegionForge<span class="range" id="rfRange"></span></span><span class="value" id="rfValue"></span></div>
+<div class="track" aria-hidden="true"><span class="fill rf" id="rfBar"></span></div></div>
+<div class="measure mini"><span>整服每刻耗时，越低越好</span><span id="meta"></span></div>
+<p id="waitNote" hidden></p>
+<details><summary>查看每个采样窗口</summary><div class="scroll"><table><thead><tr><th>窗口</th><th>空服 ms</th><th>并行 ms</th><th>空服间隔 / 刻</th><th>并行间隔 / 刻</th></tr></thead><tbody id="windows"></tbody></table></div></details>
+</article></section>
+<p class="note"><b>读图时请留意</b>　每个样本是 Forge 输出的一段时间内的平均每刻耗时。相邻采样至少间隔 105 个游戏刻。切换统计方式可以看窗口中位数或平均值。两条柱从零开始，在当前场景使用相同比例，切换场景后重新缩放。单机结果受地形、JIT 编译和系统负载影响，小幅差距无法证明稳定收益。</p>
+<div class="headrow" id="alone"><h2>只打开实体并行，会有什么变化</h2><p class="mini" id="statistic"></p></div>
+<section class="card crossover" aria-label="同世界实体单项对照">
+<p>四个远区的 512 只动物持续活动。表内一行对应一个进程。关闭维度并行、机器、计划刻、随机刻、区块解码和独立时钟，只切换实体并行。每种模式各预热一次，再交替采集 8 个窗口。分批唤醒在释放写锁后统一通知，逐次唤醒每个请求单独通知。不同进程的动物活动会有差异。串行侧也加载 RegionForge，和上方的空服对照分开统计。</p>
+<div class="scroll"><table><thead><tr><th>线程 / 唤醒方式</th><th>串行 ms</th><th>仅实体并行 ms</th><th>耗时变化</th><th>区域动物更新</th><th>请求 / 独占轮次</th></tr></thead><tbody id="crossover"></tbody></table></div>
+<details><summary>按实际顺序查看全部 32 个窗口</summary><div class="scroll"><table><thead><tr><th>线程 / 唤醒方式</th><th>窗口</th><th>模式</th><th>间隔 / 刻</th><th>平均 ms</th><th>P95 ms</th><th>工作线程更新</th></tr></thead><tbody id="alternating"></tbody></table></div></details>
+</section>
+<div class="headrow" id="checks"><h2>哪些工作确实同时发生了</h2><p class="mini">独立探针与实际世界状态交叉核对</p></div>
+<section id="proofs" class="proofs" aria-label="功能验证记录"></section>
+<p class="note" id="flight"></p>
+<p class="note"><b>并行边界</b>　直接更新世界的区域在阶段结束时汇合。玩家、全局网络和保存仍受服务器主循环约束。独立时钟用于分离的数据计算、稳定烹饪步骤和物品搜索。部分探针故意延长少量回调以测量重叠，这些探针不参与性能对照。</p>
+<div class="headrow" id="suite"><h2>验证范围</h2><p class="mini" id="stress"></p></div>
+<section class="card ledger"><details><summary>展开全部通过的测试和存档审计记录</summary><div class="scroll"><table>
+<thead><tr><th>场景编号</th><th>类别</th><th>启动模式</th><th>独立读盘</th><th>结果</th></tr></thead><tbody id="tests"></tbody>
+</table></div></details></section>
+<footer><div>下方为被测 RegionForge 服务端模组的文件摘要。原始采样窗口与验证记录随源码包提供。</div><div>SHA-256　<code id="hash"></code></div></footer>
+</main>
+<script>
+'use strict';
+const data={"version":"0.3.7","forge":"47.4.32","game":"1.20.1","sha":"5d087d73523e52e619cb3930bd399f90be69a8295f5d4dbac0ad6497b2c0b3f4","scenarios":[{"name":"animals","label":"同世界 · 512 只动物","title":"四个远区的动物 AI","detail":"主世界四个围栏，各有 128 只动物。每次采样后清点数量，停服后检查实体 UUID、区块坐标和 64 个苹果。未安装探针。","processors":8,"baseline":[{"ms":7,"elapsed":106,"tick":365},{"ms":6.523,"elapsed":108,"tick":473},{"ms":6.016,"elapsed":108,"tick":581},{"ms":6.538,"elapsed":108,"tick":689},{"ms":6.852,"elapsed":108,"tick":797},{"ms":6.995,"elapsed":108,"tick":905},{"ms":6.197,"elapsed":108,"tick":1013}],"current":[{"ms":3.729,"elapsed":106,"tick":365},{"ms":3.869,"elapsed":108,"tick":473},{"ms":4.272,"elapsed":108,"tick":581},{"ms":4.897,"elapsed":108,"tick":689},{"ms":4.851,"elapsed":108,"tick":797},{"ms":4.533,"elapsed":108,"tick":905},{"ms":4.025,"elapsed":108,"tick":1013}]},{"name":"mixed","label":"同世界 · 三名玩家","title":"三名协议客户端与 192 个 AI 实体","detail":"普通地形，同一主世界三个远区。每区有牛、羊、村民和鸡各 16 只。客户端轮换位置 10 轮，期间保存和重载，结束后采样。","processors":6,"baseline":[{"ms":7.737,"elapsed":106,"tick":812,"tps":20},{"ms":8.139,"elapsed":108,"tick":920,"tps":20},{"ms":7.791,"elapsed":108,"tick":1028,"tps":20},{"ms":7.962,"elapsed":108,"tick":1136,"tps":20},{"ms":7.84,"elapsed":108,"tick":1244,"tps":20}],"current":[{"ms":7.017,"elapsed":106,"tick":815,"tps":20},{"ms":9.273,"elapsed":108,"tick":923,"tps":20},{"ms":8.866,"elapsed":108,"tick":1031,"tps":20},{"ms":7.927,"elapsed":108,"tick":1139,"tps":20},{"ms":7.948,"elapsed":111,"tick":1250,"tps":20}]},{"name":"worlds","label":"跨维度 · 三名玩家","title":"三个维度中的传送与实体更新","detail":"主世界、下界和末地各有 64 个 AI 实体。三名协议客户端跨维度轮换 10 轮，再测量稳定阶段。此处的并行收益可能来自不同维度。","processors":6,"baseline":[{"ms":7.43,"elapsed":106,"tick":760,"tps":20},{"ms":7.311,"elapsed":108,"tick":868,"tps":20},{"ms":7.48,"elapsed":108,"tick":976,"tps":20},{"ms":8.127,"elapsed":108,"tick":1084,"tps":20},{"ms":7.706,"elapsed":108,"tick":1192,"tps":20}],"current":[{"ms":4.52,"elapsed":106,"tick":785,"tps":20},{"ms":3.913,"elapsed":108,"tick":893,"tps":20},{"ms":3.763,"elapsed":108,"tick":1001,"tps":20},{"ms":3.766,"elapsed":108,"tick":1109,"tps":20},{"ms":4.001,"elapsed":108,"tick":1217,"tps":20}]},{"name":"idle","label":"对照 · 空载","title":"强制加载相同位置，尚未放置机器","detail":"三个维度各保留四个加载点，无在线玩家。仅反映本机空载时的调度开销，样本量较小。","processors":6,"baseline":[{"ms":1.241,"elapsed":106,"tick":239,"tps":20},{"ms":1.327,"elapsed":106,"tick":345,"tps":20},{"ms":1.344,"elapsed":106,"tick":451,"tps":20}],"current":[{"ms":0.634,"elapsed":106,"tick":238,"tps":20},{"ms":0.557,"elapsed":106,"tick":344,"tps":20},{"ms":0.701,"elapsed":106,"tick":450,"tps":20}]},{"name":"one","label":"同世界 · 2,304 台炉","title":"2,304 台燃烧中的原版熔炉","detail":"四组熔炉位于主世界，另外两个维度保留加载点。停服后逐台核对原料、产物、燃料和烹饪进度。独立时钟可能让部分炉子等待，耗时变化不能直接换算成产量变化。","processors":6,"baseline":[{"ms":1.927,"elapsed":106,"tick":749,"tps":20},{"ms":1.786,"elapsed":106,"tick":855,"tps":20},{"ms":1.624,"elapsed":106,"tick":961,"tps":20},{"ms":1.825,"elapsed":106,"tick":1067,"tps":20},{"ms":1.805,"elapsed":106,"tick":1173,"tps":20}],"current":[{"ms":1.563,"elapsed":106,"tick":748,"tps":20},{"ms":1.268,"elapsed":106,"tick":854,"tps":20},{"ms":1.129,"elapsed":106,"tick":960,"tps":20},{"ms":1.207,"elapsed":106,"tick":1066,"tps":20},{"ms":1.169,"elapsed":106,"tick":1172,"tps":20}],"cooks":{"steps":1632384,"waits":9216,"errors":0,"rejected":0}},{"name":"three","label":"跨维度 · 6,912 台炉","title":"6,912 台燃烧中的原版熔炉","detail":"主世界、下界和末地各有四组熔炉。停服后逐台核对原料、产物、燃料和烹饪进度。独立时钟可能让部分炉子等待，耗时变化不能直接换算成产量变化。","processors":6,"baseline":[{"ms":3.087,"elapsed":106,"tick":1475,"tps":20},{"ms":3.105,"elapsed":106,"tick":1581,"tps":20},{"ms":3.017,"elapsed":106,"tick":1687,"tps":20},{"ms":3.182,"elapsed":106,"tick":1793,"tps":20},{"ms":2.923,"elapsed":106,"tick":1899,"tps":20}],"current":[{"ms":2.081,"elapsed":106,"tick":1474,"tps":20},{"ms":2.061,"elapsed":106,"tick":1580,"tps":20},{"ms":1.573,"elapsed":106,"tick":1686,"tps":20},{"ms":1.787,"elapsed":106,"tick":1792,"tps":20},{"ms":1.513,"elapsed":106,"tick":1898,"tps":20}],"cooks":{"steps":6551424,"waits":36864,"errors":0,"rejected":0},"stock":[29952,29952]},{"name":"many","label":"同世界 · 13,824 台炉","title":"13,824 台燃烧中的原版熔炉","detail":"四组熔炉位于主世界，另外两个维度保留加载点。停服后逐台核对原料、产物、燃料和烹饪进度。独立时钟可能让部分炉子等待，耗时变化不能直接换算成产量变化。","processors":6,"baseline":[{"ms":4.621,"elapsed":106,"tick":737,"tps":20},{"ms":3.536,"elapsed":106,"tick":843,"tps":20},{"ms":3.756,"elapsed":106,"tick":949,"tps":20},{"ms":3.338,"elapsed":106,"tick":1055,"tps":20},{"ms":3.44,"elapsed":106,"tick":1161,"tps":20}],"current":[{"ms":5.742,"elapsed":106,"tick":748,"tps":20},{"ms":4.322,"elapsed":106,"tick":854,"tps":20},{"ms":2.916,"elapsed":106,"tick":960,"tps":20},{"ms":3.67,"elapsed":106,"tick":1066,"tps":20},{"ms":3.582,"elapsed":106,"tick":1172,"tps":20}],"cooks":{"steps":9799234,"waits":50366,"errors":0,"rejected":0}},{"name":"dense","label":"跨维度 · 41,472 台炉","title":"41,472 台燃烧中的原版熔炉","detail":"主世界、下界和末地各有四组熔炉。停服后逐台核对原料、产物、燃料和烹饪进度。独立时钟可能让部分炉子等待，耗时变化不能直接换算成产量变化。","processors":6,"baseline":[{"ms":13.296,"elapsed":106,"tick":1463,"tps":20},{"ms":12.153,"elapsed":106,"tick":1569,"tps":20},{"ms":11.939,"elapsed":106,"tick":1675,"tps":20},{"ms":12.06,"elapsed":106,"tick":1781,"tps":20},{"ms":11.238,"elapsed":106,"tick":1887,"tps":20}],"current":[{"ms":5.532,"elapsed":106,"tick":1476,"tps":20},{"ms":4.682,"elapsed":106,"tick":1582,"tps":20},{"ms":4.88,"elapsed":106,"tick":1688,"tps":20},{"ms":4.709,"elapsed":106,"tick":1794,"tps":20},{"ms":4.225,"elapsed":106,"tick":1900,"tps":20}],"cooks":{"steps":39378915,"waits":209565,"errors":0,"rejected":0},"stock":[179712,179712]}],"proof":[["逻辑核占用","400 只牛，5 秒和 60 秒两种窗口","按实际时长核算 JVM、主线程、区域、独立时钟、维度与解码的 CPU 时间。核对 safe、off、重新开启以及未审查模组。"],["跨区实体可见性","4 名玩家，108 个盔甲架","每轮核对四名玩家看到的全部实体。切换模式时跨区，随后一人掉线重连。对照空 Forge、单独关闭跟踪窗口和未审查模组。"],["实体调度采样","每轮 512 只动物","2 和 4 个区域线程各自比较 16 对批次。核对每只动物繁殖冷却与游戏刻的差值。逐批次只走一条执行路径，另测关闭和模组保护。"],["模式切换","2 组，共 12 次嵌套切换被拒绝","任务结束回调可以查询状态。切换期间不能重开时钟。恢复后新任务均恰好提交一次。"],["实体与流体","4 处，408 次区域线程空表处理","每轮为 40 头牛核对干地、水、含水台阶和岩浆。让着火的牛入水，核对灭火和摔落距离重置。"],["步行寻路","4 群牛，1173 次区域线程快速检查","先对照 128 次原版结果和最终坐标。用小麦引导牛群穿过区块边界，并检查额外模组、手动关闭和空 Forge。"],["刷怪玩家筛选","13 轮，两个相距较远的区块","4 个协议客户端反复穿过 128 格边界，检查旁观、负坐标、重连和跨维度。关闭开关或加载测试模组后核对同样的人数。"],["脚步声与游戏事件","16 只牛，284 次交接，75 轮独占处理","四个远区逐一核对原版脚步声与 STEP 的顺序、数量和执行线程。检查静音、单项触发、空气、事件取消、模式切换和未批准的模组。另用每次单独唤醒复核。"],["方块状态缓存","256 次方块替换","逐次比较两个 4096 格区块段。检查水和岩浆、含水台阶、区块卸载、重启及保护模式。另与空 Forge 和手动关闭对照。"],["绑定 Forge 机器的任务","阻塞期间完成 4 个远区任务","同坐标更换 Create 马达，旧结果失效。重启后复查马达、传动轴和两维度木桶。另测取消、卸载、关闭和异常。"],["网络压缩与区块顺序","2 条连接，32 条消息","同一连接切换 auto、safe 和 off，交替传输长短消息并跨区往返。逐个核对 109 个目标区块及原区卸载顺序。中心区块从第 55 个提前到首个。"],["小范围实体查询","8 个盔甲架，48 次结果核对","让查询框跨越三个坐标零点。检查返回顺序、限制数量、移动和移除，在保存重启后复测，并对照空 Forge、保护模式和手动关闭。"],["原版生物选目标","4 名玩家，8 次选择","牛跟随持小麦的玩家，僵尸选择生存玩家。交换左右位置，切换 auto、safe 和 off，并与空 Forge、未信任探针比较。"],["随实体移动的任务","3 次迁移，7 次提交","阻塞旧计算，原区往返后转到远区。另检查同 UUID 替换、卸载、跨维度换实体、512 个取消与重启。"],["玩家多步计算","4 次提交，58 步","校验计算顺序、接收玩家和主线程归属。另在默认保护下测试纯函数出错、取消和恢复。"],["玩家跨区交接","慢区 0 刻，远区 16 刻","两个本地协议客户端。远端完成 6 次换手。验证跨维度迁移、掉线重连、取消和旧任务失效。计数指区域定时器。"],["营火与存档","16 → 16 与 19 → 35","阻塞期间执行保存，重启后继续烹饪。两处共掉落两件成品。"],["按功能保护","8 项分别判断","指定三模组组合中，熔炉和营火分别推进 29、31 步。加入额外模组后自动收紧保护。"],["动物更新","4 路同时进入","96 只动物 × 83 刻，7,968 次 Forge 回调。串行对照峰值 1，重复、漏刻、同区冲突均为零。"],["区域合并与拆分","2 → 1 → 2 路回调","一只牛进入中间单元，两个远区合并为一组。它离开后并行恢复。重启前后另做 32 次连续切换，逐刻核对 33 只牛。"],["物理与世界写入","4 路水源事件","21,920 次水源事件，784 个重力方块全部落地。实体生成均在世界线程执行。"],["作物生长","4 路生长事件","4,584 次实际生长。764 株成熟，Forge 拒绝生长的 4 株保持初始状态。"],["漏斗运输","4 路物品事件","144 条木桶运输线，输出间隔为 8 刻。锁定后停运，解锁并重启后保留 1,296 个金粒。"],["红石电路","1,764 次真实回调","252 条线路，三个维度。逐刻检查通电、断电、侦测器短脉冲和再次通电，时序错误为零。"],["村民工作站","4 个独立站点","空闲阶段观察到 268 次工作线程更新。认领、拆除、重新就业和重启后检查工作站票据与线程。"],["区域阻塞","持续 44 刻","本地仍为 16 堆，远处完成 8 步并合并为 24 堆。跨区块旧结果已丢弃。"],["独立熔炉","进度 1 与 44","受阻单元内的炉子等待时，远区仍能烹饪。换料、重载与两次重启后检验全部输出。"],["Forge 模组","8 个第三方模组","显式信任的隔离测试包含 Create 传动和反向齿轮、农夫乐事烹饪与传送板。默认保护另有对照。"]],"tests":[{"id":"live","group":"实体与掉落物","mode":"probe","audit":true},{"id":"residents","group":"玩家和营火时钟","mode":"probe","audit":false},{"id":"sim-guard","group":"玩家和营火时钟","mode":"guard","audit":false},{"id":"moving","group":"随实体移动的任务","mode":"probe","audit":false},{"id":"moving-guard","group":"随实体移动的任务","mode":"guard","audit":false},{"id":"moving-disabled","group":"随实体移动的任务","mode":"disabled","audit":false},{"id":"modes","group":"模式切换","mode":"guard","audit":false},{"id":"modes-create","group":"模式切换","mode":"create","audit":false},{"id":"blockjobs","group":"方块实体任务","mode":"guard","audit":false},{"id":"blockjobs-create","group":"方块实体任务","mode":"create","audit":false},{"id":"blockjobs-disabled","group":"方块实体任务","mode":"disabled","audit":false},{"id":"packets","group":"网络压缩与区块顺序","mode":"auto","audit":false},{"id":"packets-base","group":"网络压缩与区块顺序","mode":"baseline","audit":false},{"id":"packets-guard","group":"网络压缩与区块顺序","mode":"guard","audit":false},{"id":"packets-off","group":"网络压缩与区块顺序","mode":"disabled","audit":false},{"id":"dispatch-4","group":"实体调度采样","mode":"auto","audit":true},{"id":"dispatch-2","group":"实体调度采样","mode":"auto","audit":true},{"id":"dispatch-off","group":"实体调度采样","mode":"disabled","audit":true},{"id":"dispatch-guard","group":"实体调度采样","mode":"guard","audit":true},{"id":"cpu","group":"逻辑核占用","mode":"auto","audit":false},{"id":"cpu-guard","group":"逻辑核占用","mode":"guard","audit":false},{"id":"fluids","group":"实体与流体","mode":"auto","audit":false},{"id":"fluids-off","group":"实体与流体","mode":"disabled","audit":false},{"id":"fluids-guard","group":"实体与流体","mode":"guard","audit":false},{"id":"fluids-base","group":"实体与流体","mode":"baseline","audit":false},{"id":"walkers","group":"步行寻路","mode":"auto","audit":false},{"id":"walkers-off","group":"步行寻路","mode":"disabled","audit":false},{"id":"walkers-guard","group":"步行寻路","mode":"guard","audit":false},{"id":"walkers-base","group":"步行寻路","mode":"baseline","audit":false},{"id":"spawning","group":"刷怪玩家筛选","mode":"auto","audit":false},{"id":"spawning-off","group":"刷怪玩家筛选","mode":"disabled","audit":false},{"id":"spawning-guard","group":"刷怪玩家筛选","mode":"guard","audit":false},{"id":"viewers","group":"跨区实体可见性","mode":"auto","audit":false},{"id":"viewers-off","group":"跨区实体可见性","mode":"disabled","audit":false},{"id":"viewers-base","group":"跨区实体可见性","mode":"baseline","audit":false},{"id":"viewers-guard","group":"跨区实体可见性","mode":"guard","audit":false},{"id":"steps","group":"脚步声与游戏事件","mode":"probe","audit":false},{"id":"steps-guard","group":"脚步声与游戏事件","mode":"guard","audit":false},{"id":"steps-immediate","group":"脚步声与游戏事件","mode":"probe","audit":false},{"id":"pages","group":"方块状态缓存","mode":"auto","audit":false},{"id":"pages-off","group":"方块状态缓存","mode":"disabled","audit":false},{"id":"pages-base","group":"方块状态缓存","mode":"baseline","audit":false},{"id":"pages-guard","group":"方块状态缓存","mode":"guard","audit":false},{"id":"sections","group":"小范围实体查询","mode":"auto","audit":false},{"id":"sections-base","group":"小范围实体查询","mode":"baseline","audit":false},{"id":"sections-guard","group":"小范围实体查询","mode":"guard","audit":false},{"id":"sections-off","group":"小范围实体查询","mode":"disabled","audit":false},{"id":"goals","group":"原版生物选目标","mode":"auto","audit":false},{"id":"goals-guard","group":"原版生物选目标","mode":"guard","audit":false},{"id":"goals-base","group":"原版生物选目标","mode":"baseline","audit":false},{"id":"utility","group":"分项模组兼容","mode":"utility","audit":false},{"id":"strict-three","group":"分项模组兼容","mode":"utility-strict","audit":false},{"id":"additional","group":"分项模组兼容","mode":"utility-extra","audit":false},{"id":"feature-only","group":"分项模组兼容","mode":"scoped","audit":false},{"id":"serial","group":"实体与掉落物","mode":"guard","audit":true},{"id":"isolate","group":"阻塞隔离","mode":"probe","audit":true},{"id":"cook","group":"独立熔炉","mode":"probe","audit":false},{"id":"physics","group":"水流与重力","mode":"probe","audit":false},{"id":"physics-guard","group":"水流与重力","mode":"guard","audit":false},{"id":"plants","group":"植被随机刻","mode":"probe","audit":false},{"id":"plants-guard","group":"植被随机刻","mode":"guard","audit":false},{"id":"hoppers","group":"漏斗与比较器","mode":"probe","audit":false},{"id":"hoppers-guard","group":"漏斗与比较器","mode":"guard","audit":false},{"id":"circuits","group":"红石时序","mode":"probe","audit":false},{"id":"circuits-guard","group":"红石时序","mode":"guard","audit":false},{"id":"village","group":"工作站","mode":"probe","audit":false},{"id":"village-guard","group":"工作站","mode":"guard","audit":false},{"id":"auto","group":"空服与模组","mode":"auto","audit":true},{"id":"baseline","group":"空服与模组","mode":"baseline","audit":true},{"id":"api","group":"空服与模组","mode":"api","audit":true},{"id":"safe","group":"空服与模组","mode":"safe","audit":true},{"id":"off","group":"空服与模组","mode":"off","audit":true},{"id":"create","group":"空服与模组","mode":"create","audit":true},{"id":"create-trusted","group":"空服与模组","mode":"create-trusted","audit":true},{"id":"mods","group":"空服与模组","mode":"mods","audit":true},{"id":"trusted","group":"空服与模组","mode":"trusted","audit":true},{"id":"command","group":"空服与模组","mode":"auto","audit":false},{"id":"heavy-live","group":"实体与掉落物","mode":"trusted","audit":true},{"id":"launch","group":"启动脚本","mode":"auto","audit":false},{"id":"bypass","group":"启动脚本","mode":"off","audit":false},{"id":"animals-baseline","group":"实体与掉落物","mode":"baseline","audit":true},{"id":"mix-baseline","group":"协议客户端","mode":"baseline","audit":true},{"id":"worlds-baseline","group":"协议客户端","mode":"baseline","audit":true},{"id":"heat-baseline","group":"性能采样","mode":"baseline","audit":true},{"id":"dense-baseline","group":"性能采样","mode":"baseline","audit":true},{"id":"animals-auto","group":"实体与掉落物","mode":"auto","audit":true},{"id":"mix-auto","group":"协议客户端","mode":"auto","audit":true},{"id":"worlds-auto","group":"协议客户端","mode":"auto","audit":true},{"id":"heat-auto","group":"性能采样","mode":"auto","audit":true},{"id":"dense-auto","group":"性能采样","mode":"auto","audit":true},{"id":"long","group":"协议客户端","mode":"auto","audit":true},{"id":"flight","group":"实体与掉落物","mode":"auto","audit":true},{"id":"topology","group":"动态合并与拆分","mode":"probe","audit":true},{"id":"only-2","group":"仅实体并行","mode":"auto","audit":true},{"id":"only-4","group":"仅实体并行","mode":"auto","audit":true},{"id":"immediate-4","group":"仅实体并行","mode":"auto","audit":true},{"id":"immediate-2","group":"仅实体并行","mode":"auto","audit":true}],"flight":{"workers":[{"thread":"RegionForge-Region-1","executionSamples":274,"visits":270,"tickNonPassenger":261,"livingTicks":257,"positiveCpuSamples":70},{"thread":"RegionForge-Region-2","executionSamples":263,"visits":258,"tickNonPassenger":249,"livingTicks":244,"positiveCpuSamples":75},{"thread":"RegionForge-Region-3","executionSamples":232,"visits":230,"tickNonPassenger":221,"livingTicks":219,"positiveCpuSamples":74},{"thread":"RegionForge-Region-4","executionSamples":208,"visits":208,"tickNonPassenger":200,"livingTicks":194,"positiveCpuSamples":71}],"qualified":4,"livingSamples":914,"windowsWithSeveralWorkers":226,"peakIn50ms":4},"flightAnimals":640,"crossover":[{"workers":2,"batched":true,"samples":[{"warmup":false,"enabled":false,"elapsed":114,"tick":371,"ms":5.985,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.353,"p95":9.228,"p99":11.082,"peak":2,"census":512,"rounds":0,"ownerPeak":2},{"warmup":false,"enabled":true,"elapsed":114,"tick":486,"ms":4.984,"ticks":58368,"groups":456,"ownerCalls":1369,"p50":4.644,"p95":7.352,"p99":8.67,"peak":2,"census":512,"rounds":1303,"ownerPeak":2},{"warmup":false,"enabled":true,"elapsed":114,"tick":601,"ms":4.778,"ticks":58368,"groups":456,"ownerCalls":1531,"p50":4.401,"p95":7.561,"p99":8.217,"peak":2,"census":512,"rounds":1464,"ownerPeak":2},{"warmup":false,"enabled":false,"elapsed":114,"tick":716,"ms":6.093,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.491,"p95":8.811,"p99":9.876,"peak":2,"census":512,"rounds":0,"ownerPeak":2},{"warmup":false,"enabled":true,"elapsed":114,"tick":831,"ms":5.249,"ticks":58368,"groups":456,"ownerCalls":1455,"p50":4.976,"p95":7.546,"p99":8.027,"peak":2,"census":512,"rounds":1398,"ownerPeak":2},{"warmup":false,"enabled":false,"elapsed":114,"tick":946,"ms":6.385,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.923,"p95":9.557,"p99":10.023,"peak":2,"census":512,"rounds":0,"ownerPeak":2},{"warmup":false,"enabled":false,"elapsed":114,"tick":1061,"ms":6.286,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.551,"p95":9.967,"p99":11.386,"peak":2,"census":512,"rounds":0,"ownerPeak":2},{"warmup":false,"enabled":true,"elapsed":114,"tick":1176,"ms":4.805,"ticks":58368,"groups":456,"ownerCalls":1397,"p50":4.435,"p95":6.867,"p99":7.63,"peak":2,"census":512,"rounds":1357,"ownerPeak":2}]},{"workers":4,"batched":true,"samples":[{"warmup":false,"enabled":true,"elapsed":114,"tick":368,"ms":5.402,"ticks":58368,"groups":456,"ownerCalls":1439,"p50":5.527,"p95":7.458,"p99":7.824,"peak":4,"census":512,"rounds":1255,"ownerPeak":4},{"warmup":false,"enabled":false,"elapsed":114,"tick":483,"ms":6.579,"ticks":0,"groups":0,"ownerCalls":0,"p50":6.431,"p95":9.753,"p99":10.494,"peak":4,"census":512,"rounds":0,"ownerPeak":4},{"warmup":false,"enabled":false,"elapsed":114,"tick":598,"ms":6.598,"ticks":0,"groups":0,"ownerCalls":0,"p50":6.338,"p95":10.005,"p99":10.271,"peak":4,"census":512,"rounds":0,"ownerPeak":4},{"warmup":false,"enabled":true,"elapsed":114,"tick":713,"ms":5.413,"ticks":58368,"groups":456,"ownerCalls":1404,"p50":5.712,"p95":7.127,"p99":7.73,"peak":4,"census":512,"rounds":1241,"ownerPeak":4},{"warmup":false,"enabled":false,"elapsed":114,"tick":828,"ms":6.801,"ticks":0,"groups":0,"ownerCalls":0,"p50":6.691,"p95":9.424,"p99":9.731,"peak":4,"census":512,"rounds":0,"ownerPeak":4},{"warmup":false,"enabled":true,"elapsed":114,"tick":943,"ms":5.371,"ticks":58368,"groups":456,"ownerCalls":1431,"p50":5.511,"p95":7.583,"p99":7.849,"peak":4,"census":512,"rounds":1270,"ownerPeak":4},{"warmup":false,"enabled":true,"elapsed":114,"tick":1058,"ms":5.453,"ticks":58368,"groups":456,"ownerCalls":1500,"p50":5.392,"p95":7.966,"p99":8.471,"peak":4,"census":512,"rounds":1318,"ownerPeak":4},{"warmup":false,"enabled":false,"elapsed":114,"tick":1173,"ms":5.47,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.148,"p95":7.381,"p99":10.242,"peak":4,"census":512,"rounds":0,"ownerPeak":4}]},{"workers":4,"batched":false,"samples":[{"warmup":false,"enabled":true,"elapsed":114,"tick":370,"ms":3.744,"ticks":58368,"groups":456,"ownerCalls":1401,"p50":3.502,"p95":5.424,"p99":6.75,"peak":4,"census":512,"rounds":1241,"ownerPeak":4},{"warmup":false,"enabled":false,"elapsed":114,"tick":485,"ms":5.616,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.399,"p95":7.362,"p99":9.141,"peak":4,"census":512,"rounds":0,"ownerPeak":4},{"warmup":false,"enabled":false,"elapsed":114,"tick":600,"ms":8.173,"ticks":0,"groups":0,"ownerCalls":0,"p50":7,"p95":14.163,"p99":14.964,"peak":4,"census":512,"rounds":0,"ownerPeak":4},{"warmup":false,"enabled":true,"elapsed":114,"tick":715,"ms":5.126,"ticks":58368,"groups":456,"ownerCalls":1432,"p50":4.805,"p95":7.482,"p99":9.127,"peak":4,"census":512,"rounds":1277,"ownerPeak":4},{"warmup":false,"enabled":false,"elapsed":114,"tick":830,"ms":6.696,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.864,"p95":10.604,"p99":13.263,"peak":4,"census":512,"rounds":0,"ownerPeak":4},{"warmup":false,"enabled":true,"elapsed":114,"tick":945,"ms":4.921,"ticks":58368,"groups":456,"ownerCalls":1380,"p50":4.347,"p95":8.24,"p99":11.113,"peak":4,"census":512,"rounds":1238,"ownerPeak":4},{"warmup":false,"enabled":true,"elapsed":114,"tick":1060,"ms":5.209,"ticks":58368,"groups":456,"ownerCalls":1406,"p50":5.022,"p95":7.725,"p99":8.332,"peak":4,"census":512,"rounds":1276,"ownerPeak":4},{"warmup":false,"enabled":false,"elapsed":114,"tick":1175,"ms":6.52,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.612,"p95":11.137,"p99":12.63,"peak":4,"census":512,"rounds":0,"ownerPeak":4}]},{"workers":2,"batched":false,"samples":[{"warmup":false,"enabled":false,"elapsed":114,"tick":375,"ms":5.601,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.42,"p95":7.397,"p99":7.962,"peak":2,"census":512,"rounds":0,"ownerPeak":2},{"warmup":false,"enabled":true,"elapsed":114,"tick":490,"ms":4.692,"ticks":58368,"groups":456,"ownerCalls":1368,"p50":4.524,"p95":5.907,"p99":7.861,"peak":2,"census":512,"rounds":1314,"ownerPeak":2},{"warmup":false,"enabled":true,"elapsed":114,"tick":605,"ms":4.846,"ticks":58368,"groups":456,"ownerCalls":1541,"p50":4.475,"p95":7.09,"p99":9.087,"peak":2,"census":512,"rounds":1480,"ownerPeak":2},{"warmup":false,"enabled":false,"elapsed":114,"tick":720,"ms":6.659,"ticks":0,"groups":0,"ownerCalls":0,"p50":6.64,"p95":9.424,"p99":11.533,"peak":2,"census":512,"rounds":0,"ownerPeak":2},{"warmup":false,"enabled":true,"elapsed":114,"tick":835,"ms":5.902,"ticks":58368,"groups":456,"ownerCalls":1379,"p50":6.152,"p95":7.867,"p99":8.412,"peak":2,"census":512,"rounds":1333,"ownerPeak":2},{"warmup":false,"enabled":false,"elapsed":114,"tick":950,"ms":6.735,"ticks":0,"groups":0,"ownerCalls":0,"p50":6.851,"p95":9.166,"p99":10.017,"peak":2,"census":512,"rounds":0,"ownerPeak":2},{"warmup":false,"enabled":false,"elapsed":114,"tick":1065,"ms":5.84,"ticks":0,"groups":0,"ownerCalls":0,"p50":5.198,"p95":8.369,"p99":9.779,"peak":2,"census":512,"rounds":0,"ownerPeak":2},{"warmup":false,"enabled":true,"elapsed":114,"tick":1180,"ms":5.388,"ticks":58368,"groups":456,"ownerCalls":1399,"p50":5.079,"p95":7.752,"p99":8.272,"peak":2,"census":512,"rounds":1354,"ownerPeak":2}]}],"audited":34,"stress":{"mobs":384,"rounds":40}};
+const $=id=>document.getElementById(id);
+function node(tag,text,style){
+ const n=document.createElement(tag); if(text!==undefined)n.textContent=text;if(style)n.className=style;return n;
+}
+const fmt=n=>n.toLocaleString('en-US');
+const millis=n=>(Math.round(n*1000+1e-8)/1000).toFixed(3);
+let index=0,metric='median';
+function value(samples){
+ const ms=samples.map(x=>x.ms).sort((a,b)=>a-b);
+ return metric==='mean'?ms.reduce((a,b)=>a+b,0)/ms.length:(ms[Math.floor((ms.length-1)/2)]+ms[Math.floor(ms.length/2)])/2;
+}
+function row(parent,cells,passed=false){
+ const r=node('tr');
+ for(const s of cells)r.append(node('td',s));
+ if(passed)r.append(node('td','通过','ok'));parent.append(r);
+}
+const buttons=data.scenarios.map((s,i)=>{
+ const b=node('button',undefined,'choice'),tag=node('span');
+ b.append(node('span',s.label),tag);
+ b.addEventListener('click',()=>{index=i;paint()});$('options').append(b);
+ return {b,tag};
+});
+function paint(){
+ const s=data.scenarios[index],a=value(s.baseline),b=value(s.current);
+ const rate=(b/a-1)*100,scale=Math.max(a,b)*1.08;
+ buttons.forEach(({b,tag},i)=>{
+  const q=data.scenarios[i],r=(value(q.current)/value(q.baseline)-1)*100;
+  tag.textContent=(r>0?'+':'')+r.toFixed(1)+'%';tag.className='badge'+(r>0?' loss':'');
+  b.setAttribute('aria-pressed',String(i===index));
+ });
+ $('median').setAttribute('aria-pressed',String(metric==='median'));
+ $('mean').setAttribute('aria-pressed',String(metric==='mean'));
+ $('title').textContent=s.title;$('method').textContent=s.detail;
+ $('difference').textContent=Math.abs(rate)<.05?'耗时相近':(rate<0?'耗时减少 ':'耗时增加 ')+Math.abs(rate).toFixed(1)+'%';
+ $('difference').className=rate>0?'loss':'';
+ $('absolute').textContent='每刻相差 '+millis(Math.abs(b-a))+' ms';
+ $('baseBar').style.width=(100*a/scale).toFixed(3)+'%';$('rfBar').style.width=(100*b/scale).toFixed(3)+'%';
+ $('baseValue').textContent=millis(a)+' ms';$('rfValue').textContent=millis(b)+' ms';
+ for(const [label,windows] of [['baseRange',s.baseline],['rfRange',s.current]]){
+  const amounts=windows.map(w=>w.ms);
+  $(label).textContent='窗口范围 '+millis(Math.min(...amounts))+'–'+millis(Math.max(...amounts))+' ms';
+ }
+ $('meta').textContent='每组 '+s.current.length+' 个窗口　·　JVM 可见 '+s.processors+' 个逻辑处理器';
+ $('waitNote').hidden=!s.cooks;
+ if(s.cooks)$('waitNote').textContent='截至本阶段末次采样，累计应用 '+fmt(s.cooks.steps)+' 次烹饪步骤，等待 '+fmt(s.cooks.waits)+' 次，拒绝 '+fmt(s.cooks.rejected)+' 次。';
+ if(s.stock)$('waitNote').textContent+=' 停服时空服共存有 '+fmt(s.stock[0])+' 个铁锭，并行组存有 '+fmt(s.stock[1])+' 个。各批机器放置时刻和停服时刻略有差异。';
+ $('windows').replaceChildren();
+ s.baseline.forEach((v,i)=>row($('windows'),[String(i+1).padStart(2,'0'),v.ms.toFixed(3),s.current[i].ms.toFixed(3),v.elapsed,s.current[i].elapsed]));
+ $('crossover').replaceChildren();
+ $('statistic').textContent='每侧 4 个窗口　·　'+(metric==='mean'?'平均值':'中位数');
+ for(const q of data.crossover){
+  const active=q.samples.filter(w=>w.enabled),inactive=q.samples.filter(w=>!w.enabled);
+  const a=value(inactive),b=value(active),change=100*(b/a-1);
+  row($('crossover'),[q.workers+' 条 / '+(q.batched?'分批':'逐次'),millis(a),millis(b),(change>0?'+':'')+change.toFixed(1)+'%',fmt(active.reduce((n,w)=>n+w.ticks,0)),
+        fmt(active.reduce((n,w)=>n+w.ownerCalls,0))+' / '+fmt(active.reduce((n,w)=>n+w.rounds,0))]);
+ }
+}
+for(const q of data.crossover)q.samples.forEach((w,i)=>row($('alternating'),[q.workers+' 条 / '+(q.batched?'分批':'逐次'),i+1,w.enabled?'并行':'串行',w.elapsed,w.ms.toFixed(3),w.p95.toFixed(3),fmt(w.ticks)]));
+for(const m of ['median','mean'])$(m).addEventListener('click',()=>{metric=m;paint()});
+for(const [title,number,body] of data.proof){
+ const item=node('div',undefined,'card proof');item.append(node('h3',title),node('strong',number),node('p',body));$('proofs').append(item);
+}
+for(const t of data.tests)row($('tests'),[t.id,t.group,t.mode,t.audit?'已核对':'—'],true);
+$('caseCount').textContent=data.tests.length;$('audits').textContent=data.audited+' 组另查存档文件';
+$('stress').textContent='长时场景含 '+data.stress.mobs+' 个 AI 实体和 '+data.stress.rounds+' 轮跨区移动';
+$('hash').textContent=data.sha;
+$('flight').textContent='JVM 飞行记录　另开一组只装 RegionForge 的测试服，加载 '+data.flightAnimals+' 只动物。在 '+data.flight.qualified+
+ ' 条有 CPU 活动的区域线程上，捕捉到 '+data.flight.livingSamples+' 个同时包含区域访问器、原版实体更新和生物代码的调用栈样本。采样组不参与性能比较。';
+paint();
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+{
+  "profile": "r37s-launch",
+  "bypass": false,
+  "launcher": "start.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.3.7.jar"
+  ],
+  "sha256": "5d087d73523e52e619cb3930bd399f90be69a8295f5d4dbac0ad6497b2c0b3f4",
+  "setupSha256": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 23031,
+      "observedSeed": "1406192349619299901",
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 1,
+      "worldPeak": 3,
+      "worldBatches": 66,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 14306,
+      "observedSeed": "1406192349619299901",
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 3,
+      "worldBatches": 41,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

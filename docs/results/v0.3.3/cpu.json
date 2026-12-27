@@ -1,0 +1,133 @@
+{
+  "mode": "auto",
+  "world": "rf-cpu-r33o-cpu",
+  "profile": "r33o-cpu",
+  "mods": [
+    "regionforge-1.20.1-0.3.3.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.3.jar": "b8c979561a63bd606bfc502519aba1690fa8be70a34d2327cb6e297a36ffee98"
+  },
+  "runs": [
+    {
+      "phases": [
+        {
+          "policy": "auto",
+          "updates": 58400,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5200,
+              "jvmCores": 0.397,
+              "mainCores": 0.06,
+              "regionCores": 0.126,
+              "clockCores": 0,
+              "dimensionCores": 0.006,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 7,
+              "elapsedMs": 7280,
+              "jvmCores": 1.12,
+              "mainCores": 0.101,
+              "regionCores": 0.172,
+              "clockCores": 0,
+              "dimensionCores": 0.006,
+              "decodeCores": 0
+            }
+          ]
+        },
+        {
+          "policy": "safe",
+          "updates": 0,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5148,
+              "jvmCores": 0.173,
+              "mainCores": 0.127,
+              "regionCores": 0,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 14,
+              "elapsedMs": 14528,
+              "jvmCores": 0.673,
+              "mainCores": 0.112,
+              "regionCores": 0.092,
+              "clockCores": 0,
+              "dimensionCores": 0.003,
+              "decodeCores": 0
+            }
+          ]
+        },
+        {
+          "policy": "off",
+          "updates": 0,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5151,
+              "jvmCores": 0.149,
+              "mainCores": 0.1,
+              "regionCores": 0,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 21,
+              "elapsedMs": 21730,
+              "jvmCores": 0.498,
+              "mainCores": 0.109,
+              "regionCores": 0.062,
+              "clockCores": 0,
+              "dimensionCores": 0.002,
+              "decodeCores": 0
+            }
+          ]
+        },
+        {
+          "policy": "auto",
+          "updates": 340400,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5199,
+              "jvmCores": 0.141,
+              "mainCores": 0.045,
+              "regionCores": 0.069,
+              "clockCores": 0,
+              "dimensionCores": 0.003,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 59,
+              "elapsedMs": 60749,
+              "jvmCores": 0.212,
+              "mainCores": 0.066,
+              "regionCores": 0.105,
+              "clockCores": 0,
+              "dimensionCores": 0.001,
+              "decodeCores": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

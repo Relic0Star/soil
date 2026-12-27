@@ -1,0 +1,210 @@
+# RegionForge 0.3.7 运维说明
+
+## 第一次开服
+
+使用 64 位 Java 17。Windows 脚本依次检查 `JAVA17_HOME`、`JAVA_HOME`、Minecraft 运行环境、常见安装目录及 PATH。Linux 依次使用 `JAVA17_HOME`、`JAVA_HOME`、PATH。内存参数在 `user_jvm_args.txt`，默认初始 1 GiB、最大 4 GiB。
+
+| 操作 | Windows | Linux |
+| --- | --- | --- |
+| 下载或补齐运行库 | `start.bat --install` | `sh start.sh --install` |
+| 只校验运行库 | `start.bat --verify` | `sh start.sh --verify` |
+| 正常启动 | `start.bat` | `sh start.sh` |
+| 跳过 RegionForge 注入 | `start-forge-only.bat` | `sh start.sh --forge-only` |
+
+便携包使用随附的运行库清单和安装工具。网络中断后可重试，下载缓存位于 `.regionforge/`。安装与校验不会启动世界。首次开服请阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)，同意后自行把本目录的 `eula.txt` 改为 `eula=true`。交付包不保留测试服的同意状态。
+
+出厂使用普通生存世界，绑定 `127.0.0.1:25565`，`online-mode=true`。需要其他电脑连接时，先停服，在 `server.properties` 中把 `server-ip` 改为所需网卡的本机地址，留空会监听所有可用接口。请按使用场景限制网络访问并配置白名单。默认关闭 RCON、查询和局域网广播，启动器不会为你开放系统端口。
+
+## 模式怎样选
+
+关闭时先阻止新任务进入独立时钟，再取消待处理任务。模组收到结束通知后仍可查询状态。若此时发起另一条模式切换命令，该命令返回 0 并提示本次没有更改。等原命令返回后才可再次切换。`regionforge status` 的 `changingMode` 表示正在切换，`modeRejected` 是本次开服内拒绝嵌套切换的次数。
+
+控制台直接输入下列命令，游戏里加前导斜杠。查看需要权限等级 2，切换模式需要等级 4。切换不修改磁盘配置，重启后以配置文件为准。
+
+| 命令 | 行为 |
+| --- | --- |
+| `regionforge nearby` | 查看命令所在区块及原版刷怪距离检查通过的人数。管理台可用 `execute positioned 8 100 8 run regionforge nearby` 指定位置。不会加载目标区块。结果不包含光照、生物密度等其他生成限制 |
+| `regionforge cpu` | 查看 JVM 可用逻辑处理器数、区域线程上限和两个时间窗内的实际平均占核 |
+| `regionforge status` | 查看保护原因、分项计数和最近最多 100 个服务端 Tick 的耗时分位数 |
+| `regionforge health` | 分别查看最近 100 和 1,200 个完整开刻间隔、实际 TPS 和事件内耗时。刚开服时使用已有样本，尚无完整间隔时显示 collecting |
+| `regionforge regions` | 分别列出最近 60 秒有直接世界更新的区域，以及活动中或最近结束的独立时钟。每类最多列 8 条 |
+| `regionforge auto` | 重新应用启动配置与模组审查结果。不会绕过保护或启用磁盘中禁用的开关 |
+| `regionforge safe` | 暂停维度、实体、方块回调、机器并行和内置的熔炉、营火与物品任务，并恢复原版实体跟踪、同步数据查询和生物选目标逻辑。恢复原版区块发送顺序和压缩参数。可保留区块解码、计划刻准备、跟随玩家或普通实体的任务及模组主动提交的方块实体和纯数据任务 |
+| `regionforge off` | 关闭并行派发，使尚未提交的独立时钟任务失效。已在解码的缓冲区可完成，普通区域 API 仍可串行运行 |
+| `stop` | 正常保存和停服。确认日志包含全部维度已保存。若有独立模组任务拒绝退出，会记录警告并禁止其提交 |
+
+`off` 不能撤销 JVM 已经应用的 Mixin。若启动阶段发生冲突，停服后使用 `sh start.sh --forge-only` 或 `start-forge-only.bat`。此方式在启动时设置 `-Dregionforge.bypass=true`，不注册 RegionForge 注入、命令或线程池。Forge 仍能识别模组元数据，并照常加载其他模组。
+
+## 怎样看占用了多少个逻辑核
+
+在有玩家活动时执行 `regionforge cpu`。首行的 `visible` 是 JVM 可见的逻辑处理器数，可能受启动参数或容器限制。`regionLimit` 是区域线程池上限。两者都不表示实际占用。
+
+每行用累计 CPU 时间之差除以实际流逝时间。1.000 表示在该窗口内平均使用了一个逻辑核的时间。线程可被系统调度到不同核心。这个数字不能指出使用了哪颗核心，也不能表示瞬时峰值或可容纳的人数。
+
+| 字段 | 读法 |
+| --- | --- |
+| `jvmCores` | 整个 JVM，包含下列线程以及垃圾回收、编译、网络和其他模组线程。不要再与各项相加 |
+| `mainCores` | 服务端主线程。接近 1 时，先检查开刻间隔、主线程任务和耗时分位数 |
+| `regionCores` | 全部区域工作线程合计。例如 4 条线程合计 0.160，表示平均使用 0.160 核 |
+| `clockCores`、`dimensionCores`、`decodeCores` | 独立时钟、次维度和区块解码线程各自合计 |
+| `targetSeconds`、`elapsedMs`、`samples` | 目标秒数、实际覆盖毫秒数、完整采样间隔数 |
+
+采样在服务端开刻时进行，最多每秒一次，无需开放远程 JMX。目标窗口是 5 秒和 60 秒。历史充足时取覆盖目标时长的最短一段，卡顿可能延长间隔。刚启动时先显示已有历史，尚无完整间隔时显示 `collecting`。切换模式后旧样本仍在窗口中，比较时请先让同一负载稳定运行超过对应时长。
+
+单项计数器不可用、缺失或回退时，该项显示 `na`。操作系统的 CPU 计时精度和三位小数的舍入会使轻负载短窗显示 0.000。请结合长窗及 `regionforge status` 中的任务增量判断线程是否执行过更新。
+
+## 怎样阅读状态
+
+**先看当前许可，再看实际工作量。** 两次查询之间的计数差代表这一段时间做过的工作。历史峰值从本次进程启动起累计，切换模式不会归零。
+
+| 字段 | 解释 |
+| --- | --- |
+| `dimensions`、`worldPeak`、`workerTicks` | 维度调度决策、同时在执行的维度峰值和次维度更新总数。主世界保留在服务器主线程 |
+| `fastTracking`、`trackingEmpty`、`trackingMounted` | 允许实体跟踪优化、跳过空乘客枚举的次数、仍按原版枚举乘客的次数。超出视距上限时不进入这两项计数 |
+| `adaptiveDispatch` | 当前是否允许按耗时选择实体执行方式。未开启时仍按配置阈值分派符合条件的批次 |
+| `serialSamples`、`parallelSamples` | 串行、并行各自参与比较的真实批次数。每一批只执行一次 |
+| `serialChoices`、`parallelChoices` | 比较结束后选择各执行方式的累计次数，包括重新采样的结果 |
+| `serialRuns`、`parallelRuns` | 选定后按该决策实际执行的批次数，不含采样和未达门槛的批次 |
+| `fluidFinish`、`dryFinishes`、`regionalDry` | 是否允许缩短空流体表处理、累计命中次数和其中在区域线程上的次数。仍会检测流体和施加水流 |
+| `walkNeighbours`、`walkHealthy`、`walkVerified` | 步行查路预筛是否允许、比对是否一致及已比对数量。每次开服先核对 128 次可优化的检查，发现差异后保留原版并关闭预筛，直到重启 |
+| `walkFast`、`walkRegional`、`walkFallback` | 实际走快速检查的次数、其中由区域线程完成的次数，以及因边界或不支持的状态等退回原版的次数 |
+| `spawnFilter`、`spawnBuilds` | 刷怪玩家预筛是否获准启用、所有维度累计的索引构建次数。人数或执行线程不符合条件时仍使用原版查找 |
+| `spawnAny`、`spawnLists` | 已筛选的存在性查询和列表查询数。前者遇到首位符合条件的玩家就能返回 |
+| `spawnExcluded` | 从候选列表排除的总人数，包含原版可能提前返回而根本不会访问的玩家。不能据此推算实际节省的比较次数 |
+| `trackingAbsent` | 超出视距且确认该连接没有配对，因而省下的解绑检查次数。记录尚未建立、可能存在配对或哈希冲突时仍交给原版 |
+| `liveGuard` | `open` 表示相关模组条件允许，`partial` 表示只允许部分实时更新。两者仍需通过配置、负载和对象类型检查 |
+| `regionforge compat` | 逐项列出尚未审查的模组 ID。`clear` 表示当前项通过模组审查，功能实际是否运行还要查看状态和计数变化 |
+| `regionforge player 玩家名` | 查看当前连接的维度、区块、区域与累计区域步数。`routeVersion` 在换区块或重新绑定时增加 |
+| `residentCount` / `residentSteps` | 正在维护的常驻任务数和累计发布步数，含玩家定时器与营火。不能换算成整服 TPS |
+| `residentStale` / `residentErrors` | 已丢弃的迟到结果和执行异常。跨区后旧结果被丢弃是预期行为，异常持续增加需排查 |
+| `campfireActive` / `campfireSteps` | 营火计时登记数和已应用进度。`campfireWaits` 记录未等到下一步的真实访问次数 |
+| `entityPeak`、`animalTicks`、`villagerTicks`、`itemTicks`、`fallingTicks`、`orbTicks` | 同一维度内实体分组的并发峰值与各类实际回调次数。`ownerActors` 计数回到维度线程的整次访问 |
+| `poiOwnerCalls`、`poiDistanceHits` | 村庄兴趣点操作交回维度线程的次数，以及在旧版回退路径中复用距离结果的次数 |
+| `poiSettledReads`、`poiPendingReads` | 由工作线程直接读取已稳定的距离图、因距离图仍有待处理更新而交回维度线程的次数。正在更新的查询同时计入 `poiOwnerCalls` |
+| `ownerBatching` | 区域回调是否配置为分批唤醒。该字段显示启动配置，实际并行还受运行模式、负载和模组保护限制 |
+| `ownerCalls`、`ownerRounds`、`ownerBatchPeak` | 实体阶段交给世界线程的请求数、独占处理的轮次及单轮最多处理的请求数。两个状态快照之间的请求增量除以轮次增量，可得每轮平均请求数。没有新轮次时不计算。峰值从开服起累计 |
+| `leaseChunkHits`、`leaseChunkMisses` | 在同一次对象回调且未发生交接时复用完整区块、需要返回可见区块表检查的次数。关闭该功能时两个计数不再增加。未命中不代表需要读磁盘 |
+| `callbackPeak`、`blockCallbacks`、`fluidCallbacks`、`circuitCallbacks` | 计划刻回调的分组并发峰值与真实重力方块、水流、红石回调次数。`blockTicks`、`fluidTicks` 单独统计队列准备 |
+| `randomPeak`、`cropTicks`、`soilTicks`、`grassTicks` | 植被随机刻分组峰值和回调次数，生长概率及事件结果仍由游戏与 Forge 决定 |
+| `hopperTicks`、`hopperTransfers`、`hopperBuffered` | 实体机器阶段中的漏斗更新、成功执行的搬运周期，以及在屏障处交回世界线程的通知。一次周期可同时输出并吸入，计数不等于物品数 |
+| `trackingBuilds`、`trackingVisits`、`trackingSkips` | 实体跟踪表的重建次数、玩家移动时的访问次数、排除的远处检查次数。计数增长只证明路径被使用，需用同负载下的响应时间判断收益 |
+| `blockEntityClocks`、`blockJobs` | 是否接受绑定到方块实体的纯计算，以及未完成数量。它们不会把机器本身的更新移到工作线程 |
+| `blockJobCommits`、`blockJobRetired`、`blockJobRejected`、`blockJobErrors` | 回调完成、失效或取消、容量拒绝、异常次数。拆换机器时旧任务应失效 |
+| `blockPages`、`blockPageLive`、`blockPageReused` | 方块状态缓存开关、有效页数、有效页中有过命中的页数。后两项随淘汰、方块变动及模式切换减少 |
+| `blockPageCreated`、`blockPageEvicted`、`blockPageLimited` | 累计建页、轮转淘汰有效页、当刻额度耗尽次数。频繁写入的区块段可能没有收益 |
+| `centerFirst`、`orderedTransfers`、`orderedChunks` | 落点优先是否生效、已重排的远距传送人次、访问目标区块的次数。实际发包还取决于区块可用性 |
+| `entityClocks`、`entityJobs` | 普通实体时钟的实际开关与尚未完成的任务数。仅统计模组显式提交给普通实体的工作 |
+| `entityJobMoves`、`entityJobCommits`、`entityJobRetired` | 累计交接、成功提交和已取消或失效的任务。一次实体移动可交接多个任务 |
+| `entityJobRejected`、`entityJobErrors` | 因容量受限而拒绝的请求及计算或提交异常。检查调用模组的取消、重试和回调耗时 |
+| `poiRetryDraws` | 村民搜索工作站时在当前区域取得重试随机数的累计次数。与工作站是否成功认领无关 |
+| `fastPacketCompression`、`fastPackets`、`fastPacketBytes` | 快速压缩策略、选中包数、压缩前原始字节数。仅原版网络编码器，额外模组或 safe、off 会关闭。设置 `fast-packet-compression=true` 后重启启用，默认关闭。请单独监测出口带宽 |
+| `smallSectionQueries`、`sectionQueries` | 小范围实体查询的启用状态和累计查询数。范围过大时自动回退。设置 `small-section-queries=false` 后重启可单独关闭 |
+| `goalPlayerFilter`、`goalQueries`、`goalExcluded` | 原版生物寻找玩家时的预筛开关、已预筛查询数和排除的玩家人次。后两项均为累计值，排除数量不等于节省的毫秒数 |
+| `playerSimulations`、`playerSimulated`、`playerSimErrors` | 玩家多步模拟的待完成数、成功提交数、计算异常数。纯计算抛错会终止该任务 |
+| `machineTicks`、`joinedMachineTicks` | 机器步骤总数，以及其中本阶段内汇合的部分。差值是已应用的独立烹饪步骤 |
+| `cookSteps`、`cookWaits`、`cookInvalidations` | 烹饪进度已应用、尚无新进度、状态变化后放弃旧结果的次数。长时间等待会减慢该炉进度 |
+| `mergeScans`、`mergedItems`、`mergeMoved`、`mergeFallback` | 参与独立搜索的掉落物、合并中被移除的物品实体、移动后被跳过的源、回到原版扫描的次数 |
+| `entityDataIndex`、`indexedEntries` | 前者是开关的实际状态。后者统计运行期间首次加入索引的项，含已卸载实体，不能当作缓存命中数或并行任务数 |
+| `clockSteps`、`clockPeak`、`clockPending`、`clockConflicts` | 独立计算步数、同时执行的单元峰值、未完成的任务数，以及因邻接互斥需重试的次数。一个熔炉任务可推进多个炉子 |
+| `chunkDecodes`、`decodePeak`、`decodeInline` | 工作线程解码数、并发峰值、背压时在原 I/O 队列解码的次数 |
+| `meanMSPT`、`p50`、`p95`、`p99`、`max` | 主循环最近耗时，单位为毫秒。不同维度可能同时运行，维度耗时不能相加当作整服耗时 |
+
+`regionforge regions` 中的 `root=[x,z]` 表示当阶段连通分组的一个代表单元，`cellChunks` 表示单元边长。区块坐标除以边长后向负无穷取整即为单元坐标。分组会随活动区域合并、拆分，线程名也会变化。`lastMS` 包含该组等待世界操作的时间。单元相邻或任务量不足时，串行执行通常更合适。
+
+## 配置
+
+编辑 `config/regionforge.properties` 后重启。漏填的键取下列默认值。布尔项只接受 `true` 或 `false`。无效的已知值会记录错误并使用禁用配置，避免因拼写错误放开并发。
+
+| 键 | 默认值 | 作用 |
+| --- | --- | --- |
+| `enabled` | true | 总开关 |
+| `fast-tracking` | true | 只在自动模式且仅装 Forge、RegionForge 时生效。跳过超出视距的范围计算和无乘客时的遍历。保持原有网络线程与可见性判定。加入其他模组即停用，信任名单无法覆盖此限制 |
+| `workers` | 0 | 0 取 JVM 可见处理器数的一半，限制在 1 至 8。可手工设 1 至 32。设 1 关闭区域并行与独立时钟，维度池仍由下面的开关控制 |
+| `parallel-dimensions` | auto | `auto` 或 `off`，仅控制维度循环 |
+| `dimension-workers` | 2 | 次维度工作线程数，范围 1 至 8 |
+| `cell-chunks` | 4 | 基础区域边长，范围 1 至 64 个区块。实体最小边长 8，植被与计划刻回调最小边长 4 |
+| `trusted-mods` | 空 | 经服主审查的精确模组 ID，逗号分隔。包含内嵌依赖 ID，不支持通配符 |
+| `parallel-chunk-reads` | true | 在最多 4 条工作线程上解压和解析独立内存中的区块数据。磁盘写入与外置区块文件保持原有顺序 |
+| `scheduled-ticks` | true | 允许计划刻队列准备，同时作为下方计划刻回调的前置开关 |
+| `min-queue-size` / `min-batch` | 8 / 256 | 单队列和总批次的准备门槛，范围分别为 1 至 65536、2 至 65536 |
+| `parallel-scheduled-callbacks` / `min-callbacks` | true / 64 | 只处理整批均属已支持类别的水流、重力方块或电路。混入其他类别的整批保持原版执行 |
+| `parallel-circuits` | true | 允许中继器、侦测器、红石灯对应的计划刻。比较器、活塞、红石粉的连锁通知仍在世界线程 |
+| `parallel-random-ticks` / `min-random-ticks` | true / 16 | 原版仍决定区块、坐标、速度和天气。只聚合连续的草方块、菌丝、耕地、小麦、胡萝卜、马铃薯、甜菜和下界疣回调 |
+| `entity-ticks` / `min-entities` | true / 8 | 允许符合条件的成年牛、羊、猪、鸡、物品实体、沙砾类下落实体和经验球。Clumps 已加载时跳过经验球。区域更新中，地面行走的声音和 STEP 事件可共用一次世界线程交接。关闭实体并行时沿用原路径 |
+| `settled-poi-reads` | true | 仅在区域工作线程持有当前世界的读锁、距离图无待处理项时读取原版距离。图更新、兴趣点票据、区段加载继续由维度线程处理。关闭后恢复上一版带版本校验的区域查询 |
+| `spawn-player-filter` | true | 限空 Forge 加 RegionForge、auto 模式、当前维度的 4 至 64 名原版玩家。进入或离开时清空索引，水平任一轴移动超过 8 格时重建。保留原版顺序、旁观者判断和严格小于 128 格的水平距离条件 |
+| `adaptive-entity-batches` | false | 限空 Forge 加 RegionForge。先遵守 `min-entities` 和全部兼容限制。按负载分组各比较 16 对真实批次，至少赢 10 对且并行每单位权重的耗时中位数低 5% 以上才继续并行。600 刻后重新比较，退出自动模式后清空选择 |
+| `empty-fluid-finish` | true | 只在空 Forge 加 RegionForge 时，跳过流体表为空的两次遍历。接触水或岩浆时执行原处理 |
+| `walk-neighbour-filter` | true | 仅空 Forge 加 RegionForge。缩减步行寻路同一区块段内的重复相邻检查，保留原版水、火及危险方块处理 |
+| `owner-batching` | true | 允许在没有排队写入时连续处理最多 16 个对象。写锁释放后再通知等待的区域线程。关闭后每个对象重新获取读锁，逐个通知已完成的请求。两种模式都由世界线程按队列顺序执行互斥操作 |
+| `lease-chunk-cache` | true | 同一个工作回调中最多记录四个已完整加载的区块对象。调用维度线程前和回调结束时清空有效位。不保存未命中、方块状态或跨刻结果 |
+| `idle-villagers` | true | 仅限清醒、成年、空闲或休息日程且无床位、职业站点等绑定的无业村民或傻子。交易、危险状态、已就业等按串行处理 |
+| `machine-ticks` / `min-machines` | true / 96 | 允许机器更新。门槛仅影响阶段内汇合的批次，独立熔炉不要求凑齐 96 台 |
+| `hopper-transfers` | true | 仅接管两端为关闭的原版木桶、没有待生成战利品、物品无标签且属于原版的漏斗。其他运输路径保持原版行为 |
+| `independent-tasks` | true | 启用独立时钟和跨刻 API。不会让整个区块脱离服务器主循环 |
+| `entity-data-index` | true | 仅限自动模式和无第三方模组的专用服。原版在锁内查找成功后可索引低编号数据项。命中时校验访问器身份并读取实时值，存在写锁、条目缺失或访问器不符时回退。所有写入和网络同步仍由原版处理 |
+| `tracking-window` | true | 仅对只装 RegionForge、启用快速跟踪且至少有 64 个跟踪项的地图使用。保留现有观察者和所有玩家，实体越过 8 格缓冲边界时重建 |
+| `block-page-cache` | true | 仅限无额外模组的 auto 模式。主线程累计 512 次未缓存读取后可为原版方块调色板建页，每刻最多 16 页，总计最多 512 页，每页 4096 个引用。区块段内容写入或替换时整页失效 |
+| `center-first-transfers` | true | 远距移动前后视野完全分离时，优先访问离目标最近的区块。保持区块集合、视距和原卸载流程。额外模组或 safe、off 关闭 |
+| `fast-packet-compression` | false | 在带宽充裕时可单独比较大包的传输时间与流量。额外模组或 safe、off 关闭 |
+| `small-section-queries` | true | 只装 RegionForge 时可直接查询至多 24 个区块段。额外模组或 safe、off 关闭 |
+| `block-entity-clocks` | true | 接受绑定到原方块实体实例的定时和纯计算请求。上限 512 项。严格保护不影响显式提交，关闭后不影响机器原有更新 |
+| `entity-clocks` | true | 允许跟随普通实体的纯数据计算和定时回调，最多 512 个未完成任务。传入玩家时仍由玩家时钟控制。关闭后不影响原版生物更新 |
+| `goal-player-filter` | true | 只安装 RegionForge 且同维度至少有 4 名玩家时，对部分原版生物的观察、诱饵和攻击目标查询预筛范围。加入任何其他模组、切换 safe 或 off 均恢复原版判断 |
+| `player-clocks` | true | 为在线玩家维护跟随当前连接的区域定时器。关闭后 `afterPlayer` 和 `simulatePlayer` 均返回 `STOPPED` |
+| `independent-campfires` | true | 对点燃的普通和灵魂营火计算稳定烹饪进度。配方、掉落、冷却与写盘由世界线程处理 |
+| `compatibility-profile` | strict | 可选择 `utility`。只在下表列出的精确模组组合通过文件校验时启用熔炉和营火时钟 |
+| `reviewed-mods.<功能>` | 空 | 每一项只影响指定功能，逗号分隔精确模组 ID，仍需检查其他保护条件 |
+| `independent-furnaces` | true | 在独立时钟计算已点燃的原版熔炉、高炉和烟熏炉的稳定区间。关闭后可用机器批处理，换料、燃料及产出仍由世界线程负责 |
+| `independent-item-merges` / `min-merge-items` | true / 8 | 参与区域实体更新的静止落地物品可在后续刻搜索候选。低于门槛则由世界线程扫描。门槛范围为 2 至 4096 |
+
+其余批量门槛为 2 至 65536。区域、独立时钟、解码和维度各有线程池。`workers` 不是整个 JVM 的线程上限。CPU 已饱和或仅有一个活跃地点时，增加线程可能更慢。
+
+## 按功能检查模组
+
+先在控制台运行 `regionforge compat`。默认严格配置下，第三方模组只要有一个未通过某项审查，该项就保持关闭。`trusted-mods` 会影响全部八项，建议始终留空。单项审查只适合已检查相应回调线程、共享变量及存档行为的组合。只有包含内嵌依赖在内的全部 ID 都通过该项审查时才会放行。
+
+| 功能后缀 | 控制范围 |
+|---|---|
+| `dimensions` | 不同维度的实时更新 |
+| `entities` | 已支持的原版实体和依赖实体更新的掉落物搜索 |
+| `scheduled` | 原版计划刻中的受支持方块、流体及电路回调 |
+| `random` | 作物、草方块和耕地的随机刻 |
+| `machines` | 原版机器计数批处理 |
+| `hoppers` | 木桶间漏斗转移，需同时通过 `machines` |
+| `furnaces` | 熔炉、高炉和烟熏炉的独立进度 |
+| `campfires` | 两种营火的独立进度 |
+
+例如 `reviewed-mods.campfires` 只授予营火进度这一项。`machine-ticks=false` 或 `safe` 会关闭所有内置机器时钟。独立任务总开关和线程数量仍然有效。留空审查名单不会影响玩家定时器，因为工作线程只拿到区域键和整数计数，世界操作仍由主线程执行。
+
+如需复测三模组组合，在独立副本中设置 `compatibility-profile=utility`，保留所有名单为空，停服后重启。该选项只校验以下四个实际文件，三个顶层 JAR 内含一份依赖。
+
+| 模组 | 对应版本 |
+|---|---|
+| Clumps | 12.0.0.4 |
+| FerriteCore | 6.0.1 Forge |
+| ModernFix | 5.29.0+mc1.20.1 |
+| MixinExtras | 0.4.1，内嵌在 ModernFix |
+
+启动时校验实际模组 ID 集合和四份 SHA-256。`compatProfile=utility` 表示精确命中，`mismatch` 表示本次不采用该组合的放行规则。额外安装 Jade、移除依赖、替换为其他版本或无法读取文件都会导致匹配失败。其他显式审查项仍会生效。这个选项不下载模组，也不会放开实体、红石、维度或物品转移。校验只确认文件身份，模组配置和数据包仍需用目标世界的副本验证。
+
+## 加模组与排错
+
+1. 先停服备份世界、配置与模组列表。在副本中装上目标模组与依赖，保留空的 `trusted-mods`，验证登录、装置、传送、保存和重启。
+2. `unreviewed-mods` 是正常保护。先检查日志列出的模组 ID。若要放开直接世界更新，需确认这些模组可处理不同区域、不同维度上的并发 Forge 回调。不要照抄测试服的名单，升级任何模组后重新验证。
+3. `command-blocks`、`scoreboard-teams`、`scoreboard-criteria` 会限制维度和直接世界回调。非 dummy 目标可能在更新中改写共享记分板。仅有计数器的机器处理和分离数据工作仍可运行。`profiling`、`profiling-or-lifecycle` 代表分析器或生命周期保护。
+4. 若 `errors`、`decodeErrors`、`modErrors`、`clockErrors` 增加，保存 `logs/latest.log` 与崩溃报告，先用 `safe` 或 `off` 缩小范围。`clockRejected` 增加表示入口停用或容量不足。`clockConflicts` 增加通常只是相邻区域在等待。
+5. 出现区块访问越界、注入冲突或机器行为异常时，停止使用出问题的副本，改用旁路启动复现。发生异常的实时更新不会自动重放，以免重复掉落、扣料或写入。不要启用自动删除报错实体来掩盖问题。
+6. 比较性能时固定模组、地图、在线人数和模拟距离。用相同工作量比较每刻耗时、慢刻和实际产出。传送时生成地形、首次编译和存盘都可能造成尖峰。详见[验证记录](VALIDATION.md)。
+
+原版事件、共享世界与即时写入仍有限制。跨维度同步取区块、任意线程假设、长时间阻塞的事件处理器以及大规模跨区连锁装置都需要单独验证。
+
+## 观察服务端是否掉速
+
+控制台运行 `regionforge health`。每行覆盖最近 100 或 1,200 个完整间隔。满速时约为 5 秒和 60 秒，掉速后实际覆盖时间会延长。开服初期以 `samples` 的实有数量为准。只读历史，不会强制加载区块。
+
+- `tps` 为样本数除以两端的单调时钟时间，按 20 封顶。游戏内部每次 START 记录开刻时间，到下一次 START 才确认该样本。
+- `intervalMs`、`intervalP95`、`intervalMax` 分别为相邻两次开刻间隔的均值、95 分位数与最大值。包含两次开刻间的等待与排队。超过 100 毫秒的次数见 `intervalOver100`。
+- `workMs`、`workP95`、`workMax` 只计算本模组收到 Forge START 到 END 事件的时间。超过 50 毫秒的次数见 `workOver50`。测量边界与原版 JMX 略有差异，不能直接替换报告中的 JMX 列。
+- `gaps` 记录缺少 END、重复 END 或时钟异常的次数。遇到不连续数据时重新积累历史，避免拼接两段不连续数据。该命令在 safe 和 off 模式仍可使用。
+- 平均间隔高于 50 毫秒时，哪怕事件内 P95 较低，服务器也可能落后于目标。两种时长之差含有正常等待，无法单独给出具体瓶颈。请同时比对客户端反馈、CPU 采样、存档和垃圾回收时间线。

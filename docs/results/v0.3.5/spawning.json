@@ -1,0 +1,162 @@
+{
+  "mode": "auto",
+  "world": "rf-spawning-r35q-spawning",
+  "profile": "r35q-spawning",
+  "mods": [
+    "regionforge-1.20.1-0.3.5.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.5.jar": "cae7cb390e1ec188aae72c500a39bd6aacd8ce275c073c33ca4cc8e0baacbdb9"
+  },
+  "runs": [
+    {
+      "rounds": [
+        {
+          "label": "inside",
+          "policy": "auto",
+          "counts": [
+            3,
+            1
+          ],
+          "spawnAny": 1628,
+          "spawnLists": 2,
+          "spawnExcluded": 1967
+        },
+        {
+          "label": "edge",
+          "policy": "auto",
+          "counts": [
+            2,
+            1
+          ],
+          "spawnAny": 1656,
+          "spawnLists": 2,
+          "spawnExcluded": 2051
+        },
+        {
+          "label": "spectator",
+          "policy": "auto",
+          "counts": [
+            1,
+            1
+          ],
+          "spawnAny": 1656,
+          "spawnLists": 2,
+          "spawnExcluded": 2051
+        },
+        {
+          "label": "negative",
+          "policy": "auto",
+          "counts": [
+            2,
+            1
+          ],
+          "spawnAny": 1656,
+          "spawnLists": 2,
+          "spawnExcluded": 2259
+        },
+        {
+          "label": "west-edge",
+          "policy": "auto",
+          "counts": [
+            1,
+            1
+          ],
+          "spawnAny": 1656,
+          "spawnLists": 2,
+          "spawnExcluded": 2259
+        },
+        {
+          "label": "far",
+          "policy": "auto",
+          "counts": [
+            1,
+            2
+          ],
+          "spawnAny": 1480,
+          "spawnLists": 2,
+          "spawnExcluded": 2450
+        },
+        {
+          "label": "serial",
+          "policy": "safe",
+          "counts": [
+            2,
+            1
+          ],
+          "spawnAny": 0,
+          "spawnLists": 0,
+          "spawnExcluded": 0
+        },
+        {
+          "label": "off",
+          "policy": "off",
+          "counts": [
+            1,
+            2
+          ],
+          "spawnAny": 0,
+          "spawnLists": 0,
+          "spawnExcluded": 0
+        },
+        {
+          "label": "resume",
+          "policy": "auto",
+          "counts": [
+            1,
+            2
+          ],
+          "spawnAny": 1480,
+          "spawnLists": 2,
+          "spawnExcluded": 2450
+        },
+        {
+          "label": "three",
+          "policy": "auto",
+          "counts": [
+            1,
+            1
+          ],
+          "spawnAny": 0,
+          "spawnLists": 0,
+          "spawnExcluded": 0
+        },
+        {
+          "label": "rejoin",
+          "policy": "auto",
+          "counts": [
+            2,
+            1
+          ],
+          "spawnAny": 1480,
+          "spawnLists": 2,
+          "spawnExcluded": 1875
+        },
+        {
+          "label": "nether",
+          "policy": "auto",
+          "counts": [
+            1,
+            1
+          ],
+          "spawnAny": 0,
+          "spawnLists": 0,
+          "spawnExcluded": 0
+        },
+        {
+          "label": "return",
+          "policy": "auto",
+          "counts": [
+            2,
+            2
+          ],
+          "spawnAny": 1480,
+          "spawnLists": 2,
+          "spawnExcluded": 2450
+        }
+      ],
+      "builds": 10,
+      "errors": 0
+    }
+  ]
+}

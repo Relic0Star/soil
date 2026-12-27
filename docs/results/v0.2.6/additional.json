@@ -1,0 +1,53 @@
+{
+  "mode": "utility-extra",
+  "world": "rf-features-r26-additional",
+  "profile": "r26-additional",
+  "mods": [
+    "Clumps-forge-1.20.1-12.0.0.4.jar",
+    "Jade-1.20.1-Forge-11.13.4.jar",
+    "ferritecore-6.0.1-forge.jar",
+    "modernfix-forge-5.29.0+mc1.20.1.jar",
+    "regionforge-1.20.1-0.2.6.jar"
+  ],
+  "sha256": {
+    "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+    "Jade-1.20.1-Forge-11.13.4.jar": "4b9c7ca7794e728d003fb94b2e579a5bde6ec9cc3c2f965e1209876baab423d3",
+    "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+    "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+    "regionforge-1.20.1-0.2.6.jar": "e3f5c98357e4bea1a24aa6669b38dbe202561691ab526afc6cdfc1c754892a5d"
+  },
+  "runs": [
+    {
+      "checks": {
+        "dimensions": "clumps,ferritecore,jade,mixinextras,modernfix",
+        "entities": "clumps,ferritecore,jade,mixinextras,modernfix",
+        "scheduled": "clumps,ferritecore,jade,mixinextras,modernfix",
+        "random": "clumps,ferritecore,jade,mixinextras,modernfix",
+        "machines": "clumps,ferritecore,jade,mixinextras,modernfix",
+        "hoppers": "clumps,ferritecore,jade,mixinextras,modernfix",
+        "furnaces": "clumps,ferritecore,jade,mixinextras,modernfix",
+        "campfires": "clumps,ferritecore,jade,mixinextras,modernfix"
+      },
+      "profile": "mismatch",
+      "furnace": false,
+      "campfire": false,
+      "oven": 39,
+      "fire": 40,
+      "cookSteps": 0,
+      "campfireSteps": 0,
+      "liveTicks": 0,
+      "joined": 0
+    },
+    {
+      "oven": 45,
+      "fire": 46,
+      "ironIngot": true,
+      "cookedBeef": true
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "trusted-mods=",
+    "compatibility-profile=utility"
+  ]
+}

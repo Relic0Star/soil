@@ -1,0 +1,91 @@
+{
+  "mode": "baseline",
+  "world": "rf-live-r34p-animals-baseline",
+  "profile": "r34p-animals-baseline",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "first": {
+        "census": true
+      },
+      "last": {
+        "census": true
+      },
+      "times": [
+        {
+          "tick": 361,
+          "elapsed": 106,
+          "ms": 6.74
+        },
+        {
+          "tick": 468,
+          "elapsed": 107,
+          "ms": 6.942
+        },
+        {
+          "tick": 576,
+          "elapsed": 108,
+          "ms": 6.465
+        },
+        {
+          "tick": 684,
+          "elapsed": 108,
+          "ms": 6.581
+        },
+        {
+          "tick": 792,
+          "elapsed": 108,
+          "ms": 6.648
+        },
+        {
+          "tick": 900,
+          "elapsed": 108,
+          "ms": 7.093
+        },
+        {
+          "tick": 1008,
+          "elapsed": 108,
+          "ms": 7.207
+        }
+      ],
+      "expected": 512
+    },
+    {
+      "first": {
+        "census": true
+      },
+      "last": {
+        "census": true
+      },
+      "times": [],
+      "expected": 512
+    }
+  ],
+  "anvil": {
+    "world": "rf-live-r34p-animals-baseline",
+    "mode": "live",
+    "dimensions": {
+      "-384,-384": {
+        "living": 128,
+        "items": 8
+      },
+      "384,-384": {
+        "living": 128,
+        "items": 8
+      },
+      "-384,384": {
+        "living": 128,
+        "items": 8
+      },
+      "384,384": {
+        "living": 128,
+        "items": 8
+      }
+    },
+    "unique": 544,
+    "apples": 64,
+    "files": 4,
+    "passed": true
+  }
+}

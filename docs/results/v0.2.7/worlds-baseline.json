@@ -1,0 +1,290 @@
+{
+  "mode": "baseline",
+  "profile": "r27j-worlds-baseline",
+  "regional": false,
+  "mixed": false,
+  "vanillaClients": [
+    {
+      "username": "RFNorth",
+      "login": true,
+      "positions": 13,
+      "respawns": 9,
+      "chunks": 1090,
+      "worlds": [
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+        "minecraft:overworld"
+      ],
+      "keepalives": 3
+    },
+    {
+      "username": "RFSouth",
+      "login": true,
+      "positions": 11,
+      "respawns": 10,
+      "chunks": 1199,
+      "worlds": [
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+        "minecraft:overworld",
+        "minecraft:the_nether"
+      ],
+      "keepalives": 3
+    },
+    {
+      "username": "RFEast",
+      "login": true,
+      "positions": 11,
+      "respawns": 10,
+      "chunks": 1199,
+      "worlds": [
+        "minecraft:overworld",
+        "minecraft:the_end",
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end"
+      ],
+      "keepalives": 3
+    }
+  ],
+  "aiMobs": 192,
+  "census": [
+    {
+      "stage": "round-1",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-2",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-3",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-4",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-5",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-6",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-7",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-8",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-9",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "round-10",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-1",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-2",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-3",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-4",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "stage": "sample-5",
+      "perDimension": [
+        64,
+        64,
+        64
+      ]
+    }
+  ],
+  "rounds": 10,
+  "terrain": "normal",
+  "sha256": {},
+  "worldBatches": 0,
+  "worldPeak": 0,
+  "workerTicks": 0,
+  "animalTicks": 0,
+  "entityBatches": 0,
+  "entityPeak": 0,
+  "ownerCalls": 0,
+  "ownerActors": 0,
+  "villagerTicks": 0,
+  "poiOwnerCalls": 0,
+  "poiDistanceHits": 0,
+  "randomBatches": 0,
+  "randomPeak": 0,
+  "cropTicks": 0,
+  "grassTicks": 0,
+  "errors": 0,
+  "enclosed": true,
+  "invulnerable": true,
+  "reload": true,
+  "save": true,
+  "stopped": true,
+  "tickSamples": [
+    {
+      "tick": 786,
+      "elapsed": 106,
+      "ms": 6.781,
+      "tps": 20
+    },
+    {
+      "tick": 894,
+      "elapsed": 108,
+      "ms": 6.328,
+      "tps": 20
+    },
+    {
+      "tick": 1002,
+      "elapsed": 108,
+      "ms": 6.234,
+      "tps": 20
+    },
+    {
+      "tick": 1110,
+      "elapsed": 108,
+      "ms": 6.134,
+      "tps": 20
+    },
+    {
+      "tick": 1218,
+      "elapsed": 108,
+      "ms": 6.165,
+      "tps": 20
+    }
+  ],
+  "anvil": {
+    "world": "rf-clients-r27j-worlds-baseline",
+    "mode": "clients",
+    "dimensions": {
+      "overworld": {
+        "living": 64,
+        "ai": 64,
+        "unique": 64,
+        "types": {
+          "cow": 16,
+          "sheep": 16,
+          "villager": 16,
+          "chicken": 16
+        }
+      },
+      "nether": {
+        "living": 64,
+        "ai": 64,
+        "unique": 64,
+        "types": {
+          "cow": 16,
+          "sheep": 16,
+          "villager": 16,
+          "chicken": 16
+        }
+      },
+      "end": {
+        "living": 64,
+        "ai": 64,
+        "unique": 64,
+        "types": {
+          "cow": 16,
+          "sheep": 16,
+          "villager": 16,
+          "chicken": 16
+        }
+      }
+    },
+    "files": 6,
+    "passed": true
+  }
+}

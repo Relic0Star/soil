@@ -1,0 +1,25 @@
+{
+  "mode": "baseline",
+  "world": "rf-walkers-r37s-walkers-base",
+  "profile": "r37s-walkers-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "players": 4,
+      "rounds": [
+        {
+          "policy": "auto",
+          "edge": false,
+          "arrivals": 4
+        },
+        {
+          "policy": "auto",
+          "edge": true,
+          "arrivals": 4
+        }
+      ],
+      "errors": 0
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "mode": "disabled",
+  "world": "rf-fluids-r37s-fluids-off",
+  "profile": "r37s-fluids-off",
+  "mods": [
+    "regionforge-1.20.1-0.3.7.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.7.jar": "5d087d73523e52e619cb3930bd399f90be69a8295f5d4dbac0ad6497b2c0b3f4"
+  },
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "before": {
+            "AIR": 24,
+            "DRY": 4,
+            "WET": 4,
+            "SLAB": 4,
+            "HOT": 4
+          },
+          "after": {
+            "AIR": 24,
+            "DRY": 4,
+            "WET": 4,
+            "SLAB": 4,
+            "HOT": 4
+          },
+          "dryFinishes": 0,
+          "regionalDry": 0,
+          "animalTicks": 243
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "empty-fluid-finish=false"
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "mode": "utility",
+  "world": "rf-features-r37s-utility",
+  "profile": "r37s-utility",
+  "mods": [
+    "Clumps-forge-1.20.1-12.0.0.4.jar",
+    "ferritecore-6.0.1-forge.jar",
+    "modernfix-forge-5.29.0+mc1.20.1.jar",
+    "regionforge-1.20.1-0.3.7.jar"
+  ],
+  "sha256": {
+    "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+    "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+    "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+    "regionforge-1.20.1-0.3.7.jar": "5d087d73523e52e619cb3930bd399f90be69a8295f5d4dbac0ad6497b2c0b3f4"
+  },
+  "runs": [
+    {
+      "checks": {
+        "dimensions": "clumps,ferritecore,mixinextras,modernfix",
+        "entities": "clumps,ferritecore,mixinextras,modernfix",
+        "scheduled": "clumps,ferritecore,mixinextras,modernfix",
+        "random": "clumps,ferritecore,mixinextras,modernfix",
+        "machines": "clumps,ferritecore,mixinextras,modernfix",
+        "hoppers": "clumps,ferritecore,mixinextras,modernfix",
+        "furnaces": "clear",
+        "campfires": "clear"
+      },
+      "profile": "utility",
+      "furnace": true,
+      "campfire": true,
+      "oven": 38,
+      "fire": 41,
+      "cookSteps": 29,
+      "campfireSteps": 31,
+      "liveTicks": 0,
+      "joined": 0
+    },
+    {
+      "oven": 41,
+      "fire": 45,
+      "ironIngot": true,
+      "cookedBeef": true
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "trusted-mods=",
+    "compatibility-profile=utility"
+  ]
+}

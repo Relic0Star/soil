@@ -1,0 +1,37 @@
+{
+  "profile": "r28j-launch",
+  "bypass": false,
+  "launcher": "start.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.2.8.jar"
+  ],
+  "sha256": "30b462eeb28e4d6ed7eb66ddd638333acf80049da7b25a4c46174f16fb68b64b",
+  "setupSha256": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 26117,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 1,
+      "worldPeak": 3,
+      "worldBatches": 70,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 13619,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 3,
+      "worldBatches": 39,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

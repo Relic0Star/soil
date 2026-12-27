@@ -1,0 +1,47 @@
+{
+  "mode": "disabled",
+  "world": "rf-pages-r37s-pages-off",
+  "profile": "r37s-pages-off",
+  "mods": [
+    "regionforge-1.20.1-0.3.7.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.7.jar": "5d087d73523e52e619cb3930bd399f90be69a8295f5d4dbac0ad6497b2c0b3f4"
+  },
+  "runs": [
+    {
+      "phases": [
+        {
+          "phase": "disabled",
+          "before": [
+            0,
+            0,
+            0
+          ],
+          "stats": [
+            0,
+            0,
+            0
+          ],
+          "after": [
+            0,
+            0,
+            0
+          ],
+          "mutations": 64
+        }
+      ],
+      "reloaded": true,
+      "obsidian": 2,
+      "waterlogged": 2
+    },
+    {
+      "reopened": true,
+      "updated": true
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "block-page-cache=false"
+  ]
+}

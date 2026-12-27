@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Implementation-Title: RegionForge
+Implementation-Version: 0.2.7
+MixinConfigs: regionforge.mixins.json

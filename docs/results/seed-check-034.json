@@ -1,0 +1,131 @@
+{
+  "version": "0.3.4",
+  "java": "Microsoft OpenJDK 17.0.15+6-LTS",
+  "forge": "47.4.32",
+  "seed": "1406192349619299901",
+  "initial": {
+    "bypass": true,
+    "ready": false,
+    "thread": "Worker-Main",
+    "generator": "SurfaceRules.SequenceRule",
+    "chunk": [
+      -17,
+      -5
+    ],
+    "error": "ArrayIndexOutOfBoundsException",
+    "index": -433920156,
+    "length": 3
+  },
+  "reproduction": [
+    {
+      "bypass": true,
+      "mod": "25582cc3f93001df3da963f5e954584acaa7bf0e3b2ab486e15e4e0ad69dad57",
+      "setup": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+      "sessions": [
+        {
+          "restart": false,
+          "startMs": 18967,
+          "netherPortal": true,
+          "barrel": true,
+          "portals": 0,
+          "worldPeak": 0,
+          "worldBatches": 0,
+          "stopped": true
+        },
+        {
+          "restart": true,
+          "startMs": 11614,
+          "netherPortal": true,
+          "barrel": true,
+          "portals": 0,
+          "worldPeak": 0,
+          "worldBatches": 0,
+          "stopped": true
+        }
+      ]
+    },
+    {
+      "bypass": false,
+      "mod": "25582cc3f93001df3da963f5e954584acaa7bf0e3b2ab486e15e4e0ad69dad57",
+      "setup": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+      "sessions": [
+        {
+          "restart": false,
+          "startMs": 19463,
+          "netherPortal": true,
+          "barrel": true,
+          "portals": 1,
+          "worldPeak": 3,
+          "worldBatches": 61,
+          "stopped": true
+        },
+        {
+          "restart": true,
+          "startMs": 11924,
+          "netherPortal": true,
+          "barrel": true,
+          "portals": 0,
+          "worldPeak": 3,
+          "worldBatches": 37,
+          "stopped": true
+        }
+      ]
+    },
+    {
+      "bypass": false,
+      "mod": "25582cc3f93001df3da963f5e954584acaa7bf0e3b2ab486e15e4e0ad69dad57",
+      "setup": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+      "sessions": [
+        {
+          "restart": false,
+          "startMs": 19773,
+          "netherPortal": true,
+          "barrel": true,
+          "portals": 1,
+          "worldPeak": 3,
+          "worldBatches": 64,
+          "stopped": true
+        },
+        {
+          "restart": true,
+          "startMs": 12060,
+          "netherPortal": true,
+          "barrel": true,
+          "portals": 0,
+          "worldPeak": 3,
+          "worldBatches": 34,
+          "stopped": true
+        }
+      ]
+    },
+    {
+      "bypass": true,
+      "mod": "25582cc3f93001df3da963f5e954584acaa7bf0e3b2ab486e15e4e0ad69dad57",
+      "setup": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+      "sessions": [
+        {
+          "restart": false,
+          "startMs": 18899,
+          "observedSeed": "1406192349619299901",
+          "netherPortal": true,
+          "barrel": true,
+          "portals": 0,
+          "worldPeak": 0,
+          "worldBatches": 0,
+          "stopped": true
+        },
+        {
+          "restart": true,
+          "startMs": 11468,
+          "observedSeed": "1406192349619299901",
+          "netherPortal": true,
+          "barrel": true,
+          "portals": 0,
+          "worldPeak": 0,
+          "worldBatches": 0,
+          "stopped": true
+        }
+      ]
+    }
+  ]
+}

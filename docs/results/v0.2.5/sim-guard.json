@@ -1,0 +1,31 @@
+{
+  "mode": "guard",
+  "world": "rf-residents-r25-sim-guard",
+  "profile": "r25-sim-guard",
+  "mods": [
+    "regionforge-1.20.1-0.2.5.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.2.5.jar": "72c6581f2666764ddb4fbc806def28be29105b7841c8e974d7f1f0f092bf21ac",
+    "regionforgeprobe.jar": "5cf72b03ff516891956dd1a7f19035849f6b6071a5e4f0fd6c781bf39cbdbd3e"
+  },
+  "runs": [
+    {
+      "guarded": true,
+      "commits": [
+        [
+          "simsafe",
+          14
+        ],
+        [
+          "simrecovery",
+          12
+        ]
+      ],
+      "controlledErrors": 1,
+      "residentsOff": 0,
+      "worldSteps": 0
+    }
+  ]
+}

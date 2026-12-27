@@ -1,0 +1,13 @@
+.work/
+build/
+dist/
+dist-v*/
+run/
+*.log
+hs_err_pid*
+*.jfr
+.idea/
+*.iml
+.vscode/
+node_modules/
+.regionforge/

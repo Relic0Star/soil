@@ -1,0 +1,5 @@
+# Use one JVM option per line. Adjust the max heap for the installed mods.
+-Xms1G
+-Xmx4G
+-XX:+UseG1GC
+-Dfile.encoding=UTF-8

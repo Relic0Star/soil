@@ -1,0 +1,70 @@
+{
+  "mode": "disabled",
+  "world": "rf-packets-r35q-packets-off",
+  "profile": "r35q-packets-off",
+  "mods": [
+    "regionforge-1.20.1-0.3.5.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.5.jar": "cae7cb390e1ec188aae72c500a39bd6aacd8ce275c073c33ca4cc8e0baacbdb9"
+  },
+  "runs": [
+    {
+      "players": 2,
+      "verified": [
+        8,
+        8
+      ],
+      "chunks": [
+        327,
+        327
+      ],
+      "proof": [
+        {
+          "option": "disabled",
+          "chunk": 32,
+          "packets": 0,
+          "bytes": 0,
+          "transfers": 0,
+          "visits": 0,
+          "counts": [
+            [
+              109,
+              0,
+              55
+            ],
+            [
+              109,
+              0,
+              55
+            ]
+          ]
+        },
+        {
+          "option": "disabled",
+          "chunk": -32,
+          "packets": 0,
+          "bytes": 0,
+          "transfers": 0,
+          "visits": 0,
+          "counts": [
+            [
+              109,
+              109,
+              55
+            ],
+            [
+              109,
+              109,
+              55
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "center-first-transfers=false"
+  ]
+}

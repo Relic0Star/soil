@@ -1,0 +1,242 @@
+{
+  "mode": "auto",
+  "world": "rf-crossover-r33o-immediate-2",
+  "profile": "r33o-immediate-2",
+  "mods": [
+    "regionforge-1.20.1-0.3.3.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.3.jar": "b8c979561a63bd606bfc502519aba1690fa8be70a34d2327cb6e297a36ffee98"
+  },
+  "runs": [
+    {
+      "workers": 2,
+      "batched": false,
+      "animals": 512,
+      "warmup": [
+        {
+          "warmup": true,
+          "enabled": false,
+          "elapsed": 117,
+          "tick": 137,
+          "ms": 7.811,
+          "ticks": 0,
+          "groups": 0,
+          "ownerCalls": 0,
+          "p50": 7.041,
+          "p95": 11.589,
+          "p99": 18.157,
+          "peak": 2,
+          "census": 512,
+          "rounds": 0,
+          "ownerPeak": 0
+        },
+        {
+          "warmup": true,
+          "enabled": true,
+          "elapsed": 114,
+          "tick": 252,
+          "ms": 6.55,
+          "ticks": 58368,
+          "groups": 456,
+          "ownerCalls": 1630,
+          "p50": 6.608,
+          "p95": 8.375,
+          "p99": 8.785,
+          "peak": 2,
+          "census": 512,
+          "rounds": 1547,
+          "ownerPeak": 2
+        }
+      ],
+      "samples": [
+        {
+          "warmup": false,
+          "enabled": false,
+          "elapsed": 114,
+          "tick": 367,
+          "ms": 6.715,
+          "ticks": 0,
+          "groups": 0,
+          "ownerCalls": 0,
+          "p50": 6.583,
+          "p95": 9.668,
+          "p99": 10.219,
+          "peak": 2,
+          "census": 512,
+          "rounds": 0,
+          "ownerPeak": 2
+        },
+        {
+          "warmup": false,
+          "enabled": true,
+          "elapsed": 114,
+          "tick": 482,
+          "ms": 5.991,
+          "ticks": 58368,
+          "groups": 456,
+          "ownerCalls": 1482,
+          "p50": 6.117,
+          "p95": 7.762,
+          "p99": 8.659,
+          "peak": 2,
+          "census": 512,
+          "rounds": 1417,
+          "ownerPeak": 2
+        },
+        {
+          "warmup": false,
+          "enabled": true,
+          "elapsed": 114,
+          "tick": 597,
+          "ms": 5.949,
+          "ticks": 58368,
+          "groups": 456,
+          "ownerCalls": 1603,
+          "p50": 6.225,
+          "p95": 7.611,
+          "p99": 7.796,
+          "peak": 2,
+          "census": 512,
+          "rounds": 1543,
+          "ownerPeak": 2
+        },
+        {
+          "warmup": false,
+          "enabled": false,
+          "elapsed": 114,
+          "tick": 712,
+          "ms": 7.152,
+          "ticks": 0,
+          "groups": 0,
+          "ownerCalls": 0,
+          "p50": 7.113,
+          "p95": 9.98,
+          "p99": 10.482,
+          "peak": 2,
+          "census": 512,
+          "rounds": 0,
+          "ownerPeak": 2
+        },
+        {
+          "warmup": false,
+          "enabled": true,
+          "elapsed": 114,
+          "tick": 827,
+          "ms": 6.016,
+          "ticks": 58368,
+          "groups": 456,
+          "ownerCalls": 1398,
+          "p50": 6.324,
+          "p95": 7.332,
+          "p99": 7.798,
+          "peak": 2,
+          "census": 512,
+          "rounds": 1352,
+          "ownerPeak": 2
+        },
+        {
+          "warmup": false,
+          "enabled": false,
+          "elapsed": 114,
+          "tick": 942,
+          "ms": 6.781,
+          "ticks": 0,
+          "groups": 0,
+          "ownerCalls": 0,
+          "p50": 6.671,
+          "p95": 9.845,
+          "p99": 10.205,
+          "peak": 2,
+          "census": 512,
+          "rounds": 0,
+          "ownerPeak": 2
+        },
+        {
+          "warmup": false,
+          "enabled": false,
+          "elapsed": 114,
+          "tick": 1057,
+          "ms": 6.742,
+          "ticks": 0,
+          "groups": 0,
+          "ownerCalls": 0,
+          "p50": 6.941,
+          "p95": 9.2,
+          "p99": 9.921,
+          "peak": 2,
+          "census": 512,
+          "rounds": 0,
+          "ownerPeak": 2
+        },
+        {
+          "warmup": false,
+          "enabled": true,
+          "elapsed": 114,
+          "tick": 1172,
+          "ms": 5.778,
+          "ticks": 58368,
+          "groups": 456,
+          "ownerCalls": 1440,
+          "p50": 5.977,
+          "p95": 7.25,
+          "p99": 7.572,
+          "peak": 2,
+          "census": 512,
+          "rounds": 1389,
+          "ownerPeak": 2
+        }
+      ]
+    },
+    {
+      "restarted": true,
+      "census": true
+    }
+  ],
+  "policy": [
+    "workers=2",
+    "parallel-dimensions=off",
+    "independent-tasks=false",
+    "scheduled-ticks=false",
+    "parallel-chunk-reads=false",
+    "machine-ticks=false",
+    "parallel-scheduled-callbacks=false",
+    "parallel-random-ticks=false",
+    "entity-ticks=true",
+    "fast-tracking=false",
+    "tracking-window=false",
+    "entity-data-index=false",
+    "goal-player-filter=false",
+    "small-section-queries=false",
+    "center-first-transfers=false",
+    "fast-packet-compression=false",
+    "block-page-cache=false",
+    "owner-batching=false"
+  ],
+  "anvil": {
+    "world": "rf-crossover-r33o-immediate-2",
+    "mode": "crossover",
+    "dimensions": {
+      "-384,-384": {
+        "living": 128,
+        "items": 0
+      },
+      "384,-384": {
+        "living": 128,
+        "items": 0
+      },
+      "-384,384": {
+        "living": 128,
+        "items": 0
+      },
+      "384,384": {
+        "living": 128,
+        "items": 0
+      }
+    },
+    "unique": 512,
+    "apples": 0,
+    "files": 4,
+    "passed": true
+  }
+}

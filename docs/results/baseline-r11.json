@@ -1,0 +1,102 @@
+{
+  "mode": "baseline",
+  "profile": "r11",
+  "mods": [],
+  "world": "rf-verify-r11",
+  "runs": [
+    {
+      "restart": false,
+      "readyMs": 7939,
+      "sand": 784,
+      "water": 784,
+      "endPortal": true,
+      "machineOutputs": 256,
+      "furnaces": 3,
+      "entities": 3,
+      "remoteInventories": 64,
+      "remoteEntities": 64,
+      "stats": {
+        "dimensions": "vanilla",
+        "regionBatches": 0,
+        "regions": 0,
+        "regionPeak": 0,
+        "blocks": 0,
+        "fluids": 0,
+        "errors": 0,
+        "machineBatches": 0,
+        "machineTicks": 0,
+        "worldBatches": 0,
+        "worldPeak": 0,
+        "workerTicks": 0,
+        "portals": 0,
+        "levelTicks": "",
+        "modPending": 0,
+        "modGroups": 0,
+        "modCommitted": 0,
+        "modSkipped": 0,
+        "modErrors": 0,
+        "parallelReads": false,
+        "chunkDecodes": 0,
+        "decodePeak": 0,
+        "decodeInline": 0,
+        "decodeErrors": 0,
+        "meanMs": 9.61
+      },
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "readyMs": 8435,
+      "machineOutputs": 256,
+      "furnaces": 3,
+      "entities": 3,
+      "persisted": true,
+      "remoteInventories": 64,
+      "remoteEntities": 64,
+      "stats": {
+        "dimensions": "vanilla",
+        "regionBatches": 0,
+        "regions": 0,
+        "regionPeak": 0,
+        "blocks": 0,
+        "fluids": 0,
+        "errors": 0,
+        "machineBatches": 0,
+        "machineTicks": 0,
+        "worldBatches": 0,
+        "worldPeak": 0,
+        "workerTicks": 0,
+        "portals": 0,
+        "levelTicks": "",
+        "modPending": 0,
+        "modGroups": 0,
+        "modCommitted": 0,
+        "modSkipped": 0,
+        "modErrors": 0,
+        "parallelReads": false,
+        "chunkDecodes": 0,
+        "decodePeak": 0,
+        "decodeInline": 0,
+        "decodeErrors": 0,
+        "meanMs": 11.229
+      },
+      "stopped": true
+    }
+  ],
+  "sha256": {},
+  "anvil": {
+    "world": "rf-verify-r11",
+    "mode": "remote",
+    "dimensions": {
+      "overworld": {
+        "barrels": 64,
+        "emeralds": 2080,
+        "inventoryDigest": "20a7ec84684f7fe124cb3727d049734ab0b7da2f52fcafbcef989ecfd91e870b",
+        "items": 64,
+        "tags": 64
+      }
+    },
+    "files": 8,
+    "passed": true
+  }
+}

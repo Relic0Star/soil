@@ -1,0 +1,77 @@
+{
+  "mode": "probe",
+  "world": "rf-residents-r27j-residents",
+  "profile": "r27j-residents",
+  "mods": [
+    "regionforge-1.20.1-0.2.7.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.2.7.jar": "c298449dc87a39b2b587c9bfb1544da0be4ae2916536dc6368203ea374b022b4",
+    "regionforgeprobe.jar": "670cf8b3fed800b3722d4b407fa0f5e0c3e6e378e0e105f98d34468c8defab22"
+  },
+  "runs": [
+    {
+      "before": [
+        17,
+        20
+      ],
+      "after": [
+        17,
+        37
+      ],
+      "slowDelta": 0,
+      "fastDelta": 17,
+      "confirmedSwaps": 6,
+      "savedWhileBlocked": true,
+      "simulated": 4,
+      "computations": [
+        [
+          "simfar",
+          12
+        ],
+        [
+          "simfollow",
+          8
+        ],
+        [
+          "simcross",
+          32
+        ],
+        [
+          "simrestored",
+          6
+        ]
+      ],
+      "simulationSteps": 58,
+      "moves": 5,
+      "retired": 5,
+      "invalid": 3,
+      "steps": 200,
+      "delivered": 11,
+      "packets": [
+        4,
+        4,
+        2
+      ],
+      "saved": [
+        112,
+        124
+      ]
+    },
+    {
+      "reopened": [
+        116,
+        128
+      ],
+      "steps": 40,
+      "exactlyTwoItems": true,
+      "errors": 0
+    }
+  ],
+  "policy": [
+    "trusted-mods=regionforgeprobe",
+    "workers=4",
+    "min-entities=4"
+  ]
+}

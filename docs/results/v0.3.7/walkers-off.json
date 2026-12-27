@@ -1,0 +1,43 @@
+{
+  "mode": "disabled",
+  "world": "rf-walkers-r37s-walkers-off",
+  "profile": "r37s-walkers-off",
+  "mods": [
+    "regionforge-1.20.1-0.3.7.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.7.jar": "5d087d73523e52e619cb3930bd399f90be69a8295f5d4dbac0ad6497b2c0b3f4"
+  },
+  "runs": [
+    {
+      "players": 4,
+      "rounds": [
+        {
+          "policy": "auto",
+          "edge": false,
+          "arrivals": 4,
+          "walkVerified": 0,
+          "walkFast": 0,
+          "walkRegional": 0,
+          "walkFallback": 0,
+          "animalTicks": 960
+        },
+        {
+          "policy": "auto",
+          "edge": true,
+          "arrivals": 4,
+          "walkVerified": 0,
+          "walkFast": 0,
+          "walkRegional": 0,
+          "walkFallback": 0,
+          "animalTicks": 800
+        }
+      ],
+      "errors": 0
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "walk-neighbour-filter=false"
+  ]
+}

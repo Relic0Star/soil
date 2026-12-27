@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="MIT"
+[[mods]]
+modId="regionforge"
+version="0.3.7"
+displayName="RegionForge"
+authors="RegionForge contributors"
+displayTest="IGNORE_SERVER_VERSION"
+description='''Dedicated-server region scheduling and dimension ticking for Forge 1.20.1.'''
+[[dependencies.regionforge]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.32,48)"
+ordering="NONE"
+side="SERVER"
+[[dependencies.regionforge]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="SERVER"

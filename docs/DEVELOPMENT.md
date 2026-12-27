@@ -1,0 +1,220 @@
+# 构建和复现 0.3.7
+
+## 从空 Forge 服务端编译
+
+使用完整的 JDK 17，须包括 `java`、`javac` 和 `jar`。命令均从源码根目录执行。示例中的 `D:/Forge-1.20.1` 指全新安装的 Forge 1.20.1-47.4.32 目录，包含完整的 `libraries`。也可使用预装发行目录作为只读库来源。测试不需要原有服务器的模组、配置或地图。
+
+```powershell
+java -version
+java tools/Build.java - test
+java tools/Build.java - setup
+java tools/Build.java "D:/Forge-1.20.1" fixture
+```
+
+没有运行库时，可把生成的 `build/regionforge-setup.jar` 与 `server/` 下的启动模板复制到新目录，在该目录执行 `java -jar regionforge-setup.jar --install`。安装步骤不会代替服主接受 EULA。
+
+| 操作 | 结果 |
+| --- | --- |
+| `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
+| `- setup` | 生成带下载与校验清单的独立启动工具 |
+| `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.3.7-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.3.7.jar` |
+| `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
+
+构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
+
+## 独立测试环境
+
+使用 Node.js 20 或更高版本。客户端与存档审计使用锁定版本的 `minecraft-protocol` 和 `prismarine-nbt`。测试套件不会打开生产服，所有安装必须带有 `.regionforge-test-only` 标记。请为多个独立运行库和存档预留足够的磁盘空间。完整套件会进行多次 Java 启动、重启及真实地形生成。
+
+```powershell
+npm ci --prefix test/integration --ignore-scripts
+$base = "D:/Forge-1.20.1"
+$profiles = [ordered]@{
+  "clean" = "baseline"
+  "v2-main" = "auto"
+  "v2-launch" = "auto"
+  "v2-api" = "api"
+  "v2-noentity" = "noentity"
+  "v2-nosections" = "nosections"
+  "v2-nopage" = "nopages"
+  "v2-nofluid" = "nofluid"
+  "v2-nowalk" = "nowalk"
+  "v2-nospawn" = "nospawn"
+  "v2-noview" = "noview"
+  "v2-immediate" = "immediate"
+  "packet-on" = "packets"
+  "packet-guard" = "packet-guard"
+  "packet-off" = "stock-packets"
+  "v2-noblock" = "noblock"
+  "v2-machine" = "machine-create"
+  "packet-base" = "baseline"
+  "v2-probe" = "probe"
+  "v2-mods" = "mods"
+  "v2-trusted" = "trusted"
+  "v2-create" = "create"
+  "v2-heavy" = "create-trusted"
+  "v2-utility" = "utility"
+  "v2-strict" = "utility-strict"
+  "v2-extra" = "utility-extra"
+  "v2-scope" = "scoped"
+}
+foreach ($name in $profiles.Keys) {
+  node test/integration/prepare.mjs $base ".work/$name" $profiles[$name]
+  if ($LASTEXITCODE) { throw "Test preparation failed for $name" }
+}
+```
+
+`prepare.mjs` 仅在新目录创建环境，按清单复制指定运行库和模板，保留 `eula=false`。请先阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)，同意后在自己准备运行的测试目录中设置 `eula=true`。套件不会更改这一选择。
+
+`clean` 不带模组。`v2-main` 和 `v2-launch` 只装本项目，后者单独保留正式启动配置。`v2-api` 和 `v2-probe` 加入同一测试模组，前者保持默认保护，后者只信任测试模组，并显式设置 4 条区域线程和 4 个实体的最低门槛。另四个目录由 `mods.json` 与 `create.json` 固定下载来源、版本、大小及摘要。`trusted` 变体只用在这些可丢弃的测试世界，不构成通用兼容名单。
+
+## 执行回归
+
+套件共 97 组。`modes` 和 `modes-create` 通过任务结束回调再次执行 `regionforge auto`，核对关闭期间仍可查看状态、嵌套切换失败、旧任务不写回，并确认恢复后新任务各自只提交一次。另用测试模组让主线程暂缓轮询，取消已进入第一步的任务，并确认同一个桶上的对照任务仍能推进四步。
+
+`fluids` 在四处放置 40 头牛。每轮检查干地、水、含水台阶、岩浆和从干地进入水中的状态变化。核对火焰剩余时间与摔落距离，另有空 Forge、额外模组和手动关闭的对照。
+
+`walkers` 用 4 个协议客户端在四个独立围栏引导牛群。普通地面和区块边界旁的篝火、含水台阶、浆果丛、木栅栏分别验证区域线程查路及退回原版处理的情况。核对原版空服、额外模组和手动关闭三项对照，要求每处都有牛抵达玩家 3.5 格以内。
+
+`dispatch-2` 和 `dispatch-4` 在四个围栏各放 128 只动物。分别用 2、4 个工作线程检查采样、选择、安全模式、关闭和恢复。读取每只动物的繁殖冷却值，要求每段减少量等于经过的游戏刻。额外检查手动关闭采样的固定调度和加载未信任模组时的保护路径。停服后核对分区、持久化实体类型和 512 个 UUID。
+
+`spawning` 用 4 个客户端分别移动到两个区块中心、127.9999 格内和恰好 128 格处。与关闭优化、加载测试模组的原版查找结果对照。每组核对 13 轮，检查旁观、重连、跨维度和降至 3 人时的回退，同时要求世界更新和查询命令都实际经过各自的筛选路径。
+
+`cpu` 和 `cpu-guard` 在四处各放 100 只牛，检查短窗与长窗的跨度、各线程占核和工作计数。自动模式下依次切换 auto、safe、off 和 auto。另测保护模式。轻负载时个别短窗允许为零，持续并行工作期间必须能读到区域 CPU 时间。
+
+`viewers` 使用 4 个协议客户端，分区放置 108 个盔甲架。每轮逐一核对每个玩家看到的 36 个实体，检查旧配对移除、重复生成、模式切换和断线重连。另设空 Forge、关闭跟踪窗口和未信任模组三个对照。
+
+`steps`、`steps-immediate` 和 `steps-guard` 在 4 处使用真实的 Forge 生物更新，主动调用原版脚步方法。12 只可发声的牛各触发 16 对效果和 2 次单项效果，4 只静音牛各触发 17 次 STEP。区域线程最少应交接 284 次，分开处理则至少需要 476 次。另测空气、无效果、事件取消、safe、off 和重新开启。未信任的探针必须留在世界线程。逐次唤醒对照单独关闭 `owner-batching`。两个并行版本均核对请求总数与独占轮次。
+
+`pages`、`pages-guard`、`pages-off` 和 `pages-base` 验证两个远处区块段在反复改动、调色板扩容、液体反应、卸载及重启后的结果。可另用 `node test/integration/crossover.mjs .work/v2-main triala auto 4 --block-pages` 单独测量缓存，第二次换用未使用过的名称与参数 `2` 反转顺序。脚本关闭实体并行，在同一进程轮换 8 个采样窗口，结束后恢复配置。
+
+`blockjobs`、`blockjobs-create` 和 `blockjobs-disabled` 验证木桶与 Create 电机的实例绑定、任务撤销、替换失效、重开存档及独立关闭。`packets`、`packets-guard`、`packets-off` 和 `packets-base` 各检查两条本机协议连接的实际消息文本、目的地区块坐标及压缩策略计数。
+
+`sections`、`sections-base`、`sections-guard` 和 `sections-off` 对照小范围实体查询的结果、顺序、提前停止及重启。最后一组只装 RegionForge，设置 `small-section-queries=false`。
+
+`moving`、`moving-guard` 和 `moving-disabled` 分别检查已信任、默认保护、关闭普通实体时钟三种条件。`v2-noentity` 使用相同的探针，设置 `entity-clocks=false`。`goals`、`goals-guard` 和 `goals-base` 分别用四名协议客户端对照生物的诱饵和攻击选择。
+
+`sim-guard` 在未信任探针的条件下，检查 `safe`、工作线程抛错、`off`、重新启用与主线程提交。`residents` 使用两个回环协议客户端，测量跨区、跨维度、重连、模式切换、营火换料与重启。`utility` 和 `strict-three` 使用相同的三个模组，后者保持严格保护。`additional` 多装一个 Jade 验证组合不匹配，`feature-only` 单独允许探针环境中的营火时钟。所有安装都要使用本次构建的同一份生产 JAR 和测试探针。
+
+生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
+
+```powershell
+node test/integration/suite.mjs .work r37
+node tools/Results.mjs --collect .work r37
+node tools/Results.mjs --check
+node test/integration/report.mjs
+```
+
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r37/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+
+```powershell
+node test/integration/suite.mjs .work verify2 live serial isolate cook
+node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
+node test/integration/suite.mjs .work verify4 flight
+node tools/Results.mjs --collect .work r37 flight=verify4
+```
+
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r37` 核对已完成部分，该命令不会发布报告。
+
+单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
+
+```powershell
+node test/integration/live.mjs .work/v2-probe inspect1 probe
+node test/integration/audit.mjs .work/v2-probe rf-live-inspect1 live
+node test/integration/verify.mjs .work/v2-main auto inspect2 --chunks
+node test/integration/audit.mjs .work/v2-main rf-verify-inspect2 remote
+node test/integration/players.mjs .work/v2-main inspect3 auto --terrain --same-world --mixed --rounds=10 --mobs-per-dimension=64 --samples=5
+node test/integration/audit.mjs .work/v2-main rf-clients-inspect3 regional
+node test/integration/benchmark.mjs .work/v2-main auto inspect4 5 --dense
+node test/integration/audit.mjs .work/v2-main rf-bench-inspect4 machines
+node test/integration/live.mjs .work/v2-main inspect5 auto --animals=160 --samples=3 --record-cpu
+node test/integration/crossover.mjs .work/v2-main inspect6 auto 4
+node test/integration/audit.mjs .work/v2-main rf-crossover-inspect6 crossover
+```
+
+`players.mjs` 为无账号的协议测试客户端单独创建仅绑定 `127.0.0.1` 的临时离线配置，测试三名客户端登录、收包、传送、存盘和退出，不能用于对外开服。正式模板和启动脚本测试保留正版验证。`audit.mjs` 只读已经停服的测试存档，解析 Anvil 区域文件中的区块与实体 NBT，核对数量、跨区块坐标、UUID 及物品。`launch.mjs` 在独立普通地形目录测试启动、存盘、重启和旁路入口。
+
+`--record-cpu` 需要带 Java Flight Recorder 的 JDK 17。首轮服务器退出后，`tools/FlightCheck.java` 读取本机 JFR，统计各区域线程的执行样本、生物调用链和非零 CPU 负载。为避免暴露本机环境，请只分享统计摘要。
+
+`crossover.mjs` 专用于标有 `.regionforge-test-only` 的空白实验目录。它暂时将区域线程设为 2 或 4，关闭实体以外的并行模块，同时固定关闭跟踪、实体元数据索引、生物选目标预筛、区块段查询、落点优先和快速压缩。完成后恢复原配置。每组预热两次，随后在原进程和原存档中切换 `off` 与 `auto`，分别以 01101001、10010110 为窗口顺序，1 表示并行。每个窗口都记录 Forge 的整服平均时间、最近一百刻的分位数、区域工作量与动物数量。
+
+`tools/Results.mjs --collect` 要求完整结果及相符的构建摘要。它会重新扫描所有熔炉压力测试存档，逐台核对物品和进度。仅收录机器可读摘要，不收录整个控制台、世界、第三方二进制或个人目录。`--check` 可以仅用源码包内的结果重算并核验离线图表和验证记录的测量表。测量说明见 [VALIDATION.md](VALIDATION.md)。
+
+## 独立的实体跟踪回归
+
+每次使用带有测试标记的新目录或全新的测试编号。关服后先备份配置。空 Forge 和默认自动模式可直接运行下面两条命令。
+
+```powershell
+node test/integration/tracking.mjs .work/clean track1 baseline
+node test/integration/tracking.mjs .work/v2-main track2 auto
+```
+
+另建两份 `auto` 测试目录。在第一份的 `config/regionforge.properties` 中将 `fast-tracking` 和 `entity-data-index` 均改为 `false`，用 `disabled` 模式复测。在第二份的 `mods/` 加入 Clumps、FerriteCore 和 ModernFix，保留空信任名单，用 `guard` 模式复测。客户端用坐标和实际收到的生成、移除包验证可见性。另比较一只牛的生命值、发光标记和客户端收到的实体元数据，覆盖切换 safe、off、auto 后的连续更新。结果位于各自的 `test-results/rf-tracking-<编号>.json`，启动时使用本地临时端口，结束后恢复原有 `server.properties`。
+
+## 区域读取回归
+
+`village` 和 `village-guard` 除了工作站绑定与重启，还让同一个村民在远处独立的堆肥桶上连续完成 24 次申请与释放。记录刚创建的区段、占用区段及相距两段的位置，确认距离结果、票据和回调线程均与原版一致。新测试覆盖图变化后的首次读取与同一次回调内的后续读取。两组都要求 `graphErrors=0`。
+
+另建 `probe` 测试目录，关闭两项优化后重复相同操作。按前文流程确认隔离副本的 EULA 后执行下面的命令。
+
+```powershell
+Add-Content -LiteralPath .work/v2-offread/config/regionforge.properties -Value 'settled-poi-reads=false','lease-chunk-cache=false' -Encoding ascii
+node test/integration/village.mjs .work/v2-offread t27-off probe --owner-reads --uncached
+```
+
+关闭读取优化时仍要求区域线程执行该测试，两个读取路径的新增计数应保持为零。复测后使用该目录下的 `test-results/rf-village-t27-off.json` 更新 `docs/results/reads-disabled.json`。独立的实体跟踪复测结果分别保存在 `docs/results/tracking/` 下，以模式命名。
+
+## 复测时钟分配量
+
+先运行 `java tools/Build.java - test` 编译核心测试类。使用支持按线程统计分配量的 64 位 JDK 17，在源码根目录执行以下命令。
+
+```powershell
+java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.java 4096
+```
+
+工具只启动核心调度器，没有游戏进程。每次命令独立启动一个 JVM，预热 40 轮后计算 100 轮的每轮字节数和每次推进字节数，并核对推进次数。比较其他版本时，将同一份工具复制到其源码目录、重新编译该版本核心类、保持 JDK 和参数一致。不同虚拟机的对象布局可能影响读数。
+
+## 排查出生区生成异常
+
+本机协议客户端收到传送后立即确认，等 125 毫秒再发静止位置。新传送或断线会取消旧位置。旧版测试在同刻反复回发位置，可能引起大量速度纠正，空 Forge 上也能复现。联机集成测试、可见性和多维度测试都会检查速度与移动纠正记录。
+
+启动用例在独立的本机测试目录使用普通生存地形。首次生成和读档都向控制台查询同一个 64 位种子。为避免数值精度损失，测试脚本和结果文件将种子保存为十进制字符串。脚本结束时还原测试前的配置。交付服务端仍自行生成世界种子。
+
+## 实现边界
+
+- `CpuUsage` 由服务端主线程保留最近 61 个采样点。进程与各线程分别读取累计 CPU 时间。每个 `WorkerThreads` 只登记本池的存活线程，在退出前加入最后一次读数。采样和注销共用同一把锁，任务执行不持锁。单项读数出现回退或缺失时不跨过缺口计算均值。
+- `TrackingFrame` 在移动玩家触发跟踪更新时，按原顺序保存跟踪项和坐标。用连接身份哈希的两组六位索引在 64 位记录里置位。两位中只要有一位缺失，就能确定该连接没有配对。发生冲突时只会保留额外候选。构建时依据原版配对集合重建记录。在任何模式下增加配对都会补记，删除时保留位。尚未建立记录时视为可能配对，超出范围仍交回原版解绑。实体集合变化和非玩家坐标超出缓冲距离都会使表失效，当前迭代剩余部分也立即恢复逐项检查。自动模式下仍须满足模组保护、所有者线程及跟踪项数量要求。
+- `simulatePlayer` 将初始值和纯函数交给常驻时钟。最后一个接受步骤在同一临界区内解除绑定，主线程延迟不会多算一步。未加载时暂停并保留已接受的进度，旧步骤完成后才允许再次进入同一个计算函数。`PlayerRegions` 在提交时再次核对会话，并处理取消、抛错和断开连接。
+
+- `IndependentRegions.Resident` 发布带代号、步数和不可变值的完整快照。接管和发布共用同一把短锁，计算在锁外执行。旧的计算尚未返回时，同一个任务不会开启第二次计算。即便先从 A 迁往 B 再返回 A，也以代号区分两次归属。关闭、卸载和停用使原代号失效。常驻任务与一次性任务各限 8,192 个。
+- `PlayerRegions` 由服务端主线程维护玩家对象与时钟的对应关系。工作线程只计算整数步数。登录、传送、区块卸载、掉线和换实例在主线程处理，投递前再次检查对象与区块。`CampfireClocks` 以四个槽位的纯数字进度为工作状态，每次真实 ticker 最多应用一步，原版负责成品和存档。区域线程无权写入存档。
+- `Compatibility` 区分八类功能。`ModReview` 仅在选择 `utility` 时读取文件，匹配内嵌依赖与顶层模组的摘要。默认 `strict` 和不匹配的 `mismatch` 均保留独立审查列表和旧版全局列表的显式选择。
+
+- `DimensionTicks` 保留服务器主线程负责主世界，次维度在时间门开启后分别取得世界与区块线程归属。越界传送请求在维度汇合后处理。Forge 的维度前后事件、玩家列表、主网络循环和保存保持原有服务器线程归属。
+- `RegionPlan` 根据本阶段实际工作划分单元，用并查集合并八邻接单元。同组保留输入顺序，阶段结束后重建拓扑。`LivePhase` 用按世界、时间、阶段和区域分开的随机流，`OwnerGate` 在工作线程请求世界写入前释放读锁。维度线程在等待期间只处理该阶段需要的独占操作，结束后恢复原随机源。
+- `ActorEntityMixin` 在 Forge 47.4.32 的 `m_20073_` 调用 `m_20074_` 后检查当前实体的流体表。保留清表、接触检测、水流、入水和离水处理。流体表为空时，后续两个遍历的结果分别是将摔落距离乘以 1 和保留火焰，返回值为假。仅在原版服务端世界、表为空、摔落距离有限时提前返回。无跨刻缓存。移植到其他 Forge 版本时，需重新核对调用点、剩余逻辑和返回值。
+- `WalkNeighbourMixin` 只替换步行节点类型计算内对相邻方块的调用。仅限本维度所有者或持有同一世界读租约的区域线程、原版导航视图和普通已加载区块。检测范围是 3×3×3 中排除中间竖列后的 24 格。同一区块段内才直接读取方块状态，仅在这一次遍历中按对象身份复用最多 3 个已证明无风险的普通状态。水、火标签在每次查路时重新判断。前 128 次可跳过的检查仍调用原版并比较结果及坐标。在所有比对完成前继续调用原版。若出现差异，使用原版结果并关闭本次启动的优化。
+- `DispatchTuner` 仅接收已通过白名单、最少实体数和区域互斥检查的批次。每个维度最多 192 类，按实体总数、区域数、最重组占比和生物构成分类。前 32 批按并行、串行、串行、并行轮转，统计实际耗时除以调度权重。相邻配对至少 10 对并行较快，且并行中位开销至少低 5%，才采用并行。每类从选定起满 600 刻、间隔超过 200 刻、游戏时间倒退或退出自动模式会重新采样。保留累计计数，不持久化选择。异常原样上抛，不切换路径重试。
+- `ActorTicks` 调用原版实体访问器，包含 Forge 的实际实体回调。玩家、骑乘、伤害状态、非原版子类等构成串行边界。存在大量必须回到世界线程的村民时整批串行。村庄距离图有待传播的更新时必须交回维度线程。只有原版 `hasWork()` 为假时才允许在同一读锁内调用只读的 `getLevel`。关闭快速路径时退回单个工作组内的带版本缓存，票据或区段载入改变时失效。
+- `OwnerGate` 只在分组内部复用读锁，每批最多 16 次回调。队列状态仅用来决定是否提前释放，互斥性始终由公平读写锁保证。区域线程在释放读锁前将请求入队。世界线程拿到写锁后按入队顺序执行，以每个请求为单位保存返回值或异常。默认先释放写锁再通知本轮等待者。区域线程在获取读锁后才返回调用点。异常和中断不会使其他请求丢失。
+- `ReadLease` 仅记录当前访问期间已完成加载的 `LevelChunk`。用四个槽位和完整的区块键区分负坐标与碰撞，坐标相同但维度不同的访问在读表前即被拒绝。把回调交给世界线程前清空有效位，即使回调抛错也不再使用原结果。回调结束时再次清空。
+- `ScheduledCallbacks` 只处理已完成原版排序、配额与去重的已审查整批回调。`willTickThisTick` 读取此阶段尚未开始的任务集合。`RandomTicks` 保留原版抽样，遇到不支持的方块或流体先排空候选，再执行其他回调。
+- `MachineBatch` 在执行原始 ticker 前验证对象及分组。`HopperTransfer` 只放行原版木桶之间的漏斗。可能影响比较器的库存变化即时回到维度线程。确认两格内相应方向均无敏感邻居的通知，按原始 ticker 顺序在阶段结束时交还。
+- `PoiRetryMixin` 在 `AcquirePoi$JitteredLinearRetry.markAttempt` 实际取值时选择当前作用域的随机源。重试对象可能早在串行阶段就已保存世界随机源，不能只切换 `Level.random`。原版重试延迟和上限仍由游戏计算。更新映射后要核对目标和描述符，重跑 `village`、`village-guard` 及关闭读取优化的对照。测试探针通过真实重试对象与计数源验证线程，避免依靠偶发崩溃检测。
+- `EntityRegions` 在主线程登记实体实例与 UUID，把无副作用的步骤交给常驻区域时钟。每刻重新检查目标并跟随迁移。回调可能取消邻近任务、切换模式或提交新任务，所以需要在每个提交前重新检查。
+- `PlayerQueries` 只在无其他模组的自动模式中，从三个具体的原版 AI 目标入口预筛过远玩家。用生物脚下坐标检查保守边界，用原调用提供的坐标决定先后，保留相同距离下的列表顺序。无限范围、非原版玩家实例或不满足保护条件时使用原有判断。
+- `IndependentRegions` 对分离数据使用独立的 50 毫秒目标周期，同一单元及相邻单元不会重叠。`FurnaceClocks` 只发布稳定燃烧区间的整数进度，真实 ticker 每次最多采纳一步。`DropMerges` 计算候选索引，提交前重新检查实例、区块和距离，再调用原版物品合并逻辑。
+- `TickPreparation` 和 `ChunkReads` 分别处理队列副本和已脱离文件句柄的压缩数据。外部 `.mcc`、待写入数据、异常队列及无法分离的工作留在原有路径。
+- `RegionScheduler` 的普通和独立任务具有不同的汇合与提交语义。详细约定及示例见 [API.md](API.md)。
+
+## 打包和核验
+
+```powershell
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.3.7
+java tools/CheckRelease.java dist-v0.3.7
+```
+
+发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。
+
+维护安装清单使用 `tools/Lock.mjs`，正常编译和开服无须刷新上游清单。不要把 `build/`、`.work/` 或测试服中接受过的 EULA 文件加入发行包。

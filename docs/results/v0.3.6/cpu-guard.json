@@ -1,0 +1,102 @@
+{
+  "mode": "guard",
+  "world": "rf-cpu-r36seal-cpu-guard",
+  "profile": "r36seal-cpu-guard",
+  "mods": [
+    "regionforge-1.20.1-0.3.6.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.6.jar": "0d8604ac92d617aa2c31fba7dc554de405416348f73b3d2190eb04995f962e98",
+    "regionforgeprobe.jar": "d75f0a83c75ea6065629bb9caf0d4a97928c1300f656453c09edae7178721869"
+  },
+  "runs": [
+    {
+      "phases": [
+        {
+          "policy": "auto",
+          "updates": 0,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5150,
+              "jvmCores": 0.224,
+              "mainCores": 0.109,
+              "regionCores": 0,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 8,
+              "elapsedMs": 8229,
+              "jvmCores": 1.061,
+              "mainCores": 0.209,
+              "regionCores": 0,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "enabled=true",
+    "workers=0",
+    "cell-chunks=4",
+    "scheduled-ticks=true",
+    "min-queue-size=8",
+    "min-batch=256",
+    "parallel-scheduled-callbacks=true",
+    "min-callbacks=64",
+    "parallel-circuits=true",
+    "parallel-random-ticks=true",
+    "min-random-ticks=16",
+    "parallel-chunk-reads=true",
+    "entity-ticks=true",
+    "min-entities=8",
+    "idle-villagers=true",
+    "settled-poi-reads=true",
+    "lease-chunk-cache=true",
+    "owner-batching=true",
+    "adaptive-entity-batches=false",
+    "spawn-player-filter=true",
+    "walk-neighbour-filter=true",
+    "independent-tasks=true",
+    "player-clocks=true",
+    "entity-clocks=true",
+    "block-entity-clocks=true",
+    "independent-campfires=true",
+    "independent-furnaces=true",
+    "independent-item-merges=true",
+    "min-merge-items=8",
+    "machine-ticks=true",
+    "min-machines=96",
+    "hopper-transfers=true",
+    "fast-tracking=true",
+    "tracking-window=true",
+    "entity-data-index=true",
+    "goal-player-filter=true",
+    "small-section-queries=true",
+    "fast-packet-compression=false",
+    "center-first-transfers=true",
+    "block-page-cache=true",
+    "parallel-dimensions=auto",
+    "dimension-workers=2",
+    "trusted-mods=",
+    "compatibility-profile=strict",
+    "reviewed-mods.dimensions=",
+    "reviewed-mods.entities=",
+    "reviewed-mods.scheduled=",
+    "reviewed-mods.random=",
+    "reviewed-mods.machines=",
+    "reviewed-mods.hoppers=",
+    "reviewed-mods.furnaces=",
+    "reviewed-mods.campfires="
+  ]
+}

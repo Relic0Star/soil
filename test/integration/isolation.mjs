@@ -1,0 +1,90 @@
+import {lab,nums} from './lab.mjs';
+import assert from 'node:assert/strict';
+
+const [root,profile]=process.argv.slice(2);
+const {session,save,results}=lab(root,profile,'probe','isolation');
+assert.ok(results.mods.includes('regionforgeprobe.jar'));
+const cells=[[-384,-384],[384,-384],[-384,384],[384,384]];
+const all=[...cells,[-320,-384],[-363,-371]];
+const loaded=all.map(([x,z],i)=>'execute if loaded '+x+' 79 '+z+' run say RF_LOADED_'+i+'_YES');
+const marker=['execute if block -382 85 -382 minecraft:diamond_block run say RF_DIAMOND',
+    'execute if block -318 85 -382 minecraft:emerald_block run say RF_EMERALD',
+    'execute if block 386 85 386 minecraft:gold_block run say RF_GOLD'];
+const report=['rfclock report','regionforge status','regionforge regions',...marker];
+const read=out=>({...nums(out),proof:out.split(/\r?\n/).find(l=>l.startsWith('RF_CLOCK_RESULT '))});
+const ready=s=>s.includes('[Server] RF_GOLD')&&s.includes('remote=24 ')&&s.includes('far=COMMITTED');
+const done=s=>s.includes('local=9 ')&&s.includes('remote=24 ')&&['RF_DIAMOND','RF_GOLD','RF_EMERALD'].every(x=>s.includes('[Server] '+x));
+await session(async ({batch,until,wait,text,delay})=>{
+    await batch(all.map(([x,z])=>'forceload add '+x+' '+z));
+    await until(loaded,s=>(s.match(/RF_LOADED_\d+_YES/g)??[]).length===all.length);
+    await batch(cells.map(([x,z])=>'fill '+x+' 78 '+z+' '+(x+15)+' 78 '+(z+15)+' minecraft:stone'));
+    await batch('fill -365 78 -373 -360 78 -368 minecraft:stone');
+    let from=text().length;
+    await batch('rfclock arm');
+    await wait('RF_CLOCK_HELD',from,5000);
+    let held;
+    try {
+        const summon=[];
+        for(const [x,z] of cells)for(let i=0;i<8;i++)for(let j=0;j<2;j++){
+            let tag=x<0&&z<0&&i===0&&j===0?',"rf_split"':'';
+            summon.push('summon item '+(x+2.5+(i%4)*3)+' 79 '+(z+2.5+Math.floor(i/4)*4)+
+                ' {Tags:["rf_clock"'+tag+'],PickupDelay:3000s,Item:{id:"minecraft:apple",Count:1b}}');
+        }
+        from=text().length;
+        const out=await batch(['rfclock jobs',...summon]);
+        assert.equal((out.match(/Summoned new /g)??[]).length,64);
+        await wait('RF_CLOCK_CAPTURED',from,5000);
+        await batch('rfclock shift');
+        const before=await until(report,ready,7000);
+        held=read(before);
+        console.log('held',held.proof);
+        assert.equal(held.local,16,'slow cell acted before release');
+        assert.equal(held.apples,64);
+        assert.equal(held.steps,8);
+        assert.ok(held.elapsed>=40 && held.clockPeak>=2 && held.clockConflicts>0 && held.mergePending>=16);
+        assert.equal(held.mergedItems,24);
+        assert.match(held.proof,/held=true wrongOwner=false/);
+        assert.match(held.proof,/cancel=CANCELLED/);
+        assert.match(held.proof,/unloaded=UNLOADED/);
+        assert.match(held.proof,/error=FAILED/);
+        assert.doesNotMatch(held.proof,/adjacent=|slow=|moved=/);
+        assert.doesNotMatch(before,/\[Server\] RF_(DIAMOND|EMERALD)/);
+        // Moving one source after capture must invalidate the old AABB pair.
+        assert.match(await batch('rfclock split'),/RF_CLOCK_SPLIT/);
+    } finally { await batch('rfclock release'); }
+    const after=read(await until(report,done,6000));
+    console.log('released',after.proof);
+    assert.equal(after.apples,64);
+    assert.equal(after.mergedItems,31);
+    assert.ok(after.mergeMoved>=1,'source crossing a chunk should invalidate the old search');
+    assert.equal(after.clockErrors,1);
+    assert.equal(after.clockPending,0);
+    assert.equal(after.mergePending,0);
+    assert.match(after.proof,/moved=STALE/);
+    assert.match(after.proof,/adjacent=COMMITTED/);
+    assert.match(after.proof,/slow=COMMITTED/);
+    assert.match(after.proof,/held=false wrongOwner=false/);
+    // No late commit into the next epoch, even if off and auto are toggled while a worker is live.
+    from=text().length;
+    await batch(['setblock -382 85 -382 air','rfclock arm']);
+    await wait('RF_CLOCK_HELD',from,5000);
+    let stopped;
+    try { stopped=read(await batch(['regionforge off',...report])); }
+    finally { await batch(['regionforge auto','rfclock release']); }
+    assert.match(stopped.proof,/slow=STOPPED/);
+    await delay(500);
+    const resumed=await batch(report);
+    assert.doesNotMatch(resumed,/\[Server\] RF_DIAMOND/);
+    assert.equal(nums(resumed).clockPending,0);
+    await batch('setblock -382 85 -382 diamond_block');
+    return {held,after,stopped};
+});
+await session(async ({until})=>{
+    await until(loaded,s=>(s.match(/RF_LOADED_\d+_YES/g)??[]).length===all.length);
+    const persisted=read(await until(report,done));
+    assert.equal(persisted.apples,64);
+    assert.equal(persisted.local,9);
+    assert.equal(persisted.remote,24);
+    return {persisted};
+});
+save();

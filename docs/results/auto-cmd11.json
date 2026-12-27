@@ -1,0 +1,87 @@
+{
+  "mode": "auto",
+  "profile": "cmd11",
+  "mods": [
+    "regionforge-1.20.1-0.1.0.jar"
+  ],
+  "world": "rf-verify-cmd11",
+  "runs": [
+    {
+      "restart": false,
+      "readyMs": 8202,
+      "sand": 784,
+      "water": 784,
+      "endPortal": true,
+      "machineOutputs": 256,
+      "furnaces": 3,
+      "entities": 3,
+      "stats": {
+        "dimensions": "command-blocks",
+        "regionBatches": 108,
+        "regions": 432,
+        "regionPeak": 3,
+        "blocks": 3128,
+        "fluids": 7840,
+        "errors": 0,
+        "machineBatches": 98,
+        "machineTicks": 25186,
+        "worldBatches": 0,
+        "worldPeak": 0,
+        "workerTicks": 0,
+        "portals": 0,
+        "levelTicks": "",
+        "modPending": 0,
+        "modGroups": 0,
+        "modCommitted": 0,
+        "modSkipped": 0,
+        "modErrors": 0,
+        "parallelReads": true,
+        "chunkDecodes": 0,
+        "decodePeak": 0,
+        "decodeInline": 0,
+        "decodeErrors": 0,
+        "meanMs": 2.075
+      },
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "readyMs": 8621,
+      "machineOutputs": 256,
+      "furnaces": 3,
+      "entities": 3,
+      "persisted": true,
+      "stats": {
+        "dimensions": "command-blocks",
+        "regionBatches": 0,
+        "regions": 0,
+        "regionPeak": 0,
+        "blocks": 0,
+        "fluids": 0,
+        "errors": 0,
+        "machineBatches": 0,
+        "machineTicks": 0,
+        "worldBatches": 0,
+        "worldPeak": 0,
+        "workerTicks": 0,
+        "portals": 0,
+        "levelTicks": "",
+        "modPending": 0,
+        "modGroups": 0,
+        "modCommitted": 0,
+        "modSkipped": 0,
+        "modErrors": 0,
+        "parallelReads": true,
+        "chunkDecodes": 1595,
+        "decodePeak": 3,
+        "decodeInline": 25,
+        "decodeErrors": 0,
+        "meanMs": 4.768
+      },
+      "stopped": true
+    }
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.1.0.jar": "aacec19c7e5aa8ca34477346ab8c13aff236870255312fc76c070989721be673"
+  }
+}

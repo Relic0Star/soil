@@ -1,0 +1,37 @@
+{
+  "profile": "r20-launch",
+  "bypass": false,
+  "launcher": "start.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.2.0.jar"
+  ],
+  "sha256": "eadfc15675da583cf143ec0362274fc1dd38a455645457c7354e45555c568334",
+  "setupSha256": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 21458,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 1,
+      "worldPeak": 3,
+      "worldBatches": 48,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 12530,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 3,
+      "worldBatches": 40,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

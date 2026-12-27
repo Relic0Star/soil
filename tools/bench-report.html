@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>RegionForge 0.3.7 · 并行实测</title>
+<style>
+:root{--ink:#102b38;--muted:#496170;--dark:#0d2b37;--teal:#007665;--mint:#dcf5ed;--paper:#f1f5f6;--line:#d9e4e7;--slate:#5c708b;--orange:#9a4c0c;--peach:#fff0e1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 "Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3.25vw,40px);line-height:1.4;letter-spacing:-.04em}h2{font-size:22px;line-height:1.45}h3{font-size:16px}p{color:var(--muted)}
+a{color:var(--teal);text-underline-offset:4px}
+main,.wrap{width:min(1160px,92%);margin:auto}
+header{background:var(--dark);color:white}
+header .wrap{padding:24px 0 34px}
+.top,.brand,.nav,.intro,.panelhead,.measure,.switch,.headrow,.delta,.line{display:flex;align-items:center;gap:12px}
+.top,.panelhead,.measure,.line,.headrow{justify-content:space-between}
+.brand{font:bold 19px/1.3 "Segoe UI",sans-serif;letter-spacing:-.35px}
+.brand small{font:500 12px/1.3 Consolas,monospace;color:#c6e4df;border:1px solid #42616b;padding:3px 7px;border-radius:5px}
+.nav{gap:22px}.nav a{color:#d2e4e6;text-decoration:none;font-size:14px}.nav a:hover{text-decoration:underline}
+.intro{margin-top:29px;justify-content:space-between;align-items:flex-end;gap:15px}
+.intro p{color:#c0d4d8;margin-top:7px}.stamp{text-align:right;color:#b7d3d9;font-size:13px;white-space:nowrap}
+.stamp strong{display:block;font-size:18px;color:#93ebcc}.stamp b{font-size:29px;margin-right:5px}
+main{padding:26px 0 38px}
+.card{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.comparison{display:grid;grid-template-columns:292px minmax(0,1fr);min-height:430px}
+aside{padding:24px 15px;background:#f9fcfd;border-right:1px solid var(--line)}
+aside h3{padding:0 12px 13px}
+button{border:0;font:inherit;color:inherit;cursor:pointer;background:none}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #e3a038;outline-offset:2px}
+#options{display:grid;gap:4px}
+.choice{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;padding:12px 11px;border-radius:8px;font-size:14px}
+.choice:hover{background:#eef4f4}
+.choice[aria-pressed="true"]{font-weight:700;background:#dff4ec;color:#00594b;box-shadow:inset 3px 0 0 #0a8a70}
+.badge{color:var(--teal);font:600 13px "Segoe UI",sans-serif}.loss{color:var(--orange)}
+aside p{font-size:12px;line-height:1.7;padding:13px 11px 0}
+article{padding:26px 32px;min-width:0}
+.switch{border-radius:8px;background:#edf3f5;padding:4px;gap:2px;flex-shrink:0}
+.switch button{padding:5px 12px;line-height:1.45;border-radius:6px;color:var(--muted);font-size:13px}
+.switch [aria-pressed="true"]{background:white;box-shadow:0 1px 4px #173f5020;color:var(--ink);font-weight:700}
+.mini{font-size:13px;color:var(--muted)}
+#method{margin:9px 0 18px;font-size:14px;min-height:45px;text-wrap:pretty}
+h1,.intro p{text-wrap:balance}
+.range{font-size:12px;color:var(--muted);margin-left:10px;font-variant-numeric:tabular-nums}
+.delta{align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+#difference{font:700 30px/1.2 "Segoe UI","Microsoft YaHei UI",sans-serif;letter-spacing:-.8px;color:var(--teal)}
+#difference.loss{color:var(--orange)}.track{height:25px;background:#edf2f4;overflow:hidden;border-radius:5px}
+.fill{display:block;height:100%;border-radius:5px;background:var(--slate)}.fill.rf{background:var(--teal)}
+.line{margin:12px 0 6px;font-size:14px}
+.value{font:700 18px/1.4 "Segoe UI",sans-serif}
+.measure{margin:18px 0 0;gap:10px;flex-wrap:wrap}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--slate);margin-right:7px}
+.key.rf{background:var(--teal)}
+#waitNote{margin-top:14px;padding:12px 14px;background:#f1f6f8;font-size:13px;color:#415e6a;border-radius:8px}
+[hidden]{display:none!important}
+details{border-top:1px solid var(--line);margin-top:18px}summary{cursor:pointer;padding:14px 0 0;font-size:14px;font-weight:600;color:var(--teal)}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:right}
+th,td{padding:9px 11px;border-bottom:1px solid #e6edef;white-space:nowrap}
+th{font-weight:600;color:var(--muted)}td:first-child,th:first-child{text-align:left}
+.scroll{overflow:auto;margin-top:12px}
+.headrow{margin:34px 0 15px;align-items:baseline}
+.proofs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.crossover{padding:20px 24px}.crossover p{font-size:14px;max-width:78em}
+.proof:last-child:nth-child(3n+1){grid-column:1/-1}
+.crossover details{margin-top:14px}
+.proof{padding:19px 20px}.proof h3{color:var(--muted);font-size:13px;font-weight:500}
+.proof strong{display:block;color:var(--ink);font-size:19px;line-height:1.5;margin:4px 0 7px}
+.proof p{font-size:14px}
+.note{margin-top:16px;padding:17px 21px;border-radius:10px;background:#e3eeef;line-height:1.8;font-size:14px}
+.note b{color:var(--ink)}
+.ledger{padding:20px 25px}.ledger details{margin:0;border:0}.ledger summary{padding:0;font-size:16px}
+.ledger tbody tr:last-child td{border:0}.ok{color:var(--teal);font-weight:600}
+footer{padding:21px 0 0;font-size:13px;color:var(--muted)}
+code{word-break:break-all;font-family:Consolas,monospace}
+@media(max-width:920px){
+ .comparison{grid-template-columns:1fr}aside{padding:15px;border:0;border-bottom:1px solid var(--line)}
+ #options{grid-template-columns:repeat(2,minmax(0,1fr))}aside h3{padding-bottom:7px}
+ .proofs{grid-template-columns:repeat(2,minmax(0,1fr))}.choice{padding:9px 10px}
+ article{padding:22px}.intro{align-items:flex-start}.stamp{padding-top:4px}
+}
+@media(max-width:625px){
+ body{font-size:14px}.wrap,main{width:94%}.nav{display:none}.intro{margin-top:20px;display:block}
+ .stamp{display:flex;gap:10px;align-items:center;margin-top:12px;text-align:left;white-space:normal}
+ .stamp strong{font-size:14px}.stamp b{font-size:18px}header .wrap{padding:20px 5px}
+ .headrow,.panelhead{flex-wrap:wrap;gap:7px}h2{font-size:19px}
+ .proofs{grid-template-columns:1fr}.proof{padding:15px 17px}.delta{gap:7px}#difference{font-size:26px}
+ #options{grid-template-columns:1fr 1fr;gap:5px}.choice{display:grid;font-size:12px;line-height:1.4;padding:8px 9px;gap:3px}
+ .badge{font-size:12px}aside{padding:12px 9px}article,.ledger,.crossover{padding:16px}
+ .line{font-size:13px}.value{font-size:16px}th,td{padding:8px 9px;font-size:13px}
+ .range{display:block;margin:2px 0 0 17px;font-size:11px}.value{flex-shrink:0}
+ .headrow{margin-top:24px}#method{min-height:0}.track{height:20px}
+}
+@media print{body{background:white}.comparison{display:block}.nav,aside,.switch{display:none}header{background:white;color:var(--ink)}header p,.stamp strong,.stamp,.brand small{color:var(--ink)!important}.card{break-inside:avoid}.proofs{grid-template-columns:repeat(2,1fr)}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="top"><div class="brand">
+<svg width="31" height="31" viewBox="0 0 31 31" aria-hidden="true"><path fill="#93ebcc" d="M1 1h12v12H1zm17 0h12v12H18zM1 18h12v12H1z"/><path fill="#40bca9" d="M18 18h12v12H18z"/></svg>
+RegionForge <small>0.3.7</small></div>
+<nav class="nav" aria-label="章节"><a href="#compare">性能对照</a><a href="#alone">仅实体并行</a><a href="#checks">并行验证</a><a href="#suite">测试清单</a></nav></div>
+<div class="intro"><div><h1>空 Forge 与区域并行实测</h1>
+<p>Minecraft 1.20.1　·　Forge 47.4.32　·　Java 17　·　单机顺序运行</p></div>
+<div class="stamp"><strong><b id="caseCount"></b>组通过</strong><span id="audits"></span></div></div>
+</div></header>
+<main>
+<section class="card comparison" id="compare" aria-label="每刻耗时比较">
+<aside><h3>选择负载</h3><div id="options"></div><p>百分比表示 RegionForge 相对空 Forge 的耗时变化。负值表示耗时减少。</p></aside>
+<article>
+<div class="panelhead"><h2 id="title"></h2>
+<div class="switch" role="group" aria-label="统计方式"><button id="median" aria-pressed="true">中位数</button><button id="mean" aria-pressed="false">平均值</button></div></div>
+<p id="method"></p>
+<div aria-live="polite"><div class="delta"><strong id="difference"></strong><span class="mini" id="absolute"></span></div>
+<div class="line"><span><i class="key"></i>空 Forge<span class="range" id="baseRange"></span></span><span class="value" id="baseValue"></span></div>
+<div class="track" aria-hidden="true"><span class="fill" id="baseBar"></span></div>
+<div class="line"><span><i class="key rf"></i>RegionForge<span class="range" id="rfRange"></span></span><span class="value" id="rfValue"></span></div>
+<div class="track" aria-hidden="true"><span class="fill rf" id="rfBar"></span></div></div>
+<div class="measure mini"><span>整服每刻耗时，越低越好</span><span id="meta"></span></div>
+<p id="waitNote" hidden></p>
+<details><summary>查看每个采样窗口</summary><div class="scroll"><table><thead><tr><th>窗口</th><th>空服 ms</th><th>并行 ms</th><th>空服间隔 / 刻</th><th>并行间隔 / 刻</th></tr></thead><tbody id="windows"></tbody></table></div></details>
+</article></section>
+<p class="note"><b>读图时请留意</b>　每个样本是 Forge 输出的一段时间内的平均每刻耗时。相邻采样至少间隔 105 个游戏刻。切换统计方式可以看窗口中位数或平均值。两条柱从零开始，在当前场景使用相同比例，切换场景后重新缩放。单机结果受地形、JIT 编译和系统负载影响，小幅差距无法证明稳定收益。</p>
+<div class="headrow" id="alone"><h2>只打开实体并行，会有什么变化</h2><p class="mini" id="statistic"></p></div>
+<section class="card crossover" aria-label="同世界实体单项对照">
+<p>四个远区的 512 只动物持续活动。表内一行对应一个进程。关闭维度并行、机器、计划刻、随机刻、区块解码和独立时钟，只切换实体并行。每种模式各预热一次，再交替采集 8 个窗口。分批唤醒在释放写锁后统一通知，逐次唤醒每个请求单独通知。不同进程的动物活动会有差异。串行侧也加载 RegionForge，和上方的空服对照分开统计。</p>
+<div class="scroll"><table><thead><tr><th>线程 / 唤醒方式</th><th>串行 ms</th><th>仅实体并行 ms</th><th>耗时变化</th><th>区域动物更新</th><th>请求 / 独占轮次</th></tr></thead><tbody id="crossover"></tbody></table></div>
+<details><summary>按实际顺序查看全部 32 个窗口</summary><div class="scroll"><table><thead><tr><th>线程 / 唤醒方式</th><th>窗口</th><th>模式</th><th>间隔 / 刻</th><th>平均 ms</th><th>P95 ms</th><th>工作线程更新</th></tr></thead><tbody id="alternating"></tbody></table></div></details>
+</section>
+<div class="headrow" id="checks"><h2>哪些工作确实同时发生了</h2><p class="mini">独立探针与实际世界状态交叉核对</p></div>
+<section id="proofs" class="proofs" aria-label="功能验证记录"></section>
+<p class="note" id="flight"></p>
+<p class="note"><b>并行边界</b>　直接更新世界的区域在阶段结束时汇合。玩家、全局网络和保存仍受服务器主循环约束。独立时钟用于分离的数据计算、稳定烹饪步骤和物品搜索。部分探针故意延长少量回调以测量重叠，这些探针不参与性能对照。</p>
+<div class="headrow" id="suite"><h2>验证范围</h2><p class="mini" id="stress"></p></div>
+<section class="card ledger"><details><summary>展开全部通过的测试和存档审计记录</summary><div class="scroll"><table>
+<thead><tr><th>场景编号</th><th>类别</th><th>启动模式</th><th>独立读盘</th><th>结果</th></tr></thead><tbody id="tests"></tbody>
+</table></div></details></section>
+<footer><div>下方为被测 RegionForge 服务端模组的文件摘要。原始采样窗口与验证记录随源码包提供。</div><div>SHA-256　<code id="hash"></code></div></footer>
+</main>
+<script>
+'use strict';
+const data=/*DATA*/;
+const $=id=>document.getElementById(id);
+function node(tag,text,style){
+ const n=document.createElement(tag); if(text!==undefined)n.textContent=text;if(style)n.className=style;return n;
+}
+const fmt=n=>n.toLocaleString('en-US');
+const millis=n=>(Math.round(n*1000+1e-8)/1000).toFixed(3);
+let index=0,metric='median';
+function value(samples){
+ const ms=samples.map(x=>x.ms).sort((a,b)=>a-b);
+ return metric==='mean'?ms.reduce((a,b)=>a+b,0)/ms.length:(ms[Math.floor((ms.length-1)/2)]+ms[Math.floor(ms.length/2)])/2;
+}
+function row(parent,cells,passed=false){
+ const r=node('tr');
+ for(const s of cells)r.append(node('td',s));
+ if(passed)r.append(node('td','通过','ok'));parent.append(r);
+}
+const buttons=data.scenarios.map((s,i)=>{
+ const b=node('button',undefined,'choice'),tag=node('span');
+ b.append(node('span',s.label),tag);
+ b.addEventListener('click',()=>{index=i;paint()});$('options').append(b);
+ return {b,tag};
+});
+function paint(){
+ const s=data.scenarios[index],a=value(s.baseline),b=value(s.current);
+ const rate=(b/a-1)*100,scale=Math.max(a,b)*1.08;
+ buttons.forEach(({b,tag},i)=>{
+  const q=data.scenarios[i],r=(value(q.current)/value(q.baseline)-1)*100;
+  tag.textContent=(r>0?'+':'')+r.toFixed(1)+'%';tag.className='badge'+(r>0?' loss':'');
+  b.setAttribute('aria-pressed',String(i===index));
+ });
+ $('median').setAttribute('aria-pressed',String(metric==='median'));
+ $('mean').setAttribute('aria-pressed',String(metric==='mean'));
+ $('title').textContent=s.title;$('method').textContent=s.detail;
+ $('difference').textContent=Math.abs(rate)<.05?'耗时相近':(rate<0?'耗时减少 ':'耗时增加 ')+Math.abs(rate).toFixed(1)+'%';
+ $('difference').className=rate>0?'loss':'';
+ $('absolute').textContent='每刻相差 '+millis(Math.abs(b-a))+' ms';
+ $('baseBar').style.width=(100*a/scale).toFixed(3)+'%';$('rfBar').style.width=(100*b/scale).toFixed(3)+'%';
+ $('baseValue').textContent=millis(a)+' ms';$('rfValue').textContent=millis(b)+' ms';
+ for(const [label,windows] of [['baseRange',s.baseline],['rfRange',s.current]]){
+  const amounts=windows.map(w=>w.ms);
+  $(label).textContent='窗口范围 '+millis(Math.min(...amounts))+'–'+millis(Math.max(...amounts))+' ms';
+ }
+ $('meta').textContent='每组 '+s.current.length+' 个窗口　·　JVM 可见 '+s.processors+' 个逻辑处理器';
+ $('waitNote').hidden=!s.cooks;
+ if(s.cooks)$('waitNote').textContent='截至本阶段末次采样，累计应用 '+fmt(s.cooks.steps)+' 次烹饪步骤，等待 '+fmt(s.cooks.waits)+' 次，拒绝 '+fmt(s.cooks.rejected)+' 次。';
+ if(s.stock)$('waitNote').textContent+=' 停服时空服共存有 '+fmt(s.stock[0])+' 个铁锭，并行组存有 '+fmt(s.stock[1])+' 个。各批机器放置时刻和停服时刻略有差异。';
+ $('windows').replaceChildren();
+ s.baseline.forEach((v,i)=>row($('windows'),[String(i+1).padStart(2,'0'),v.ms.toFixed(3),s.current[i].ms.toFixed(3),v.elapsed,s.current[i].elapsed]));
+ $('crossover').replaceChildren();
+ $('statistic').textContent='每侧 4 个窗口　·　'+(metric==='mean'?'平均值':'中位数');
+ for(const q of data.crossover){
+  const active=q.samples.filter(w=>w.enabled),inactive=q.samples.filter(w=>!w.enabled);
+  const a=value(inactive),b=value(active),change=100*(b/a-1);
+  row($('crossover'),[q.workers+' 条 / '+(q.batched?'分批':'逐次'),millis(a),millis(b),(change>0?'+':'')+change.toFixed(1)+'%',fmt(active.reduce((n,w)=>n+w.ticks,0)),
+        fmt(active.reduce((n,w)=>n+w.ownerCalls,0))+' / '+fmt(active.reduce((n,w)=>n+w.rounds,0))]);
+ }
+}
+for(const q of data.crossover)q.samples.forEach((w,i)=>row($('alternating'),[q.workers+' 条 / '+(q.batched?'分批':'逐次'),i+1,w.enabled?'并行':'串行',w.elapsed,w.ms.toFixed(3),w.p95.toFixed(3),fmt(w.ticks)]));
+for(const m of ['median','mean'])$(m).addEventListener('click',()=>{metric=m;paint()});
+for(const [title,number,body] of data.proof){
+ const item=node('div',undefined,'card proof');item.append(node('h3',title),node('strong',number),node('p',body));$('proofs').append(item);
+}
+for(const t of data.tests)row($('tests'),[t.id,t.group,t.mode,t.audit?'已核对':'—'],true);
+$('caseCount').textContent=data.tests.length;$('audits').textContent=data.audited+' 组另查存档文件';
+$('stress').textContent='长时场景含 '+data.stress.mobs+' 个 AI 实体和 '+data.stress.rounds+' 轮跨区移动';
+$('hash').textContent=data.sha;
+$('flight').textContent='JVM 飞行记录　另开一组只装 RegionForge 的测试服，加载 '+data.flightAnimals+' 只动物。在 '+data.flight.qualified+
+ ' 条有 CPU 活动的区域线程上，捕捉到 '+data.flight.livingSamples+' 个同时包含区域访问器、原版实体更新和生物代码的调用栈样本。采样组不参与性能比较。';
+paint();
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "profile": "r33o-launch",
+  "bypass": false,
+  "launcher": "start.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.3.3.jar"
+  ],
+  "sha256": "b8c979561a63bd606bfc502519aba1690fa8be70a34d2327cb6e297a36ffee98",
+  "setupSha256": "fb64b072cc07c4ccc99cbae79530c7b655038c7db83ffe0c977883566edc89c1",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 20179,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 1,
+      "worldPeak": 3,
+      "worldBatches": 62,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 12006,
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 3,
+      "worldBatches": 40,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

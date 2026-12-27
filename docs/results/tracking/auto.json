@@ -1,0 +1,211 @@
+{
+  "sha256": {
+    "regionforge-1.20.1-0.3.7.jar": "5d087d73523e52e619cb3930bd399f90be69a8295f5d4dbac0ad6497b2c0b3f4"
+  },
+  "mode": "auto",
+  "observations": [
+    [
+      "extended",
+      "102,103,104"
+    ],
+    [
+      "near",
+      "101,102,103,104"
+    ],
+    [
+      "far",
+      "102,103,104"
+    ],
+    [
+      "outside view",
+      ""
+    ],
+    [
+      "re-enter view",
+      "102,103,104"
+    ],
+    [
+      "passenger removed",
+      "104"
+    ],
+    [
+      "approach",
+      "101,102,103,104"
+    ],
+    [
+      "remount",
+      "102,103,104"
+    ],
+    [
+      "entity moved away",
+      "102,103,104"
+    ],
+    [
+      "entity returned",
+      "101,102,103,104"
+    ],
+    [
+      "old pairs removed",
+      ""
+    ],
+    [
+      "new tracker",
+      "105"
+    ],
+    [
+      "replacement tracker",
+      "101,102,103,104"
+    ],
+    [
+      "outside range again",
+      "102,103,104"
+    ],
+    [
+      "safe near",
+      "101,102,103,104"
+    ],
+    [
+      "safe far",
+      "102,103,104"
+    ],
+    [
+      "off near",
+      "101,102,103,104"
+    ],
+    [
+      "off far",
+      "102,103,104"
+    ],
+    [
+      "auto near",
+      "101,102,103,104"
+    ],
+    [
+      "auto far",
+      "102,103,104"
+    ]
+  ],
+  "changes": [
+    {
+      "label": "initial",
+      "health": 7.5,
+      "glowing": true
+    },
+    {
+      "label": "updated",
+      "health": 6.5,
+      "glowing": false
+    },
+    {
+      "label": "safe on",
+      "health": 4.5,
+      "glowing": true
+    },
+    {
+      "label": "safe off",
+      "health": 2.5,
+      "glowing": false
+    },
+    {
+      "label": "off on",
+      "health": 4.5,
+      "glowing": true
+    },
+    {
+      "label": "off off",
+      "health": 2.5,
+      "glowing": false
+    },
+    {
+      "label": "auto on",
+      "health": 4.5,
+      "glowing": true
+    },
+    {
+      "label": "auto off",
+      "health": 2.5,
+      "glowing": false
+    }
+  ],
+  "initial": {
+    "dataIndex": true,
+    "entries": 16,
+    "active": true,
+    "empty": 0,
+    "mounted": 0,
+    "builds": 0,
+    "visits": 0,
+    "skips": 0,
+    "health": [
+      {
+        "window": 100,
+        "samples": 33,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.07,
+        "intervalP95": 90.9,
+        "intervalMax": 166.52,
+        "intervalOver100": 1,
+        "workMs": 22.87,
+        "workP95": 90.41,
+        "workMax": 155.83,
+        "workOver50": 3
+      },
+      {
+        "window": 1200,
+        "samples": 33,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.07,
+        "intervalP95": 90.9,
+        "intervalMax": 166.52,
+        "intervalOver100": 1,
+        "workMs": 22.87,
+        "workP95": 90.41,
+        "workMax": 155.83,
+        "workOver50": 3
+      }
+    ]
+  },
+  "final": {
+    "dataIndex": true,
+    "entries": 1850,
+    "active": true,
+    "empty": 117,
+    "mounted": 63,
+    "builds": 5,
+    "visits": 28,
+    "skips": 2248,
+    "health": [
+      {
+        "window": 100,
+        "samples": 100,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 50,
+        "intervalP95": 51.06,
+        "intervalMax": 51.52,
+        "intervalOver100": 0,
+        "workMs": 2.96,
+        "workP95": 6.41,
+        "workMax": 19.42,
+        "workOver50": 0
+      },
+      {
+        "window": 1200,
+        "samples": 217,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.86,
+        "intervalP95": 51.4,
+        "intervalMax": 166.52,
+        "intervalOver100": 2,
+        "workMs": 7.62,
+        "workP95": 22.97,
+        "workMax": 155.83,
+        "workOver50": 4
+      }
+    ]
+  },
+  "passed": true
+}

@@ -1,0 +1,132 @@
+package dev.regionforge;
+
+import com.mojang.logging.LogUtils;
+import dev.regionforge.core.Settings;
+import dev.regionforge.runtime.Engine;
+import net.minecraft.commands.*;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.*;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.fml.loading.FMLPaths;
+import org.slf4j.Logger;
+
+@Mod("regionforge")
+public final class RegionForge {
+    public static final Logger LOG = LogUtils.getLogger();
+    private static volatile Engine current;
+
+    public RegionForge() {
+        if (FMLEnvironment.dist != Dist.DEDICATED_SERVER) return;
+        if (Boolean.getBoolean("regionforge.bypass")) {
+            LOG.warn("[RegionForge] Forge-only boot: RegionForge mixins and worker pools disabled");
+            return;
+        }
+        MinecraftForge.EVENT_BUS.addListener(this::start);
+        MinecraftForge.EVENT_BUS.addListener(this::stop);
+        MinecraftForge.EVENT_BUS.addListener(this::commands);
+        MinecraftForge.EVENT_BUS.addListener(this::beforeTick);
+    }
+    public static Engine engine() { return current; }
+
+    private void start(ServerStartedEvent event) {
+        if (!event.getServer().isDedicatedServer()) return;
+        Settings settings;
+        try { settings = Settings.load(FMLPaths.CONFIGDIR.get().resolve("regionforge.properties")); }
+        catch (Exception e) {
+            LOG.error("Invalid regionforge.properties. All parallel features disabled.", e);
+            settings = Settings.disabled();
+        }
+        if (current != null) current.close();
+        current = new Engine(event.getServer(), settings);
+        current.status().forEach(line -> LOG.info("[RegionForge] {}", line));
+    }
+
+    private void beforeTick(TickEvent.ServerTickEvent event) {
+        Engine e = current;
+        if (e == null) return;
+        if (event.phase == TickEvent.Phase.START) e.beforeTick(event.getServer());
+        else if (event.phase == TickEvent.Phase.END) e.afterTick(event.getServer());
+    }
+
+    private void stop(ServerStoppingEvent event) {
+        Engine e = current;
+        current = null;
+        if (e != null) {
+            e.close();
+            if (e.clocks.terminated()) LOG.info("[RegionForge] All worker threads stopped");
+            else LOG.warn("[RegionForge] Detached clock worker still running, world access disabled");
+        }
+    }
+    private void commands(RegisterCommandsEvent event) {
+        var root = Commands.literal("regionforge").requires(source -> source.hasPermission(2))
+                .executes(ctx -> show(ctx.getSource()))
+                .then(Commands.literal("status").executes(ctx -> show(ctx.getSource())))
+                .then(Commands.literal("nearby").executes(ctx -> {
+                    var source = ctx.getSource();
+                    var position = net.minecraft.core.BlockPos.containing(source.getPosition());
+                    var pos = new net.minecraft.world.level.ChunkPos(position);
+                    int count = source.getLevel().getChunkSource().chunkMap.getPlayersCloseForSpawning(pos).size();
+                    source.sendSuccess(() -> Component.literal("spawnChunk=" + pos.x + "," + pos.z
+                            + " spawnNearby=" + count), false);
+                    return count;
+                }))
+                .then(Commands.literal("cpu").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    for (String line : e.cpu()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+                    return 1;
+                }))
+                .then(Commands.literal("health").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    for (String line : e.health()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+                    return 1;
+                }))
+                .then(Commands.literal("compat").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    for (String line : e.compatibility.explain()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+                    return 1;
+                }))
+                .then(Commands.literal("player").then(Commands.argument("target", EntityArgument.player()).executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    String status = e.players.describe(EntityArgument.getPlayer(ctx, "target"));
+                    ctx.getSource().sendSuccess(() -> Component.literal(status), false);
+                    return 1;
+                })))
+                .then(Commands.literal("regions").executes(ctx -> {
+                    Engine e = current;
+                    if (e == null) return 0;
+                    for (String line : e.clockStatus()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+                    return 1;
+                }));
+        for (String mode : new String[]{"off", "safe", "auto"}) {
+            root.then(Commands.literal(mode).requires(source -> source.hasPermission(4)).executes(ctx -> {
+                Engine e = current;
+                if (e == null) return 0;
+                if (!e.trySwitchMode(mode)) {
+                    ctx.getSource().sendFailure(Component.literal("RegionForge is changing mode or shutting down. No change applied."));
+                    return 0;
+                }
+                return show(ctx.getSource());
+            }));
+        }
+        event.getDispatcher().register(root);
+    }
+    private static int show(CommandSourceStack source) {
+        Engine e = current;
+        if (e == null) {
+            source.sendFailure(Component.literal("RegionForge is not active."));
+            return 0;
+        }
+        for (String line : e.status()) source.sendSuccess(() -> Component.literal(line), false);
+        return 1;
+    }
+}

@@ -1,0 +1,1172 @@
+{
+  "mode": "probe",
+  "world": "rf-furnaces-r25-cook",
+  "profile": "r25-cook",
+  "mods": [
+    "regionforge-1.20.1-0.2.5.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.2.5.jar": "72c6581f2666764ddb4fbc806def28be29105b7841c8e974d7f1f0f092bf21ac",
+    "regionforgeprobe.jar": "5cf72b03ff516891956dd1a7f19035849f6b6071a5e4f0fd6c781bf39cbdbd3e"
+  },
+  "runs": [
+    {
+      "held": {
+        "stats": {
+          "workers": 4,
+          "cellChunks": 4,
+          "regionBatches": 0,
+          "groups": 0,
+          "regionPeak": 0,
+          "blockTicks": 0,
+          "fluidTicks": 0,
+          "errors": 0,
+          "worldBatches": 56,
+          "worldPeak": 3,
+          "workerTicks": 112,
+          "portals": 0,
+          "overworld": 56,
+          "the_end": 56,
+          "machineBatches": 3,
+          "machineTicks": 186,
+          "joinedMachineTicks": 0,
+          "cookWindows": 7,
+          "cookFrames": 3,
+          "cookSteps": 186,
+          "cookWaits": 50,
+          "cookInvalidations": 2,
+          "cookRejected": 0,
+          "hopperBatches": 0,
+          "hopperTicks": 0,
+          "hopperTransfers": 0,
+          "hopperPeak": 0,
+          "hopperOwnerCalls": 0,
+          "hopperBuffered": 0,
+          "callbackBatches": 0,
+          "callbackGroups": 0,
+          "callbackPeak": 0,
+          "blockCallbacks": 0,
+          "fluidCallbacks": 0,
+          "circuitCallbacks": 0,
+          "callbackOwnerCalls": 0,
+          "randomBatches": 0,
+          "randomGroups": 0,
+          "randomPeak": 0,
+          "cropTicks": 0,
+          "soilTicks": 0,
+          "grassTicks": 0,
+          "randomOwnerCalls": 0,
+          "leaseChunkHits": 0,
+          "leaseChunkMisses": 0,
+          "trackingEmpty": 0,
+          "trackingMounted": 0,
+          "trackingBuilds": 0,
+          "trackingVisits": 0,
+          "trackingSkips": 0,
+          "entityBatches": 0,
+          "entityGroups": 0,
+          "entityPeak": 0,
+          "animalTicks": 0,
+          "itemTicks": 0,
+          "fallingTicks": 0,
+          "orbTicks": 0,
+          "ownerActors": 0,
+          "ownerCalls": 0,
+          "villagerTicks": 0,
+          "poiOwnerCalls": 0,
+          "poiDistanceHits": 0,
+          "poiSettledReads": 0,
+          "poiPendingReads": 0,
+          "modPending": 0,
+          "modGroups": 0,
+          "modCommitted": 0,
+          "modSkipped": 0,
+          "modRejected": 0,
+          "modErrors": 0,
+          "clockCells": 2,
+          "clockBusy": 1,
+          "clockPeak": 2,
+          "clockPulses": 44,
+          "clockSteps": 70,
+          "clockPending": 4,
+          "clockCommitted": 0,
+          "clockSkipped": 0,
+          "clockErrors": 0,
+          "clockRejected": 0,
+          "clockConflicts": 0,
+          "playerSessions": 0,
+          "playerMoves": 0,
+          "playerSuspends": 0,
+          "playerTimers": 0,
+          "playerDelivered": 0,
+          "playerSimulations": 0,
+          "playerSimulated": 0,
+          "playerSimErrors": 0,
+          "playerRetired": 0,
+          "playerRejected": 0,
+          "residentCount": 0,
+          "residentSteps": 0,
+          "residentMoves": 0,
+          "residentStale": 0,
+          "residentErrors": 0,
+          "residentRejected": 0,
+          "mergePending": 0,
+          "mergeScans": 0,
+          "mergeSearches": 0,
+          "mergePairs": 0,
+          "mergedItems": 0,
+          "mergeStale": 0,
+          "mergeMoved": 0,
+          "mergeFallback": 0,
+          "campfireActive": 0,
+          "campfireBound": 0,
+          "campfireSteps": 0,
+          "campfireWaits": 0,
+          "campfireInvalid": 0,
+          "campfireRejected": 0,
+          "chunkDecodes": 0,
+          "decodePeak": 0,
+          "decodeInline": 0,
+          "decodeQueued": 0,
+          "decodeErrors": 0,
+          "lastTicks": 55,
+          "meanMSPT": 9.138,
+          "p50": 3.373,
+          "p95": 31.937,
+          "p99": 204.433,
+          "max": 204.433,
+          "elapsed": 46,
+          "steps": 0,
+          "local": 0,
+          "remote": 0,
+          "apples": 0
+        },
+        "slow": {
+          "progress": 1,
+          "lit": 1600,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "fast": {
+          "progress": 44,
+          "lit": 1557,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "empty": {
+          "progress": 0,
+          "lit": 1557,
+          "ids": []
+        },
+        "swap": {
+          "progress": 26,
+          "lit": 1558,
+          "ids": [
+            [
+              0,
+              "gold_ore",
+              1
+            ]
+          ]
+        },
+        "blast": {
+          "progress": 44,
+          "lit": 757,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "smoke": {
+          "progress": 44,
+          "lit": 757,
+          "ids": [
+            [
+              0,
+              "porkchop",
+              1
+            ]
+          ]
+        }
+      },
+      "resumed": {
+        "stats": {
+          "workers": 4,
+          "cellChunks": 4,
+          "regionBatches": 0,
+          "groups": 0,
+          "regionPeak": 0,
+          "blockTicks": 0,
+          "fluidTicks": 0,
+          "errors": 0,
+          "worldBatches": 74,
+          "worldPeak": 3,
+          "workerTicks": 148,
+          "portals": 0,
+          "overworld": 74,
+          "the_end": 74,
+          "machineBatches": 3,
+          "machineTicks": 275,
+          "joinedMachineTicks": 0,
+          "cookWindows": 7,
+          "cookFrames": 3,
+          "cookSteps": 275,
+          "cookWaits": 51,
+          "cookInvalidations": 2,
+          "cookRejected": 0,
+          "hopperBatches": 0,
+          "hopperTicks": 0,
+          "hopperTransfers": 0,
+          "hopperPeak": 0,
+          "hopperOwnerCalls": 0,
+          "hopperBuffered": 0,
+          "callbackBatches": 0,
+          "callbackGroups": 0,
+          "callbackPeak": 0,
+          "blockCallbacks": 0,
+          "fluidCallbacks": 0,
+          "circuitCallbacks": 0,
+          "callbackOwnerCalls": 0,
+          "randomBatches": 0,
+          "randomGroups": 0,
+          "randomPeak": 0,
+          "cropTicks": 0,
+          "soilTicks": 0,
+          "grassTicks": 0,
+          "randomOwnerCalls": 0,
+          "leaseChunkHits": 0,
+          "leaseChunkMisses": 0,
+          "trackingEmpty": 0,
+          "trackingMounted": 0,
+          "trackingBuilds": 0,
+          "trackingVisits": 0,
+          "trackingSkips": 0,
+          "entityBatches": 0,
+          "entityGroups": 0,
+          "entityPeak": 0,
+          "animalTicks": 0,
+          "itemTicks": 0,
+          "fallingTicks": 0,
+          "orbTicks": 0,
+          "ownerActors": 0,
+          "ownerCalls": 0,
+          "villagerTicks": 0,
+          "poiOwnerCalls": 0,
+          "poiDistanceHits": 0,
+          "poiSettledReads": 0,
+          "poiPendingReads": 0,
+          "modPending": 0,
+          "modGroups": 0,
+          "modCommitted": 0,
+          "modSkipped": 0,
+          "modRejected": 0,
+          "modErrors": 0,
+          "clockCells": 2,
+          "clockBusy": 0,
+          "clockPeak": 2,
+          "clockPulses": 79,
+          "clockSteps": 122,
+          "clockPending": 3,
+          "clockCommitted": 1,
+          "clockSkipped": 0,
+          "clockErrors": 0,
+          "clockRejected": 0,
+          "clockConflicts": 0,
+          "playerSessions": 0,
+          "playerMoves": 0,
+          "playerSuspends": 0,
+          "playerTimers": 0,
+          "playerDelivered": 0,
+          "playerSimulations": 0,
+          "playerSimulated": 0,
+          "playerSimErrors": 0,
+          "playerRetired": 0,
+          "playerRejected": 0,
+          "residentCount": 0,
+          "residentSteps": 0,
+          "residentMoves": 0,
+          "residentStale": 0,
+          "residentErrors": 0,
+          "residentRejected": 0,
+          "mergePending": 0,
+          "mergeScans": 0,
+          "mergeSearches": 0,
+          "mergePairs": 0,
+          "mergedItems": 0,
+          "mergeStale": 0,
+          "mergeMoved": 0,
+          "mergeFallback": 0,
+          "campfireActive": 0,
+          "campfireBound": 0,
+          "campfireSteps": 0,
+          "campfireWaits": 0,
+          "campfireInvalid": 0,
+          "campfireRejected": 0,
+          "chunkDecodes": 0,
+          "decodePeak": 0,
+          "decodeInline": 0,
+          "decodeQueued": 0,
+          "decodeErrors": 0,
+          "lastTicks": 73,
+          "meanMSPT": 7.28,
+          "p50": 1.788,
+          "p95": 30.887,
+          "p99": 204.433,
+          "max": 204.433,
+          "elapsed": 64,
+          "steps": 0,
+          "local": 0,
+          "remote": 0,
+          "apples": 0
+        },
+        "slow": {
+          "progress": 18,
+          "lit": 1583,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "fast": {
+          "progress": 62,
+          "lit": 1539,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "empty": {
+          "progress": 0,
+          "lit": 1539,
+          "ids": []
+        },
+        "swap": {
+          "progress": 44,
+          "lit": 1540,
+          "ids": [
+            [
+              0,
+              "gold_ore",
+              1
+            ]
+          ]
+        },
+        "blast": {
+          "progress": 62,
+          "lit": 739,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "smoke": {
+          "progress": 62,
+          "lit": 739,
+          "ids": [
+            [
+              0,
+              "porkchop",
+              1
+            ]
+          ]
+        }
+      },
+      "saved": {
+        "stats": {
+          "workers": 4,
+          "cellChunks": 4,
+          "regionBatches": 0,
+          "groups": 0,
+          "regionPeak": 0,
+          "blockTicks": 0,
+          "fluidTicks": 0,
+          "errors": 0,
+          "worldBatches": 94,
+          "worldPeak": 3,
+          "workerTicks": 188,
+          "portals": 0,
+          "overworld": 94,
+          "the_end": 94,
+          "machineBatches": 5,
+          "machineTicks": 340,
+          "joinedMachineTicks": 0,
+          "cookWindows": 12,
+          "cookFrames": 5,
+          "cookSteps": 340,
+          "cookWaits": 81,
+          "cookInvalidations": 7,
+          "cookRejected": 0,
+          "hopperBatches": 0,
+          "hopperTicks": 0,
+          "hopperTransfers": 0,
+          "hopperPeak": 0,
+          "hopperOwnerCalls": 0,
+          "hopperBuffered": 0,
+          "callbackBatches": 0,
+          "callbackGroups": 0,
+          "callbackPeak": 0,
+          "blockCallbacks": 0,
+          "fluidCallbacks": 0,
+          "circuitCallbacks": 0,
+          "callbackOwnerCalls": 0,
+          "randomBatches": 0,
+          "randomGroups": 0,
+          "randomPeak": 0,
+          "cropTicks": 0,
+          "soilTicks": 0,
+          "grassTicks": 0,
+          "randomOwnerCalls": 0,
+          "leaseChunkHits": 0,
+          "leaseChunkMisses": 0,
+          "trackingEmpty": 0,
+          "trackingMounted": 0,
+          "trackingBuilds": 0,
+          "trackingVisits": 0,
+          "trackingSkips": 0,
+          "entityBatches": 0,
+          "entityGroups": 0,
+          "entityPeak": 0,
+          "animalTicks": 0,
+          "itemTicks": 0,
+          "fallingTicks": 0,
+          "orbTicks": 0,
+          "ownerActors": 0,
+          "ownerCalls": 0,
+          "villagerTicks": 0,
+          "poiOwnerCalls": 0,
+          "poiDistanceHits": 0,
+          "poiSettledReads": 0,
+          "poiPendingReads": 0,
+          "modPending": 0,
+          "modGroups": 0,
+          "modCommitted": 0,
+          "modSkipped": 0,
+          "modRejected": 0,
+          "modErrors": 0,
+          "clockCells": 2,
+          "clockBusy": 0,
+          "clockPeak": 2,
+          "clockPulses": 120,
+          "clockSteps": 208,
+          "clockPending": 5,
+          "clockCommitted": 1,
+          "clockSkipped": 0,
+          "clockErrors": 0,
+          "clockRejected": 0,
+          "clockConflicts": 0,
+          "playerSessions": 0,
+          "playerMoves": 0,
+          "playerSuspends": 0,
+          "playerTimers": 0,
+          "playerDelivered": 0,
+          "playerSimulations": 0,
+          "playerSimulated": 0,
+          "playerSimErrors": 0,
+          "playerRetired": 0,
+          "playerRejected": 0,
+          "residentCount": 0,
+          "residentSteps": 0,
+          "residentMoves": 0,
+          "residentStale": 0,
+          "residentErrors": 0,
+          "residentRejected": 0,
+          "mergePending": 0,
+          "mergeScans": 0,
+          "mergeSearches": 0,
+          "mergePairs": 0,
+          "mergedItems": 0,
+          "mergeStale": 0,
+          "mergeMoved": 0,
+          "mergeFallback": 0,
+          "campfireActive": 0,
+          "campfireBound": 0,
+          "campfireSteps": 0,
+          "campfireWaits": 0,
+          "campfireInvalid": 0,
+          "campfireRejected": 0,
+          "chunkDecodes": 0,
+          "decodePeak": 0,
+          "decodeInline": 0,
+          "decodeQueued": 0,
+          "decodeErrors": 0,
+          "lastTicks": 93,
+          "meanMSPT": 9.198,
+          "p50": 1.176,
+          "p95": 30.887,
+          "p99": 309.786,
+          "max": 309.786,
+          "elapsed": 84,
+          "steps": 0,
+          "local": 0,
+          "remote": 0,
+          "apples": 0
+        },
+        "slow": {
+          "progress": 32,
+          "lit": 1569,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "fast": {
+          "progress": 76,
+          "lit": 1525,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "empty": {
+          "progress": 0,
+          "lit": 1519,
+          "ids": []
+        },
+        "swap": {
+          "progress": 58,
+          "lit": 1526,
+          "ids": [
+            [
+              0,
+              "gold_ore",
+              1
+            ]
+          ]
+        },
+        "blast": {
+          "progress": 76,
+          "lit": 725,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "smoke": {
+          "progress": 76,
+          "lit": 725,
+          "ids": [
+            [
+              0,
+              "porkchop",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "loaded": {
+        "stats": {
+          "workers": 4,
+          "cellChunks": 4,
+          "regionBatches": 0,
+          "groups": 0,
+          "regionPeak": 0,
+          "blockTicks": 0,
+          "fluidTicks": 0,
+          "errors": 0,
+          "worldBatches": 13,
+          "worldPeak": 3,
+          "workerTicks": 26,
+          "portals": 0,
+          "overworld": 13,
+          "the_end": 13,
+          "machineBatches": 2,
+          "machineTicks": 10,
+          "joinedMachineTicks": 0,
+          "cookWindows": 5,
+          "cookFrames": 2,
+          "cookSteps": 10,
+          "cookWaits": 0,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "hopperBatches": 0,
+          "hopperTicks": 0,
+          "hopperTransfers": 0,
+          "hopperPeak": 0,
+          "hopperOwnerCalls": 0,
+          "hopperBuffered": 0,
+          "callbackBatches": 0,
+          "callbackGroups": 0,
+          "callbackPeak": 0,
+          "blockCallbacks": 0,
+          "fluidCallbacks": 0,
+          "circuitCallbacks": 0,
+          "callbackOwnerCalls": 0,
+          "randomBatches": 0,
+          "randomGroups": 0,
+          "randomPeak": 0,
+          "cropTicks": 0,
+          "soilTicks": 0,
+          "grassTicks": 0,
+          "randomOwnerCalls": 0,
+          "leaseChunkHits": 0,
+          "leaseChunkMisses": 0,
+          "trackingEmpty": 0,
+          "trackingMounted": 0,
+          "trackingBuilds": 0,
+          "trackingVisits": 0,
+          "trackingSkips": 0,
+          "entityBatches": 0,
+          "entityGroups": 0,
+          "entityPeak": 0,
+          "animalTicks": 0,
+          "itemTicks": 0,
+          "fallingTicks": 0,
+          "orbTicks": 0,
+          "ownerActors": 0,
+          "ownerCalls": 0,
+          "villagerTicks": 0,
+          "poiOwnerCalls": 0,
+          "poiDistanceHits": 0,
+          "poiSettledReads": 0,
+          "poiPendingReads": 0,
+          "modPending": 0,
+          "modGroups": 0,
+          "modCommitted": 0,
+          "modSkipped": 0,
+          "modRejected": 0,
+          "modErrors": 0,
+          "clockCells": 2,
+          "clockBusy": 0,
+          "clockPeak": 1,
+          "clockPulses": 4,
+          "clockSteps": 4,
+          "clockPending": 2,
+          "clockCommitted": 0,
+          "clockSkipped": 0,
+          "clockErrors": 0,
+          "clockRejected": 0,
+          "clockConflicts": 0,
+          "playerSessions": 0,
+          "playerMoves": 0,
+          "playerSuspends": 0,
+          "playerTimers": 0,
+          "playerDelivered": 0,
+          "playerSimulations": 0,
+          "playerSimulated": 0,
+          "playerSimErrors": 0,
+          "playerRetired": 0,
+          "playerRejected": 0,
+          "residentCount": 0,
+          "residentSteps": 0,
+          "residentMoves": 0,
+          "residentStale": 0,
+          "residentErrors": 0,
+          "residentRejected": 0,
+          "mergePending": 0,
+          "mergeScans": 0,
+          "mergeSearches": 0,
+          "mergePairs": 0,
+          "mergedItems": 0,
+          "mergeStale": 0,
+          "mergeMoved": 0,
+          "mergeFallback": 0,
+          "campfireActive": 0,
+          "campfireBound": 0,
+          "campfireSteps": 0,
+          "campfireWaits": 0,
+          "campfireInvalid": 0,
+          "campfireRejected": 0,
+          "chunkDecodes": 1171,
+          "decodePeak": 4,
+          "decodeInline": 0,
+          "decodeQueued": 0,
+          "decodeErrors": 0,
+          "lastTicks": 12,
+          "meanMSPT": 15.993,
+          "p50": 2.717,
+          "p95": 101.512,
+          "p99": 101.512,
+          "max": 101.512,
+          "elapsed": 109,
+          "steps": 0,
+          "local": 0,
+          "remote": 0,
+          "apples": 0
+        },
+        "slow": {
+          "progress": 36,
+          "lit": 1565,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "fast": {
+          "progress": 23,
+          "lit": 1578,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "empty": {
+          "progress": 0,
+          "lit": 1578,
+          "ids": []
+        },
+        "swap": {
+          "progress": 6,
+          "lit": 1578,
+          "ids": [
+            [
+              0,
+              "gold_ore",
+              1
+            ]
+          ]
+        },
+        "blast": {
+          "progress": 23,
+          "lit": 778,
+          "ids": [
+            [
+              0,
+              "iron_ore",
+              1
+            ]
+          ]
+        },
+        "smoke": {
+          "progress": 23,
+          "lit": 778,
+          "ids": [
+            [
+              0,
+              "porkchop",
+              1
+            ]
+          ]
+        }
+      },
+      "finished": {
+        "stats": {
+          "workers": 4,
+          "cellChunks": 4,
+          "regionBatches": 0,
+          "groups": 0,
+          "regionPeak": 0,
+          "blockTicks": 0,
+          "fluidTicks": 0,
+          "errors": 0,
+          "worldBatches": 210,
+          "worldPeak": 3,
+          "workerTicks": 420,
+          "portals": 0,
+          "overworld": 210,
+          "the_end": 210,
+          "machineBatches": 2,
+          "machineTicks": 694,
+          "joinedMachineTicks": 0,
+          "cookWindows": 0,
+          "cookFrames": 2,
+          "cookSteps": 694,
+          "cookWaits": 5,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "hopperBatches": 0,
+          "hopperTicks": 0,
+          "hopperTransfers": 0,
+          "hopperPeak": 0,
+          "hopperOwnerCalls": 0,
+          "hopperBuffered": 0,
+          "callbackBatches": 0,
+          "callbackGroups": 0,
+          "callbackPeak": 0,
+          "blockCallbacks": 0,
+          "fluidCallbacks": 0,
+          "circuitCallbacks": 0,
+          "callbackOwnerCalls": 0,
+          "randomBatches": 0,
+          "randomGroups": 0,
+          "randomPeak": 0,
+          "cropTicks": 0,
+          "soilTicks": 0,
+          "grassTicks": 0,
+          "randomOwnerCalls": 0,
+          "leaseChunkHits": 0,
+          "leaseChunkMisses": 0,
+          "trackingEmpty": 0,
+          "trackingMounted": 0,
+          "trackingBuilds": 0,
+          "trackingVisits": 0,
+          "trackingSkips": 0,
+          "entityBatches": 0,
+          "entityGroups": 0,
+          "entityPeak": 0,
+          "animalTicks": 0,
+          "itemTicks": 0,
+          "fallingTicks": 0,
+          "orbTicks": 0,
+          "ownerActors": 0,
+          "ownerCalls": 0,
+          "villagerTicks": 0,
+          "poiOwnerCalls": 0,
+          "poiDistanceHits": 0,
+          "poiSettledReads": 0,
+          "poiPendingReads": 0,
+          "modPending": 0,
+          "modGroups": 0,
+          "modCommitted": 0,
+          "modSkipped": 0,
+          "modRejected": 0,
+          "modErrors": 0,
+          "clockCells": 0,
+          "clockBusy": 0,
+          "clockPeak": 2,
+          "clockPulses": 360,
+          "clockSteps": 360,
+          "clockPending": 0,
+          "clockCommitted": 2,
+          "clockSkipped": 0,
+          "clockErrors": 0,
+          "clockRejected": 0,
+          "clockConflicts": 0,
+          "playerSessions": 0,
+          "playerMoves": 0,
+          "playerSuspends": 0,
+          "playerTimers": 0,
+          "playerDelivered": 0,
+          "playerSimulations": 0,
+          "playerSimulated": 0,
+          "playerSimErrors": 0,
+          "playerRetired": 0,
+          "playerRejected": 0,
+          "residentCount": 0,
+          "residentSteps": 0,
+          "residentMoves": 0,
+          "residentStale": 0,
+          "residentErrors": 0,
+          "residentRejected": 0,
+          "mergePending": 0,
+          "mergeScans": 0,
+          "mergeSearches": 0,
+          "mergePairs": 0,
+          "mergedItems": 0,
+          "mergeStale": 0,
+          "mergeMoved": 0,
+          "mergeFallback": 0,
+          "campfireActive": 0,
+          "campfireBound": 0,
+          "campfireSteps": 0,
+          "campfireWaits": 0,
+          "campfireInvalid": 0,
+          "campfireRejected": 0,
+          "chunkDecodes": 1171,
+          "decodePeak": 4,
+          "decodeInline": 0,
+          "decodeQueued": 0,
+          "decodeErrors": 0,
+          "lastTicks": 100,
+          "meanMSPT": 1.007,
+          "p50": 0.621,
+          "p95": 2.343,
+          "p99": 2.853,
+          "max": 3.31,
+          "elapsed": 306,
+          "steps": 0,
+          "local": 0,
+          "remote": 0,
+          "apples": 0
+        },
+        "slow": {
+          "progress": 0,
+          "lit": 1369,
+          "ids": [
+            [
+              2,
+              "iron_ingot",
+              1
+            ]
+          ]
+        },
+        "fast": {
+          "progress": 0,
+          "lit": 1382,
+          "ids": [
+            [
+              2,
+              "iron_ingot",
+              1
+            ]
+          ]
+        },
+        "empty": {
+          "progress": 0,
+          "lit": 1381,
+          "ids": []
+        },
+        "swap": {
+          "progress": 0,
+          "lit": 1382,
+          "ids": [
+            [
+              2,
+              "gold_ingot",
+              1
+            ]
+          ]
+        },
+        "blast": {
+          "progress": 0,
+          "lit": 582,
+          "ids": [
+            [
+              2,
+              "iron_ingot",
+              1
+            ]
+          ]
+        },
+        "smoke": {
+          "progress": 0,
+          "lit": 582,
+          "ids": [
+            [
+              2,
+              "cooked_porkchop",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "final": {
+        "stats": {
+          "workers": 4,
+          "cellChunks": 4,
+          "regionBatches": 0,
+          "groups": 0,
+          "regionPeak": 0,
+          "blockTicks": 0,
+          "fluidTicks": 0,
+          "errors": 0,
+          "worldBatches": 11,
+          "worldPeak": 3,
+          "workerTicks": 22,
+          "portals": 0,
+          "overworld": 11,
+          "the_end": 11,
+          "machineBatches": 0,
+          "machineTicks": 0,
+          "joinedMachineTicks": 0,
+          "cookWindows": 0,
+          "cookFrames": 0,
+          "cookSteps": 0,
+          "cookWaits": 0,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "hopperBatches": 0,
+          "hopperTicks": 0,
+          "hopperTransfers": 0,
+          "hopperPeak": 0,
+          "hopperOwnerCalls": 0,
+          "hopperBuffered": 0,
+          "callbackBatches": 0,
+          "callbackGroups": 0,
+          "callbackPeak": 0,
+          "blockCallbacks": 0,
+          "fluidCallbacks": 0,
+          "circuitCallbacks": 0,
+          "callbackOwnerCalls": 0,
+          "randomBatches": 0,
+          "randomGroups": 0,
+          "randomPeak": 0,
+          "cropTicks": 0,
+          "soilTicks": 0,
+          "grassTicks": 0,
+          "randomOwnerCalls": 0,
+          "leaseChunkHits": 0,
+          "leaseChunkMisses": 0,
+          "trackingEmpty": 0,
+          "trackingMounted": 0,
+          "trackingBuilds": 0,
+          "trackingVisits": 0,
+          "trackingSkips": 0,
+          "entityBatches": 0,
+          "entityGroups": 0,
+          "entityPeak": 0,
+          "animalTicks": 0,
+          "itemTicks": 0,
+          "fallingTicks": 0,
+          "orbTicks": 0,
+          "ownerActors": 0,
+          "ownerCalls": 0,
+          "villagerTicks": 0,
+          "poiOwnerCalls": 0,
+          "poiDistanceHits": 0,
+          "poiSettledReads": 0,
+          "poiPendingReads": 0,
+          "modPending": 0,
+          "modGroups": 0,
+          "modCommitted": 0,
+          "modSkipped": 0,
+          "modRejected": 0,
+          "modErrors": 0,
+          "clockCells": 0,
+          "clockBusy": 0,
+          "clockPeak": 0,
+          "clockPulses": 0,
+          "clockSteps": 0,
+          "clockPending": 0,
+          "clockCommitted": 0,
+          "clockSkipped": 0,
+          "clockErrors": 0,
+          "clockRejected": 0,
+          "clockConflicts": 0,
+          "playerSessions": 0,
+          "playerMoves": 0,
+          "playerSuspends": 0,
+          "playerTimers": 0,
+          "playerDelivered": 0,
+          "playerSimulations": 0,
+          "playerSimulated": 0,
+          "playerSimErrors": 0,
+          "playerRetired": 0,
+          "playerRejected": 0,
+          "residentCount": 0,
+          "residentSteps": 0,
+          "residentMoves": 0,
+          "residentStale": 0,
+          "residentErrors": 0,
+          "residentRejected": 0,
+          "mergePending": 0,
+          "mergeScans": 0,
+          "mergeSearches": 0,
+          "mergePairs": 0,
+          "mergedItems": 0,
+          "mergeStale": 0,
+          "mergeMoved": 0,
+          "mergeFallback": 0,
+          "campfireActive": 0,
+          "campfireBound": 0,
+          "campfireSteps": 0,
+          "campfireWaits": 0,
+          "campfireInvalid": 0,
+          "campfireRejected": 0,
+          "chunkDecodes": 1,
+          "decodePeak": 1,
+          "decodeInline": 0,
+          "decodeQueued": 0,
+          "decodeErrors": 0,
+          "lastTicks": 10,
+          "meanMSPT": 10.623,
+          "p50": 8.096,
+          "p95": 37.876,
+          "p99": 37.876,
+          "max": 37.876,
+          "elapsed": 319,
+          "steps": 0,
+          "local": 0,
+          "remote": 0,
+          "apples": 0
+        },
+        "slow": {
+          "progress": 0,
+          "lit": 1365,
+          "ids": [
+            [
+              2,
+              "iron_ingot",
+              1
+            ]
+          ]
+        },
+        "fast": {
+          "progress": 0,
+          "lit": 1378,
+          "ids": [
+            [
+              2,
+              "iron_ingot",
+              1
+            ]
+          ]
+        },
+        "empty": {
+          "progress": 0,
+          "lit": 1377,
+          "ids": []
+        },
+        "swap": {
+          "progress": 0,
+          "lit": 1378,
+          "ids": [
+            [
+              2,
+              "gold_ingot",
+              1
+            ]
+          ]
+        },
+        "blast": {
+          "progress": 0,
+          "lit": 578,
+          "ids": [
+            [
+              2,
+              "iron_ingot",
+              1
+            ]
+          ]
+        },
+        "smoke": {
+          "progress": 0,
+          "lit": 578,
+          "ids": [
+            [
+              2,
+              "cooked_porkchop",
+              1
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "policy": [
+    "trusted-mods=regionforgeprobe",
+    "workers=4",
+    "min-entities=4"
+  ]
+}
