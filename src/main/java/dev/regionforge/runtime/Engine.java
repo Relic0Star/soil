@@ -79,9 +79,13 @@ public final class Engine implements AutoCloseable {
             dryFallback = new LongAdder(), dryBlocks = new LongAdder();
     private volatile boolean permitMovement;
     private final StartupCheck movementCheck = new StartupCheck();
+    private final StartupCheck movementBorderCheck = new StartupCheck();
+    private final LongAdder movementBorder = new LongAdder();
     private final LongAdder movementFast = new LongAdder(), movementRegional = new LongAdder(),
             movementFallback = new LongAdder(), movementEmpty = new LongAdder();
     private final StartupCheck supportCheck = new StartupCheck();
+    private final StartupCheck supportBorderCheck = new StartupCheck();
+    private final LongAdder supportBorder = new LongAdder();
     private final LongAdder supportFast = new LongAdder(), supportRegional = new LongAdder(),
             supportFallback = new LongAdder();
     private final LongAdder dryFinishes = new LongAdder(), regionalDry = new LongAdder();
@@ -337,9 +341,13 @@ public final class Engine implements AutoCloseable {
     public boolean movementLookup() {
         return vanillaTracking && permitMovement && enabled && !closed.get() && movementCheck.healthy();
     }
-    public StartupCheck movementCheck() { return movementCheck; }
-    public void movementFast(boolean regional, boolean empty) {
+    public boolean movementBorderEnabled() {
+        return settings.borderSearch() && movementBorderCheck.healthy();
+    }
+    public StartupCheck movementCheck(boolean border) { return border ? movementBorderCheck : movementCheck; }
+    public void movementFast(boolean border, boolean regional, boolean empty) {
         movementFast.increment();
+        if (border) movementBorder.increment();
         if (regional) movementRegional.increment();
         if (empty) movementEmpty.increment();
     }
@@ -347,9 +355,13 @@ public final class Engine implements AutoCloseable {
     public boolean supportLookup() {
         return vanillaTracking && permitSupport && enabled && !closed.get() && supportCheck.healthy();
     }
-    public StartupCheck supportCheck() { return supportCheck; }
-    public void supportFast(boolean regional) {
+    public boolean supportBorderEnabled() {
+        return settings.borderSearch() && supportBorderCheck.healthy();
+    }
+    public StartupCheck supportCheck(boolean border) { return border ? supportBorderCheck : supportCheck; }
+    public void supportFast(boolean border, boolean regional) {
         supportFast.increment();
+        if (border) supportBorder.increment();
         if (regional) supportRegional.increment();
     }
     public void supportFallback() { supportFallback.increment(); }
@@ -629,6 +641,13 @@ public final class Engine implements AutoCloseable {
                 + " dryHealthy=" + dryCheck.healthy() + " dryVolumes=" + dryVolumes.sum()
                 + " dryRegional=" + dryRegional.sum() + " dryBlocks=" + dryBlocks.sum()
                 + " dryFallback=" + dryFallback.sum());
+        result.add("borderSearch=" + ((movementLookup() && movementBorderEnabled())
+                || (supportLookup() && supportBorderEnabled()))
+                + " movementBorder=" + movementBorder.sum() + " supportBorder=" + supportBorder.sum()
+                + " movementBorderVerified=" + movementBorderCheck.checked()
+                + " supportBorderVerified=" + supportBorderCheck.checked()
+                + " movementBorderHealthy=" + movementBorderCheck.healthy()
+                + " supportBorderHealthy=" + supportBorderCheck.healthy());
         result.add("movementLookup=" + movementLookup() + " movementVerified=" + movementCheck.checked()
                 + " movementHealthy=" + movementCheck.healthy() + " movementFast=" + movementFast.sum()
                 + " movementRegional=" + movementRegional.sum() + " movementEmpty=" + movementEmpty.sum()

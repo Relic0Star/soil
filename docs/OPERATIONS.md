@@ -1,4 +1,4 @@
-# RegionForge 0.4.6 运维说明
+# RegionForge 0.4.7 运维说明
 
 ## 第一次开服
 
@@ -74,6 +74,10 @@
 | `paletteFast`、`paletteKeys`、`paletteFallback` | 合并的区块段数、写回原表的不同编号总数、出现较大编号等情况转为原表的次数。单一方块的区块段不参与 |
 | `drySections`、`dryChecked`、`dryHealthy` | 是否启用无流体区块段筛选、已比对范围数和核对状态。前 128 次逐格读取确认，出现差异时停用至重启 |
 | `dryVolumes`、`dryRegional`、`dryBlocks`、`dryFallback` | 确认为空的范围数、其中区域线程处理的次数、跳过的方块位置数和回到原流程的次数。与空表后处理分别统计 |
+| `borderSearch` | 跨区块查找当前是否可用。移动和脚下支撑各自受原有开关与健康状态约束 |
+| `movementBorder`、`supportBorder` | 移动和支撑查找涉及多个区块的命中次数。已计入对应的 `movementFast` 和 `supportFast`，不可重复相加 |
+| `movementBorderVerified`、`supportBorderVerified` | 两项各自与原版核对的次数，最多 128 次。单区块查找有自己的计数。核对期间仍采用原结果 |
+| `movementBorderHealthy`、`supportBorderHealthy` | 对应的边界查询是否保持一致。发现差异后停用该项跨区块查找，重启前切换模式也不会恢复 |
 | `movementLookup`、`movementVerified`、`movementHealthy` | 移动时的方块查找是否启用、已比对的候选数及核对状态。前 128 次使用原结果，发现差异立即停用至重启 |
 | `movementFast`、`movementRegional`、`movementEmpty`、`movementFallback` | 简化查找次数、其中由区域线程完成的次数、其中没有方块碰撞的次数，以及不能确定时使用原查找的次数 |
 | `watchDelta`、`watchStayed`、`watchShifted` | 是否启用增量更新、累计跳过整片视野检查的原区块内移动次数、累计按视野变化更新的相邻区块移动次数 |
@@ -156,9 +160,10 @@
 | `skip-stored-heightmaps` | true | 仅无额外模组的自动模式。原版校验并恢复高度数组后，如果没有缺失项，就跳过空扫描。缺失项仍交给原版计算。尚未生成地形且所有区块段均为空气的原版 ProtoChunk 在核对后只创建需要的空数组 |
 | `section-palette-counts` | true | 仅无额外模组的自动模式。按首次出现顺序合并区块段内编号 0 至 63 的重复计数，保留原有方块、流体与随机刻判定 |
 | `dry-section-filter` | true | 无额外模组的自动模式下，确认扫描范围内各区块段都没有流体时，省去逐格查找。保留 Forge 未加载判断、有流体时的处理和每次查询时的重新检查 |
+| `chunk-border-search` | true | 扩展已启用的移动和脚下支撑查找。带外层的搜索范围最多覆盖 2×2 个已加载区块。缺区块、处于世界高度边界或遇到不确定的形状时使用原逻辑 |
 | `movement-block-search` | true | 没有其他模组的自动模式下，缩小移动时的方块形状查找范围。与脚下支撑方块搜索分别控制 |
 | `chunk-watch-delta` | true | 仅自动模式和无其他模组时，减少原区块及相邻区块移动时的无变化检查。任一水平方向跨两个或更多区块时不做增量处理 |
-| `supporting-block-search` | true | 仅自动模式和无其他模组时，对单区块内的普通满方块缩小查找范围。保留移动、碰撞处理与第二次查找 |
+| `supporting-block-search` | true | 仅自动模式和无其他模组时，对已加载区块的普通满方块缩小查找范围。保留移动、碰撞处理与第二次查找 |
 | `empty-fluid-finish` | true | 只在空 Forge 加 RegionForge 时，跳过流体表为空的两次遍历。接触水或岩浆时执行原处理 |
 | `walk-neighbour-filter` | true | 仅空 Forge 加 RegionForge。缩减步行寻路同一区块段内的重复相邻检查，保留原版水、火及危险方块处理 |
 | `owner-batching` | true | 允许在没有排队写入时连续处理最多 16 个对象。写锁释放后再通知等待的区域线程。关闭后每个对象重新获取读锁，逐个通知已完成的请求。两种模式都由世界线程按队列顺序执行互斥操作 |

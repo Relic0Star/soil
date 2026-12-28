@@ -13,12 +13,12 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
                        boolean entityTicks, int minEntities, boolean independentTasks, boolean itemMerges, int minMergeItems,
                        boolean scheduledCallbacks, int minCallbacks, boolean independentFurnaces, boolean idleVillagers,
                        boolean randomTicks, int minRandomTicks, boolean circuits, boolean hopperTransfers, boolean fastTracking, boolean trackingWindow, boolean entityDataIndex, boolean goalPlayerFilter,
-                       boolean settledPoiReads, boolean leaseChunkCache, boolean playerClocks, boolean campfireClocks, boolean entityClocks, boolean sectionQueries, boolean fastPackets, boolean centerFirst, boolean blockEntityClocks, boolean blockPages, boolean ownerBatching, boolean spawnCandidates, boolean adaptiveDispatch, boolean walkNeighbours, boolean emptyFluidFinish, boolean supportLookup, boolean chunkDelta, boolean movementScan, boolean drySectionScan, boolean paletteCounts, boolean skipStoredHeights, boolean prepareCounts, boolean retainPages,
+                       boolean settledPoiReads, boolean leaseChunkCache, boolean playerClocks, boolean campfireClocks, boolean entityClocks, boolean sectionQueries, boolean fastPackets, boolean centerFirst, boolean blockEntityClocks, boolean blockPages, boolean ownerBatching, boolean spawnCandidates, boolean adaptiveDispatch, boolean walkNeighbours, boolean emptyFluidFinish, boolean supportLookup, boolean chunkDelta, boolean movementScan, boolean drySectionScan, boolean paletteCounts, boolean skipStoredHeights, boolean prepareCounts, boolean retainPages, boolean borderSearch,
                        Compatibility.Review review) {
     private static final Pattern MOD_ID = Pattern.compile("[a-z][a-z0-9_]{1,63}");
     private static final Set<String> BUILT_INS = Set.of("minecraft", "forge", "regionforge");
     public static final String DEFAULTS = """
-            # RegionForge 0.4.6 / Forge 1.20.1. Restart after changing this file.
+            # RegionForge 0.4.7 / Forge 1.20.1. Restart after changing this file.
             # 0 = choose from CPU count. 1 disables parallel region preparation.
             enabled=true
             workers=0
@@ -68,12 +68,15 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
             # Keep Forge fluid scanning, currents and water-state transitions.
             # When the resulting fluid map is empty, skip the empty reductions.
             empty-fluid-finish=true
-            # Search for a supporting full cube inside one loaded chunk.
-            # Falls back for special collision shapes and cross-chunk scans.
+            # Find a supporting full cube in loaded chunks. Fall back for
+            # special collision shapes and missing or unsupported neighbours.
             supporting-block-search=true
             # Narrow the shape lookup for short movements through air and
             # ordinary full blocks. Collision resolution stays in the game.
             movement-block-search=true
+            # Extend an enabled short movement or supporting-block search
+            # across at most four loaded chunks after stock parity checks.
+            chunk-border-search=true
             # Only skip a fluid loop when every section touched by the
             # exact Forge volume is known to contain no fluid at all.
             dry-section-filter=true
@@ -214,7 +217,7 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
                 flag(p,"center-first-transfers",true), flag(p,"block-entity-clocks",true), flag(p,"block-page-cache",true), flag(p,"owner-batching",true),
                 flag(p,"spawn-player-filter",true), flag(p,"adaptive-entity-batches",false),
                 flag(p,"walk-neighbour-filter",true), flag(p,"empty-fluid-finish",true),
-                flag(p,"supporting-block-search",true), flag(p,"chunk-watch-delta",true), flag(p,"movement-block-search",true), flag(p,"dry-section-filter",true), flag(p,"section-palette-counts",true), flag(p,"skip-stored-heightmaps",true), flag(p,"prepare-section-counts",true), flag(p,"protect-hot-pages",true), Compatibility.Review.parse(p));
+                flag(p,"supporting-block-search",true), flag(p,"chunk-watch-delta",true), flag(p,"movement-block-search",true), flag(p,"dry-section-filter",true), flag(p,"section-palette-counts",true), flag(p,"skip-stored-heightmaps",true), flag(p,"prepare-section-counts",true), flag(p,"protect-hot-pages",true), flag(p,"chunk-border-search",true), Compatibility.Review.parse(p));
     }
     public SortedSet<String> untrusted(Collection<String> installed) {
         var rest = new TreeSet<>(installed);
@@ -223,7 +226,7 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
         return Collections.unmodifiableSortedSet(rest);
     }
     public static Settings disabled() {
-        return new Settings(false, 1, 4, 8, 256, false, false, 1, Set.of(), false, 96, false, false, 8, false, false, 8, false, 64, false, false, false, 16, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, Compatibility.Review.strict());
+        return new Settings(false, 1, 4, 8, 256, false, false, 1, Set.of(), false, 96, false, false, 8, false, false, 8, false, 64, false, false, false, 16, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, Compatibility.Review.strict());
     }
     private static int integer(Properties p, String key, int fallback, int min, int max) {
         int i;

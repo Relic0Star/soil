@@ -1,5 +1,5 @@
 // A reproducible set of experiments. Paths are relative to the test workspace.
-export function cases(prefix='r46') {
+export function cases(prefix='r47') {
     if (!/^[a-z0-9-]{1,30}$/.test(prefix)) throw Error('Invalid test profile prefix');
     const all=[];
     const add=(id,fixture,script,mode,options=[],audit=null) => {
@@ -48,6 +48,10 @@ export function cases(prefix='r46') {
     add('drybox-off','v2-nodry','drybox','disabled');
     add('drybox-guard','v2-api','drybox','guard');
     add('drybox-base','clean','drybox','baseline');
+    add('borders','v2-main','borders','auto');
+    add('borders-off','v2-noborder','borders','disabled');
+    add('borders-guard','v2-api','borders','guard');
+    add('borders-base','clean','borders','baseline');
     add('sweep','v2-main','sweep','auto');
     add('sweep-off','v2-nosweep','sweep','disabled');
     add('sweep-guard','v2-api','sweep','guard');

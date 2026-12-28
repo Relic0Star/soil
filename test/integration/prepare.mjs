@@ -10,12 +10,12 @@ import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
 const [baseArg,output,kind='auto']=process.argv.slice(2);
-if(!output||!['baseline','auto','mods','trusted','api','probe','create','create-trusted','utility','utility-strict','utility-extra','scoped','noentity','nosections','packets','packet-guard','stock-packets','noblock','machine-create','nopages','pagefifo','noview','immediate','nospawn','nowalk','nofluid','nosupport','nodelta','nosweep','nodry','nocount','noheights','noprepare','directread'].includes(kind))throw Error(
-    'node test/integration/prepare.mjs <Forge install> <new test folder> baseline|auto|mods|trusted|api|probe|create|create-trusted|utility|utility-strict|utility-extra|scoped|noentity|nosections|packets|packet-guard|stock-packets|noblock|machine-create|nopages|pagefifo|noview|immediate|nospawn|nowalk|nofluid|nosupport|nodelta|nosweep|nodry|nocount|noheights|noprepare|directread');
+if(!output||!['baseline','auto','mods','trusted','api','probe','create','create-trusted','utility','utility-strict','utility-extra','scoped','noentity','nosections','packets','packet-guard','stock-packets','noblock','machine-create','nopages','pagefifo','noview','immediate','nospawn','nowalk','nofluid','nosupport','nodelta','noborder','nosweep','nodry','nocount','noheights','noprepare','directread'].includes(kind))throw Error(
+    'node test/integration/prepare.mjs <Forge install> <new test folder> baseline|auto|mods|trusted|api|probe|create|create-trusted|utility|utility-strict|utility-extra|scoped|noentity|nosections|packets|packet-guard|stock-packets|noblock|machine-create|nopages|pagefifo|noview|immediate|nospawn|nowalk|nofluid|nosupport|nodelta|noborder|nosweep|nodry|nocount|noheights|noprepare|directread');
 const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'../..');
 const base=fs.realpathSync(baseArg), target=path.resolve(output), file=name=>path.join(target,name);
 if(fs.existsSync(target)||target.startsWith(path.join(base,'libraries')+path.sep))throw Error('Use a new test folder outside libraries');
-const mod='regionforge-1.20.1-0.4.6.jar', setup='regionforge-setup.jar';
+const mod='regionforge-1.20.1-0.4.7.jar', setup='regionforge-setup.jar';
 const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
 const verify=spawnSync(java,['-jar',path.join(root,'build',setup),'--verify'],{cwd:base,stdio:'inherit',windowsHide:true});
 assert.equal(verify.status,0,'Build the setup utility and provide a clean, verified Forge installation');
@@ -42,6 +42,7 @@ if(kind==='directread')fs.writeFileSync(file('config/regionforge.properties'),'w
 if(kind==='noheights')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nskip-stored-heightmaps=false\n');
 if(kind==='nocount')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nsection-palette-counts=false\n');
 if(kind==='nodry')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\ndry-section-filter=false\n');
+if(kind==='noborder')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nchunk-border-search=false\n');
 if(kind==='nosweep')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nmovement-block-search=false\n');
 if(kind==='nodelta')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nchunk-watch-delta=false\n');
 if(kind==='nosupport')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nsupporting-block-search=false\n');

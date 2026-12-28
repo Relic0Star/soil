@@ -1,4 +1,4 @@
-# 构建和复现 0.4.6
+# 构建和复现 0.4.7
 
 > 当前开发版仅发布定向验证结果。离线检查和打包需要先跑完本版的整套集成测试并收集摘要。核心测试、模组构建和单个用例不依赖这一步。
 
@@ -20,7 +20,7 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.4.6-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.4.6.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.4.7-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.4.7.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -46,6 +46,7 @@ $profiles = [ordered]@{
   "v2-noheights" = "noheights"
   "v2-nocount" = "nocount"
   "v2-nodry" = "nodry"
+  "v2-noborder" = "noborder"
   "v2-nosweep" = "nosweep"
   "v2-nodelta" = "nodelta"
   "v2-nosupport" = "nosupport"
@@ -82,7 +83,7 @@ foreach ($name in $profiles.Keys) {
 
 ## 执行回归
 
-套件共 122 组。对照用例修改配置前会在已标记测试目录中保存原始字节及两份摘要。若中断后仍有 `.test-policy.pending.json`，请先确认该测试服已经停止，再运行 `node tools/RestoreTestPolicy.mjs <该测试目录>`。当前内容不匹配时保留备份并拒绝覆盖。启动前还会核验玩家名单文件的格式，损坏时应从已知良好的测试备份恢复。工具不会自动清空名单。
+套件共 126 组。对照用例修改配置前会在已标记测试目录中保存原始字节及两份摘要。若中断后仍有 `.test-policy.pending.json`，请先确认该测试服已经停止，再运行 `node tools/RestoreTestPolicy.mjs <该测试目录>`。当前内容不匹配时保留备份并拒绝覆盖。启动前还会核验玩家名单文件的格式，损坏时应从已知良好的测试备份恢复。工具不会自动清空名单。
 
 若子进程遭信号中止、启动失败、JVM 无法分配本机内存或返回 Windows 异常状态，套件停止启动下一组并保留通过记录。先归档未完成用例的测试世界、日志和残留结果，再用同一前缀继续。续跑核对构建、探针、用例参数和结果摘要。普通断言失败仍会运行其余用例。用 `node tools/CheckSuite.mjs` 可在 build 下用模拟子进程验证中断和续跑，不启动游戏。`modes` 和 `modes-create` 通过任务结束回调再次执行 `regionforge auto`，核对关闭期间仍可查看状态、嵌套切换失败、旧任务不写回，并确认恢复后新任务各自只提交一次。另用测试模组让主线程暂缓轮询，取消已进入第一步的任务，并确认同一个桶上的对照任务仍能推进四步。
 
@@ -95,6 +96,8 @@ foreach ($name in $profiles.Keys) {
 用 `tools/SectionCountCheck.java` 可单独复现临时表的 1,794 组校验。类路径包含构建出的服务端模组和本地 Forge 安装的 fastutil 8.5.9。用 JDK 17 的 `java -cp "<模组路径>;<fastutil 路径>" tools/SectionCountCheck.java` 运行，Linux 将分隔符改为冒号。可选参数 `--timings` 只测临时表，不作为进服耗时。
 
 `drybox` 在正负坐标分别放置固定生物，先观察干燥状态，再原位加水。用结构空位阻止上层水流入下层，分别验证加水前后的水源和脚下方块。每轮核对 16 个着火目标和 32 个未着火对照，检查跨段和跨区块边界、含水半砖、灭火和摔落距离。每次从原方法取得上下界，保留上限不包含在扫描内的语义，不跨刻保存干燥判断。
+
+`borders` 在四个正负坐标组合各保留四个区块。召唤和定位都明确写出小数坐标，避免整数 X、Z 被命令解释为方块中心。每轮对 68 头牛逐头核对区块交界处的着地点和停稳位置。四个交点各只留一个不同方向的支撑方块，再移除最后一个。另测从四个方向撞向相邻区块的石墙和落到交点附近的单个栅栏。每次清场后按服务端游戏时间等待至少 22 刻，避免仍在死亡动画中的实体推开下一批。自动模式还切换到安全、关闭和恢复，核验各阶段计数与实际落点。
 
 `sweep` 在正负坐标的四处场地各生成 20 头牛。其中 64 头带水平初速度，分别撞向四个方向的石墙。另有 16 头落到区块交界、下半砖、栅栏和活板门上。用每头牛独有的标签检查坐标与在地状态，再过 350 毫秒复核。一次移动可能产生多次形状查找，命中次数不能换算成实体数。
 
@@ -131,22 +134,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r46
-node tools/Results.mjs --collect .work r46
+node test/integration/suite.mjs .work r47
+node tools/Results.mjs --collect .work r47
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r46/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r47/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r46 flight=verify4
+node tools/Results.mjs --collect .work r47 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r46` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r47` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -225,6 +228,7 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 - `DimensionTicks` 保留服务器主线程负责主世界，次维度在时间门开启后分别取得世界与区块线程归属。越界传送请求在维度汇合后处理。Forge 的维度前后事件、玩家列表、主网络循环和保存保持原有服务器线程归属。
 - `RegionPlan` 根据本阶段实际工作划分单元，用并查集合并八邻接单元。同组保留输入顺序，阶段结束后重建拓扑。`LivePhase` 用按世界、时间、阶段和区域分开的随机流，`OwnerGate` 在工作线程请求世界写入前释放读锁。维度线程在等待期间只处理该阶段需要的独占操作，结束后恢复原随机源。
 - `ActorEntityMixin` 在 Forge 47.4.32 的 `m_20073_` 调用 `m_20074_` 后检查当前实体的流体表。保留清表、接触检测、水流、入水和离水处理。流体表为空时，后续两个遍历的结果分别是将摔落距离乘以 1 和保留火焰，返回值为假。仅在原版服务端世界、表为空、摔落距离有限时提前返回。无跨刻缓存。移植到其他 Forge 版本时，需重新核对调用点、剩余逻辑和返回值。
+- `SupportingBlockMixin` 在检查交界处的方块时，先用 `getChunkNow` 查看搜索框和外层涉及的每个区块，区域线程需持有当前世界的读租约。缺任一区块就交回原逻辑。通过校验后，若只有外层跨界，内层沿用单区块访问。若内层跨界，则用本次调用内的四个槽位定位区块。移动查找保持先 X 再 Y 再 Z 的碰撞列表顺序，支撑查找沿用距离与等距规则。额外模组、关闭相应主开关或关闭边界选项均可阻止这条路径。
 - `WalkNeighbourMixin` 只替换步行节点类型计算内对相邻方块的调用。仅限本维度所有者或持有同一世界读租约的区域线程、原版导航视图和普通已加载区块。检测范围是 3×3×3 中排除中间竖列后的 24 格。同一区块段内才直接读取方块状态，仅在这一次遍历中按对象身份复用最多 3 个已证明无风险的普通状态。水、火标签在每次查路时重新判断。前 128 次可跳过的检查仍调用原版并比较结果及坐标。在所有比对完成前继续调用原版。若出现差异，使用原版结果并关闭本次启动的优化。
 - `DispatchTuner` 仅接收已通过白名单、最少实体数和区域互斥检查的批次。每个维度最多 192 类，按实体总数、区域数、最重组占比和生物构成分类。前 32 批按并行、串行、串行、并行轮转，统计实际耗时除以调度权重。相邻配对至少 10 对并行较快，且并行中位开销至少低 5%，才采用并行。每类从选定起满 600 刻、间隔超过 200 刻、游戏时间倒退或退出自动模式会重新采样。保留累计计数，不持久化选择。异常原样上抛，不切换路径重试。
 - `ActorTicks` 调用原版实体访问器，包含 Forge 的实际实体回调。玩家、骑乘、伤害状态、非原版子类等构成串行边界。存在大量必须回到世界线程的村民时整批串行。村庄距离图有待传播的更新时必须交回维度线程。只有原版 `hasWork()` 为假时才允许在同一读锁内调用只读的 `getLevel`。关闭快速路径时退回单个工作组内的带版本缓存，票据或区段载入改变时失效。
@@ -244,8 +248,8 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 ## 打包和核验
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.4.6
-java tools/CheckRelease.java dist-v0.4.6
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.4.7
+java tools/CheckRelease.java dist-v0.4.7
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。

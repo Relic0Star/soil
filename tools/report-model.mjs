@@ -50,6 +50,7 @@ export function reportModel(meta,results) {
         ['模式切换','2 组，共 '+[results.modes,results['modes-create']].flatMap(x=>x.runs[0].rounds).reduce((n,p)=>n+p.refused,0)+' 次嵌套切换被拒绝','任务结束回调可以查询状态。切换期间不能重开时钟。恢复后新任务均恰好提交一次。'],
         ['区块段计数','重启前后各 600 个坐标和 64 份高度图，'+results.palette.runs[1].paletteFast+' 段合并计数，其中 '+results.palette.runs[1].preparedUsed+' 段采用解码线程的结果','检查负高度、80 种有色方块、含水半砖和熔岩。大编号回到原表，保留首见顺序。'],
         ['无流体区块段','48 头牛，'+results.drybox.runs[0].rounds.reduce((n,p)=>n+p.dryBlocks,0)+' 个干燥位置','在干燥区域放入水和含水半砖。验证流体刚出现、碰撞箱跨段或跨区块时的灭火和摔落距离。'],
+        ['区块交界处的碰撞','68 头牛，'+results.borders.runs[0].rounds.reduce((n,p)=>n+p.movementBorder,0)+' 次跨区块移动查找','核对交界处着地、单角支撑、移除最后一块支撑、四向撞墙和栅栏。与空服、禁用选项及额外模组保护组对照。'],
         ['移动碰撞','80 头牛，'+results.sweep.runs[0].rounds.reduce((n,p)=>n+p.movementRegional,0)+' 次区域查找','四个方向撞墙，另测区块交界、半砖、栅栏和活板门。逐头比对落点、是否着地和停稳后的坐标。'],
         ['视野区块更新','2 名客户端，'+results.watch.runs[0].rounds.reduce((n,p)=>n+p.packets,0)+' 个区块包','按坐标和先后顺序核对加载与卸载，覆盖八个方向、原区块内移动、垂直移动与跨两格回退。'],
         ['脚下支撑方块','4 处，'+results.support.runs[0].rounds.reduce((n,p)=>n+p.supportRegional,0)+' 次区域线程查找','每轮核对 52 头牛的落地状态和高度，覆盖方块交界、区块边界、半砖、栅栏和移走脚下方块。'],
@@ -82,7 +83,7 @@ export function reportModel(meta,results) {
         const {workers,batched,samples}=results[id].runs[0];
         return {workers,batched,samples};
     });
-    const names={palette:'区块段计数',drybox:'无流体区块段',sweep:'移动碰撞',watch:'视野区块更新',support:'脚下支撑方块',modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',blockjobs:'方块实体任务',packets:'网络压缩与区块顺序',sections:'小范围实体查询',goals:'原版生物选目标',entities:'随实体移动的任务',residents:'玩家和营火时钟',compatibility:'分项模组兼容',verify:'空服与模组',live:'实体与掉落物',topology:'动态合并与拆分',crossover:'仅实体并行',isolation:'阻塞隔离',furnaces:'独立熔炉',physics:'水流与重力',
+    const names={palette:'区块段计数',drybox:'无流体区块段',borders:'区块交界处的碰撞',sweep:'移动碰撞',watch:'视野区块更新',support:'脚下支撑方块',modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',blockjobs:'方块实体任务',packets:'网络压缩与区块顺序',sections:'小范围实体查询',goals:'原版生物选目标',entities:'随实体移动的任务',residents:'玩家和营火时钟',compatibility:'分项模组兼容',verify:'空服与模组',live:'实体与掉落物',topology:'动态合并与拆分',crossover:'仅实体并行',isolation:'阻塞隔离',furnaces:'独立熔炉',physics:'水流与重力',
         plants:'植被随机刻',hoppers:'漏斗与比较器',circuits:'红石时序',village:'工作站',launch:'启动脚本',players:'协议客户端',benchmark:'性能采样'};
     const tests=meta.cases.map(t=>({id:t.id,group:t.id.startsWith("dispatch-")?"实体调度采样":names[t.script],mode:t.mode,audit:Boolean(t.audit)}));
     return {version:meta.version,forge:meta.forge,game:meta.game,sha:meta.modSha256,scenarios,proof,tests,

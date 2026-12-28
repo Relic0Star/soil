@@ -17,6 +17,7 @@ PASS 50,000 changing entity batches, paired timing, outliers, stale choices and 
 PASS 60,000 path neighborhoods, 274,625 section positions and parallel startup checks
 PASS 50,000 swept boxes, cursor order, padding, vertical travel, negative coordinates
 PASS 100,000 supporting-block footprints, negative edges, padding and non-finite boxes
+PASS 80,000 collision borders, signed seams, corners, padded exterior and disabled fallback
 PASS 100,000 fluid volumes, exclusive bounds, negative chunks and vertical section edges
 PASS 9,219 section histograms, first occurrence order and exact fallback
 PASS 819 packed sections, padding, exact lookup after collisions and 10000 concurrent probes
@@ -33,4 +34,4 @@ PASS 30,720 tracking windows, repeated lookahead, direct next, range exits, view
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
 PASS UTF-8 configuration, BOM, corrupt files and retained original policy
-PASS 14940838 assertions
+PASS 16524083 assertions

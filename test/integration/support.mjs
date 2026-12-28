@@ -24,7 +24,7 @@ await session(async ({batch,until})=>{
             'setblock '+at(x+25,97,z+8)+' oak_fence');
         // NoAI suppresses travel and gravity too. Keep AI active and set
         // only the base walking speed to zero so the animal actually lands.
-        const cow=(tag,dx,dz)=>'summon cow '+at(x+dx,99,z+dz)+
+        const cow=(tag,dx,dz)=>'summon cow '+at((x+dx).toFixed(3),99,(z+dz).toFixed(3))+
             ' {Attributes:[{Name:"minecraft:generic.movement_speed",Base:0.0d}],PersistenceRequired:1b,Age:18000,Tags:["rf_support","'+tag+'"]}';
         for(const dx of [2.5,5.5,8.5,11.5])for(const dz of [2.5,5.5])animals.push(cow('plain',dx,dz));
         animals.push(cow('equal',4,10),cow('drop',10.5,10.5),cow('edge',16,8),

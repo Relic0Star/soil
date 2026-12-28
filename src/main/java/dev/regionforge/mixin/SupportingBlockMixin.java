@@ -37,40 +37,68 @@ abstract class SupportingBlockMixin {
         var scope = LivePhase.scope();
         if (scope == null ? Thread.currentThread() != ((LevelOwnerAccess)level).regionforge$getLevelThread()
                           : !scope.owns(level)) return level.findSupportingBlock(entity, box);
-        var range = SupportBox.of(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+        var range = SupportBox.of(box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ,engine.supportBorderEnabled());
         var answer = range == null ? null : regionforge$findSupport(level, entity, box, range);
         if (answer == null) {
             engine.supportFallback();
             return level.findSupportingBlock(entity, box);
         }
-        var check = engine.supportCheck();
+        var check = engine.supportCheck(range.border());
         if (!check.ready()) {
             boolean reserved = check.checkNext();
             var original = level.findSupportingBlock(entity, box);
             if (reserved) {
                 boolean matches = answer.equals(original);
                 check.complete(matches);
-                if (!matches) RegionForge.LOG.error("[RegionForge] Supporting block mismatch. Using the original search until restart.");
+                if (!matches) RegionForge.LOG.error(range.border()
+                        ? "[RegionForge] Border supporting block mismatch. Border support search disabled until restart."
+                        : "[RegionForge] Supporting block mismatch. Support search disabled until restart.");
             }
             return original;
         }
-        engine.supportFast(scope != null);
+        engine.supportFast(range.border(),scope != null);
         return answer;
     }
 
     // null means unsupported. Optional.empty() is a verified absence of
     // support and must be passed through to the original second-query logic.
     @Unique private static Optional<BlockPos> regionforge$findSupport(Level level, Entity entity, AABB box, SupportBox r) {
-        var chunk = regionforge$interior(level,r);
+        var border = r.crossesInterior() ? new LevelChunk[4] : null;
+        var chunk = regionforge$primary(level,r,border);
         if (chunk == null) return null;
-        return regionforge$nearest(level,entity,box,r,chunk);
+        return regionforge$nearest(level,entity,box,r,chunk,border);
     }
 
-    @Unique private static LevelChunk regionforge$interior(Level level, SupportBox r) {
+    // A border visit checks even the exterior-only neighbours. Never wait
+    // for a pending chunk: a worker cannot release and reacquire its lease
+    // halfway through validating this set. No reference outlives the call.
+    @Unique private static LevelChunk regionforge$neighbours(Level level, SupportBox r, LevelChunk[] chunks) {
+        int low = r.y0()-1, high = r.y1()+1;
+        if (level.isOutsideBuildHeight(low) || level.isOutsideBuildHeight(high)) return null;
+        LevelChunk primary = null;
+        var cache = ((ServerLevel)level).getChunkSource();
+        for (int z=r.lowZ(); z<=r.highZ(); z++) {
+            for (int x=r.lowX(); x<=r.highX(); x++) {
+                var current = cache.getChunkNow(x,z);
+                if (current == null || current.getPos().x != x || current.getPos().z != z
+                        || regionforge$checked(level,current,low,high) == null) return null;
+                if (x == (r.x0()>>4) && z == (r.z0()>>4)) primary = current;
+                if (chunks != null) chunks[x-r.lowX()+2*(z-r.lowZ())] = current;
+            }
+        }
+        return primary;
+    }
+
+    @Unique private static LevelChunk regionforge$primary(Level level, SupportBox r, LevelChunk[] border) {
+        if (r.border()) return regionforge$neighbours(level,r,border);
         int low = r.y0()-1, high = r.y1()+1;
         if (level.isOutsideBuildHeight(low) || level.isOutsideBuildHeight(high)
-                || !(level.getChunkForCollisions(r.x0()>>4, r.z0()>>4) instanceof LevelChunk chunk)
-                || chunk.getClass() != LevelChunk.class || chunk.getLevel() != level) return null;
+                || !(level.getChunkForCollisions(r.x0()>>4, r.z0()>>4) instanceof LevelChunk chunk)) return null;
+        return regionforge$checked(level,chunk,low,high);
+    }
+
+    @Unique private static LevelChunk regionforge$checked(Level level, LevelChunk chunk, int low, int high) {
+        if (chunk.getClass() != LevelChunk.class || chunk.getLevel() != level) return null;
         // In the cursor's exterior layer the game considers only large
         // shapes and moving pistons. A negative palette test excludes both.
         int last = level.getSectionIndex(high);
@@ -83,16 +111,18 @@ abstract class SupportingBlockMixin {
     }
 
     @Unique private static Optional<BlockPos> regionforge$nearest(Level level, Entity entity, AABB box,
-                                                                 SupportBox r, LevelChunk chunk) {
+                                                                 SupportBox r, LevelChunk chunk, LevelChunk[] border) {
         var pos = new BlockPos.MutableBlockPos();
         BlockPos best = null;
         double nearest = Double.MAX_VALUE;
         for (int y = r.y0(); y <= r.y1(); y++) {
-            var section = chunk.getSection(level.getSectionIndex(y));
-            if (section.hasOnlyAir()) continue;
+            int index = level.getSectionIndex(y);
+            var section = chunk.getSection(index);
+            if (border == null && section.hasOnlyAir()) continue;
             for (int z = r.z0(); z <= r.z1(); z++) {
                 for (int x = r.x0(); x <= r.x1(); x++) {
-                    var state = section.getBlockState(x&15, y&15, z&15);
+                    var local = border == null ? section : border[r.slot(x,z)].getSection(index);
+                    var state = local.getBlockState(x&15, y&15, z&15);
                     var block = state.getBlock();
                     if (block.getClass() == AirBlock.class) continue;
                     // Only these stock blocks have a known, context-free
@@ -124,14 +154,15 @@ abstract class SupportingBlockMixin {
         var scope = LivePhase.scope();
         if (scope == null ? Thread.currentThread() != ((LevelOwnerAccess)level).regionforge$getLevelThread()
                           : !scope.owns(level)) return level.getBlockCollisions(entity,box);
-        var r = SupportBox.movement(box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ);
-        var chunk = r == null ? null : regionforge$interior(level,r);
-        var shapes = chunk == null ? null : regionforge$movementShapes(level,chunk,r,box);
+        var r = SupportBox.movement(box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ,engine.movementBorderEnabled());
+        var border = r != null && r.crossesInterior() ? new LevelChunk[4] : null;
+        var chunk = r == null ? null : regionforge$primary(level,r,border);
+        var shapes = chunk == null ? null : regionforge$movementShapes(level,chunk,r,box,border);
         if (shapes == null) {
             engine.movementFallback();
             return level.getBlockCollisions(entity,box);
         }
-        var check = engine.movementCheck();
+        var check = engine.movementCheck(r.border());
         if (!check.ready()) {
             if (!check.checkNext()) return level.getBlockCollisions(entity,box);
             var original = new ArrayList<VoxelShape>();
@@ -140,15 +171,17 @@ abstract class SupportingBlockMixin {
             for (int i=0; matches && i<shapes.size(); i++)
                 matches = original.get(i).toAabbs().equals(shapes.get(i).toAabbs());
             check.complete(matches);
-            if (!matches) RegionForge.LOG.error("[RegionForge] Movement shape mismatch. Using the original search until restart.");
+            if (!matches) RegionForge.LOG.error(r.border()
+                    ? "[RegionForge] Border movement shape mismatch. Border movement search disabled until restart."
+                    : "[RegionForge] Movement shape mismatch. Movement search disabled until restart.");
             return original;
         }
-        engine.movementFast(scope != null,shapes.isEmpty());
+        engine.movementFast(r.border(),scope != null,shapes.isEmpty());
         return shapes;
     }
 
     @Unique private static List<VoxelShape> regionforge$movementShapes(Level level, LevelChunk chunk,
-                                                                      SupportBox r, AABB box) {
+                                                                      SupportBox r, AABB box, LevelChunk[] border) {
         // Cursor3D enumerates x first, then y, then z. Keep this order even
         // when it encounters multiple touching blocks. No coordinate cache.
         VoxelShape first = null;
@@ -156,10 +189,12 @@ abstract class SupportingBlockMixin {
         BlockPos.MutableBlockPos pos = null;
         for (int z=r.z0(); z<=r.z1(); z++) {
             for (int y=r.y0(); y<=r.y1(); y++) {
-                var section = chunk.getSection(level.getSectionIndex(y));
-                if (section.hasOnlyAir()) continue;
+                int index = level.getSectionIndex(y);
+                var section = chunk.getSection(index);
+                if (border == null && section.hasOnlyAir()) continue;
                 for (int x=r.x0(); x<=r.x1(); x++) {
-                    var state = section.getBlockState(x&15,y&15,z&15);
+                    var local = border == null ? section : border[r.slot(x,z)].getSection(index);
+                    var state = local.getBlockState(x&15,y&15,z&15);
                     var block = state.getBlock();
                     if (block.getClass() == AirBlock.class) continue;
                     if (block.getClass() != Block.class && block != Blocks.GRASS_BLOCK) return null;

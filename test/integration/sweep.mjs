@@ -26,9 +26,9 @@ await session(async ({batch,until,delay})=>{
         const cow=(tag,dx,dz,sx,sz,tx,tz,ty=97)=>{
             const id='sw'+animals.length;
             counts[tag]=(counts[tag]||0)+1;
-            animals.push('summon cow '+at(x+dx,99,z+dz)+
+            animals.push('summon cow '+at((x+dx).toFixed(3),99,(z+dz).toFixed(3))+
                 ' {Motion:['+sx+'d,0.0d,'+sz+'d],Attributes:[{Name:"minecraft:generic.movement_speed",Base:0.0d}],PersistenceRequired:1b,Age:18000,Tags:["rf_sweep","'+id+'"]}');
-            checks.push('execute positioned '+at(x+tx,ty,z+tz)+' if entity @e[tag='+id+',nbt={OnGround:1b},distance=..0.003] run say RF_STOP_'+id);
+            checks.push('execute positioned '+at((x+tx).toFixed(3),ty,(z+tz).toFixed(3))+' if entity @e[tag='+id+',nbt={OnGround:1b},distance=..0.003] run say RF_STOP_'+id);
         };
         for(const side of [2.5,5.5,8.5,11.5]){
             cow('east',4.875,side,1.05,0,5.55,side);

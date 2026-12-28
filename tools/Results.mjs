@@ -9,13 +9,13 @@ import {cases} from '../test/integration/cases.mjs';
 import {reportModel} from './report-model.mjs';
 import {validationData} from './validation-data.mjs';
 import {verifyHealth} from '../test/integration/tick-health.mjs';
-const output='docs/results/v0.4.6', mod='regionforge-1.20.1-0.4.6.jar';
+const output='docs/results/v0.4.7', mod='regionforge-1.20.1-0.4.7.jar';
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const encode=o=>JSON.stringify(o,null,2)+'\n';
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hash=p=>digest(fs.readFileSync(p));
 const report='docs/BENCHMARK.html', indexFile=path.join(output,'index.json');
-const [action='--check',work='.work',prefix='r46',...override]=process.argv.slice(2);
+const [action='--check',work='.work',prefix='r47',...override]=process.argv.slice(2);
 assert.ok(['--collect','--partial','--check','--render'].includes(action),'Unknown report action');
 
 function validate(test,r,meta){
@@ -158,6 +158,28 @@ function validate(test,r,meta){
             assert.ok(p.wetFallback<=p.dryFallback);
             if(auto&&p.policy==='auto')assert.ok(p.dryRegional>=32&&p.wetFallback>=16);
             else assert.equal(p.dryVolumes+p.dryFallback,0);
+        }
+        break;
+    }
+    case 'borders': {
+        const auto=test.mode==='auto';
+        assert.equal(r.runs.length,1);
+        assert.equal(r.mods.length,test.mode==='guard'?2:test.mode==='baseline'?0:1);
+        assert.equal(r.policy?.includes('chunk-border-search=false')??false,test.mode==='disabled');
+        assert.equal(first.pens,4);
+        assert.deepEqual(first.rounds.map(p=>p.policy),auto?['auto','safe','off','auto']:['auto']);
+        for(const p of first.rounds) {
+            assert.deepEqual([p.landed,p.repeat,p.oneCorner,p.fell,p.wall,p.fence],[68,68,4,4,4,4]);
+            if(test.mode==='baseline')continue;
+            const enabled=auto&&p.policy==='auto';
+            assert.equal(p.animalTicks>0,p.policy==='auto'&&test.mode!=='guard');
+            for(const key of ['movement','support']){
+                const n=p[key+'Border'],fallback=p[key+'FenceFallback'];
+                assert.equal(p[key+'BorderVerified'],auto?128:0);
+                assert.ok(Number.isSafeInteger(n)&&Number.isSafeInteger(fallback)&&fallback>=0);
+                if(enabled)assert.ok(n>=(key==='movement'?64:32)&&fallback>0);
+                else assert.equal(n,0);
+            }
         }
         break;
     }
@@ -751,7 +773,7 @@ if(action==='--collect'||action==='--partial'){
     const revisions=Object.fromEntries(override.map(x=>x.split('=')));
     const planned=cases(prefix);
     for(const k of Object.keys(revisions))assert.ok(planned.some(t=>t.id===k),k);
-    meta={version:'0.4.6',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
+    meta={version:'0.4.7',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
         probeSha256:hash('build/regionforgeprobe.jar'),setupSha256:hash('build/regionforge-setup.jar'),cases:[]};
     for(const ref of planned){
         const version=revisions[ref.id]??prefix;
@@ -787,7 +809,7 @@ if(action==='--collect'||action==='--partial'){
     fs.writeFileSync(indexFile,encode(meta));
 }else{
     meta=json(indexFile);
-    assert.equal(meta.version,'0.4.6');
+    assert.equal(meta.version,'0.4.7');
     assert.deepEqual(meta.cases.map(t=>t.id),cases().map(t=>t.id));
     for(const test of meta.cases){
         const file=path.join(output,test.id+'.json');
