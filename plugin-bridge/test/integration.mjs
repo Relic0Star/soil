@@ -11,8 +11,9 @@ import {followTeleports} from '../../test/integration/teleport.mjs';
 
 // Reuse the core test suite's locked client instead of requiring a global install.
 const mc=createRequire(new URL('../../test/integration/package.json',import.meta.url))('minecraft-protocol');
-const [dirArg,mode='bridge',run='test']=process.argv.slice(2);
-assert.ok(['bridge','default','external','regional','common','luckperms','worldedit','extras'].includes(mode));
+const [dirArg,mode='bridge',run='test',phase='normal']=process.argv.slice(2);
+assert.ok(phase==='normal'||(['forgeperms','luckperms'].includes(mode)&&['group-store','group-restore'].includes(phase)));
+assert.ok(['bridge','default','external','regional','common','luckperms','forgeperms','worldedit','extras'].includes(mode));
 assert.match(run,/^[A-Za-z0-9_-]{1,64}$/);
 const dir=fs.realpathSync(dirArg);
 const file=name=>path.join(dir,name);
@@ -58,7 +59,8 @@ assert.match(props,/^server-ip=127\.0\.0\.1\r?$/m);
 fs.mkdirSync(file('test-results'),{recursive:true});
 const base='test-results/plugin-'+run;
 const logfd=fs.openSync(file(base+'.log'),'wx');
-const handler=mode==='default'?'forge:default_handler':mode==='external'?'soilcheck:external':'soilplugins:bridge';
+const handler=mode==='default'?'forge:default_handler':mode==='external'?'soilcheck:external':
+    mode==='forgeperms'?'luckperms:permission_handler':'soilplugins:bridge';
 const mark=[];
 let child,bot,exit,closed=false,leaving=false,connection='',serverLog='',status,code=-1;
 const chat=[],errors=[],positions=[],tabs=[],playerChat=[];
@@ -126,6 +128,13 @@ async function main() {
     await see('WITNESS three');
     say('soilplugins');
     say('soilplugins channels');
+    say('soilplugins nodes soil.');
+    say('soilplugins nodes soilcheck.');
+    await see('WITNESS discovered mod channel and permission links');
+    await see('WITNESS discovered plugin channel and exported node');
+    await see('MAPPED plugin=soil.mapped forge=soilcheck.granted');
+    await see('UNRESOLVED plugin=soil.missing forge=soilcheck.unknown');
+    await see('EXPORTED plugin=soilcheck.exported forge=soilplugins.bukkit.soilcheck.exported');
     await see('Soil channels=');
     await see('mod:soilcheck/echo');
     await see('plugin:soilinterop/reply');
@@ -153,11 +162,16 @@ async function main() {
     await message('WITNESS join SoilTester');
     await message('WITNESS adventure SoilTester');
     await until(()=>chat.some(p=>p.overlay&&p.text.includes('WITNESS actionbar')),'Paper actionbar');
-    await message('WITNESS alias=true direct=true unresolved=false');
+    if (phase==='group-restore') {
+        await message('WITNESS alias=false direct=false unresolved=false');
+        await groupPermissions(true);
+    } else await message('WITNESS alias=true direct=true unresolved=false');
+    const protectedFrom=chat.length;
     say('soilplugins permission SoilTester soil.mapped');
     await see('Soil permission SoilTester soil.mapped effective=true');
     await see('plugin=soil.mapped target=soilcheck.granted handler='+handler);
     await send('soilplugins channels');
+    await send('soilplugins nodes soil.');
     await send('soilplugins permission SoilTester soil.mapped');
     for (const msg of ['muted','paper-muted','no-viewers','permission','legacy','paper','keep']) {
         await sendLine('soil-chat-'+msg);
@@ -179,16 +193,17 @@ async function main() {
     await message('WITNESS command cancelled');
     await send('soilhello redirected');
     await message('Hello SoilTester rewritten online=1');
-    assert.ok(!chat.some(p=>/WITNESS admin SoilTester|Hello SoilTester blocked/.test(p.text)));
-    assert.ok(!chat.some(p=>/Soil channels=|Soil permission SoilTester|mod:soilcheck\/echo/.test(p.text)));
+    assert.ok(!chat.slice(protectedFrom).some(p=>/WITNESS admin SoilTester|Hello SoilTester blocked/.test(p.text)));
+    assert.ok(!chat.some(p=>/Soil channels=|Soil nodes=|Soil permission SoilTester|mod:soilcheck\/echo|UNRESOLVED plugin=/.test(p.text)));
     mark.push('admin diagnostics protected');
     mark.push('no permission or cancellation bypass');
     bot.write('tab_complete',{transactionId:27,text:'/soilhello p'});
     await until(()=>tabs.some(p=>p.transactionId===27),'tab completion');
     assert.deepEqual(tabs.find(p=>p.transactionId===27).matches.map(m=>m.match),['ping','pong']);
     await send('soilinterop');
+    await see('WITNESS exports follow native and unresolved mappings');
     await see('WITNESS dynamic context and offline integer intact');
-    await message(mode==='default'?'plugin=false,false,true forge=false,true,true limit=37':
+    await message((mode==='default'||mode==='forgeperms')?'plugin=false,false,true forge=false,true,true limit=37':
         mode==='external'?'plugin=true,false,true forge=true,true,true limit=37':
         'plugin=true,false,true forge=true,false,true limit=37');
     await send('soilinterop revoke');
@@ -258,7 +273,9 @@ async function main() {
         await see('clockCommitted=6');
         say('forceload remove 512 0');
     }
-    if (mode==='common'||mode==='luckperms') await common();
+    if (mode==='common'||mode==='luckperms'||mode==='forgeperms') await common();
+    if (mode==='forgeperms') await forgePermissions();
+    if (phase==='group-store') await groupPermissions(false);
     if (mode==='extras'||mode==='worldedit') {
         say('op SoilTester');
         try {
@@ -315,6 +332,90 @@ async function main() {
     } finally { if (!denied) refused.end('cleanup'); }
     status=serverLog.split(/\r?\n/).filter(s=>s.includes('Soil plugins ')&&s.includes('enabled=')).at(-1);
     assert.ok(status?.includes('failed=0'),String(status));
+}
+// The two phases intentionally run in separate server JVMs. Grant only the
+// disposable fixture command, never administrative access to the game.
+async function groupPermissions(restoreGrant) {
+    const group='soilcheckgroup';
+    const node=mode==='forgeperms'?'soilplugins.bukkit.soil.secret':'soil.secret';
+    const user='lp user SoilTester ';
+    // On the Bukkit route deny by alias. The Forge route uses the real node.
+    const native=mode==='forgeperms'?'soilcheck.granted':'soil.mapped';
+    const mapped=allowed=>freshReply('soilinterop alias','mapped='+allowed+' direct='+allowed+' forge='+allowed);
+    async function confirm(line,token) {
+        const from=serverLog.length;
+        say(line);
+        await until(()=>serverLog.slice(from).includes(token),token);
+    }
+    async function check(value) {
+        await confirm('soilplugins permission SoilTester soil.secret','Soil permission SoilTester soil.secret effective='+value);
+    }
+    if (!restoreGrant) {
+        await check(false);
+        await confirm('lp creategroup '+group,group+' was successfully created');
+        await confirm('lp group '+group+' permission set '+node+' true','Set '+node+' to true');
+        await confirm('lp group '+group+' permission set '+native+' false','Set '+native+' to false');
+        await confirm(user+'parent add '+group,'now inherits permissions from '+group);
+        await mapped(false);
+        await check(true);
+        await freshReply('soiladmincheck','WITNESS admin SoilTester');
+        await confirm(user+'permission set '+node+' false','Set '+node+' to false');
+        await check(false);
+        const before=chat.length;
+        await send('soiladmincheck');
+        await freshReply('soilhello override','Hello SoilTester override online=1');
+        assert.ok(!chat.slice(before).some(c=>c.text.includes('WITNESS admin SoilTester')));
+        await confirm(user+'permission unset '+node,'Unset '+node);
+        await check(true);
+        await mapped(false);
+        mark.push('persistent group inheritance with direct deny and unset');
+    } else {
+        assert.ok(returning,'run the matching group-store phase first');
+        await mapped(false);
+        await check(true);
+        await freshReply('soiladmincheck','WITNESS admin SoilTester');
+        await confirm(user+'parent remove '+group,'no longer inherits permissions from '+group);
+        await check(false);
+        await mapped(true);
+        await confirm('lp deletegroup '+group,group+' was successfully deleted');
+        mark.push('group grant survived restart and removal revoked it');
+    }
+}
+async function forgePermissions() {
+    say('lp info');
+    await see('Running LuckPerms v5.4.102');
+    async function change(node,value) {
+        const pos=serverLog.length;
+        const option=value===null?'unset '+node:'set '+node+' '+value;
+        const expected=(value===null?'Unset ':'Set ')+node+(value===null?'':' to '+value);
+        say('lp user SoilTester permission '+option);
+        await until(()=>serverLog.slice(pos).includes(expected),expected);
+    }
+    const exported='soilplugins.bukkit.soilcheck.exported';
+    const command='soilplugins.bukkit.soil.secret';
+    try {
+        await change('soilcheck.build',true);
+        await freshReply('soilinterop','plugin=true,true,false forge=true,true,false limit=37');
+        await change('soilcheck.granted',false);
+        await freshReply('soilinterop alias','mapped=false direct=false forge=false');
+        await change(exported,true);
+        await freshReply('soilinterop','plugin=true,true,true forge=true,true,true limit=37');
+        await change(command,true);
+        await freshReply('soiladmincheck','WITNESS admin SoilTester');
+        await change(command,false);
+        const deniedFrom=chat.length;
+        await send('soiladmincheck');
+        await freshReply('soilhello afterdeny','Hello SoilTester afterdeny online=1');
+        assert.ok(!chat.slice(deniedFrom).some(c=>c.text.includes('WITNESS admin SoilTester')));
+        mark.push('Bukkit command denied by Forge permissions');
+        await change(exported,false);
+        await freshReply('soilinterop','plugin=true,true,false forge=true,true,false limit=37');
+    } finally {
+        for (const node of [command,exported,'soilcheck.granted','soilcheck.build']) await change(node,null);
+    }
+    await freshReply('soilinterop','plugin=false,true,false forge=false,true,false limit=37');
+    await freshReply('soilinterop alias','mapped=true direct=true forge=true');
+    mark.push('Forge permission defaults restored on both sides');
 }
 async function common() {
     say('papi version');
@@ -382,7 +483,7 @@ const bad=serverLog.split(/\r?\n/).filter(line=>/^SEVERE:|^Exception in thread|^
 if (!closed || !serverLog.includes('Soil plugin runtime closed') || !serverLog.includes('All dimensions are saved'))
     errors.push('missing clean shutdown');
 try { assert.deepEqual(inventory(),installed); } catch { errors.push('test JARs changed during run'); }
-const result={mode,returning,code,checks:mark.length,mark,status,errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
+const result={mode,phase,returning,code,checks:mark.length,mark,status,errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
 fs.writeFileSync(file(base+'.json'),JSON.stringify(result,null,2)+'\n');
 if (failure) throw failure;
 assert.equal(code,0);

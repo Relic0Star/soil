@@ -1,18 +1,26 @@
 {
+  "rejectedStartupMappings": [
+    "integer",
+    "dynamic",
+    "boolean",
+    "reserved",
+    "duplicate",
+    "chain"
+  ],
   "minecraft": "1.20.1",
   "forge": "47.4.32",
   "java": 17,
   "regionForge": "0.5.6",
-  "pluginBridge": "0.1.0",
+  "pluginBridge": "0.1.1",
   "sha256": {
     "regionforge-1.20.1-0.5.6.jar": "148ed68e385e9242bae9df60f779a10433eff36e6d3775a1b48d724741a82bff",
-    "soil-plugins-installer.jar": "3f44c8871344659de940846137508453a3ad397b9cd9d2ba476e94a28fc33d9b",
-    "soil-plugin-api-1.20.1-0.1.0.jar": "c5160749f5d6001f5d10ef813da98344cd46bf70f4f41179ec4ff71000477543",
-    "soil-plugins-1.20.1-0.1.0.jar": "310baac1eb31eb29d930c96f7a96b7441b8c6df20d04fc497f93b6334a9a40ae",
-    "soil-runtime-1.20.1-0.1.0.jar": "d8dedf3b49af04b0a155e62018c208e0d33671222efc430dce10cb93c5ae217a",
-    "test-soilcheck.jar": "2b84f4416697bf1b2ba02bce7cecd06b8b2a26eb7df6c0bc3b66b5602253ca38",
+    "soil-plugins-installer.jar": "3561938d2a395ab4fbd60a114006ee66aa5d7fa11d76d5e44160fb1f25e6c487",
+    "soil-plugin-api-1.20.1-0.1.1.jar": "5ea5ba4154ab87835e036ef9fc076adabbb9c259cc50994a967f701f17d13f7e",
+    "soil-plugins-1.20.1-0.1.1.jar": "21aab02225daab2d9891a05a8ae2c17c4ebb58be2d36fd4729f7459a0f5b2117",
+    "soil-runtime-1.20.1-0.1.1.jar": "21bcfea9051fd1381fc9ee71d6d3e545c73aa239bef4be79c2d471b058cd3aeb",
+    "test-soilcheck.jar": "7703b7cffd42e4e230684453b4f18e47fa360751b66c88adde156d2e4e16750e",
     "test-region-roundtrip.jar": "20ae96cdc3b3311502a2b4e6a63310557bbdf9f3ebbc63a68aa269237e1c6379",
-    "test-interop.jar": "aa09ef8c0a753334f86dfc72a260925c7b50d10125de34db75ec4323d9bbf478",
+    "test-interop.jar": "5b24022f3ded9d67037214f5300df2c095f34c9d00975227cc0759aaaa19b9fa",
     "test-bukkit.jar": "d71e7726b2f7fc7d1edb4796f83e57539e6a8dcd8482c9c8b439ca6dad4b6d00",
     "test-spigot.jar": "301bb31fcae9f4ff7bab597cc57f56d6ffdac4637ac296216f29189746bb01d2",
     "test-paper.jar": "2fc27dd876fbbdfbbff071ef4e49deb5082b96e55645a5c993da34f42351cf22"
@@ -21,14 +29,14 @@
     "plugin": 27,
     "scheduling": 22,
     "lifecycle": 22,
-    "interop": 52
+    "interop": 62
   },
   "profiles": [
     {
-      "profile": "regional",
+      "profile": "bridge",
       "passed": true,
       "serverExit": 0,
-      "checks": 61,
+      "checks": 60,
       "enabled": 4,
       "handler": "soilplugins:bridge",
       "pluginsAndExpansions": [],
@@ -38,19 +46,9 @@
       "profile": "default",
       "passed": true,
       "serverExit": 0,
-      "checks": 54,
+      "checks": 60,
       "enabled": 4,
       "handler": "forge:default_handler",
-      "pluginsAndExpansions": [],
-      "extraForgeMods": []
-    },
-    {
-      "profile": "bridge",
-      "passed": true,
-      "serverExit": 0,
-      "checks": 54,
-      "enabled": 4,
-      "handler": "soilplugins:bridge",
       "pluginsAndExpansions": [],
       "extraForgeMods": []
     },
@@ -58,24 +56,48 @@
       "profile": "external",
       "passed": true,
       "serverExit": 0,
-      "checks": 54,
+      "checks": 60,
       "enabled": 4,
       "handler": "soilcheck:external",
       "pluginsAndExpansions": [],
       "extraForgeMods": []
     },
     {
-      "profile": "luckperms",
+      "profile": "regional",
       "passed": true,
       "serverExit": 0,
-      "checks": 72,
-      "enabled": 8,
+      "checks": 67,
+      "enabled": 4,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "common-first",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 64,
+      "enabled": 7,
       "handler": "soilplugins:bridge",
       "pluginsAndExpansions": [
         "PlaceholderAPI-2.11.6.jar",
         "Vault.jar",
         "customjoinandquitmessages-1.8.0-b0.jar",
-        "LuckPerms-Bukkit-5.5.103.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "common-returning",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 64,
+      "enabled": 7,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
         "Expansion-Player-2.0.9.jar"
       ],
       "extraForgeMods": []
@@ -84,7 +106,7 @@
       "profile": "guard",
       "passed": true,
       "serverExit": 0,
-      "checks": 72,
+      "checks": 78,
       "enabled": 8,
       "handler": "soilplugins:bridge",
       "pluginsAndExpansions": [
@@ -105,7 +127,7 @@
       "profile": "worldedit",
       "passed": true,
       "serverExit": 0,
-      "checks": 59,
+      "checks": 65,
       "enabled": 5,
       "handler": "soilplugins:bridge",
       "pluginsAndExpansions": [
@@ -114,40 +136,10 @@
       "extraForgeMods": []
     },
     {
-      "profile": "common-first",
-      "passed": true,
-      "serverExit": 0,
-      "checks": 58,
-      "enabled": 7,
-      "handler": "soilplugins:bridge",
-      "pluginsAndExpansions": [
-        "PlaceholderAPI-2.11.6.jar",
-        "Vault.jar",
-        "customjoinandquitmessages-1.8.0-b0.jar",
-        "Expansion-Player-2.0.9.jar"
-      ],
-      "extraForgeMods": []
-    },
-    {
-      "profile": "common-returning",
-      "passed": true,
-      "serverExit": 0,
-      "checks": 58,
-      "enabled": 7,
-      "handler": "soilplugins:bridge",
-      "pluginsAndExpansions": [
-        "PlaceholderAPI-2.11.6.jar",
-        "Vault.jar",
-        "customjoinandquitmessages-1.8.0-b0.jar",
-        "Expansion-Player-2.0.9.jar"
-      ],
-      "extraForgeMods": []
-    },
-    {
       "profile": "extras",
       "passed": false,
       "serverExit": 0,
-      "checks": 62,
+      "checks": 68,
       "enabled": 6,
       "handler": "soilplugins:bridge",
       "pluginsAndExpansions": [
@@ -166,6 +158,70 @@
         "essentials:ping",
         "essentials:me"
       ]
+    },
+    {
+      "profile": "forgeperms-group-store",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 100,
+      "enabled": 7,
+      "handler": "luckperms:permission_handler",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": [],
+      "permissionMod": "LuckPerms-Forge-5.4.102.jar"
+    },
+    {
+      "profile": "forgeperms-group-restore",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 93,
+      "enabled": 7,
+      "handler": "luckperms:permission_handler",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": [],
+      "permissionMod": "LuckPerms-Forge-5.4.102.jar"
+    },
+    {
+      "profile": "luckperms-group-store",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 93,
+      "enabled": 8,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
+        "LuckPerms-Bukkit-5.5.103.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "luckperms-group-restore",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 86,
+      "enabled": 8,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
+        "LuckPerms-Bukkit-5.5.103.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": []
     }
   ],
   "regional": {

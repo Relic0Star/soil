@@ -326,6 +326,8 @@ java tools/CheckRelease.java dist-v0.5.6
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。
 
+源码 ZIP 包含 `plugin-bridge/` 的兼容层源码、依赖清单和测试用例。打包过程跳过桥接构建缓存和测试服。空服 ZIP 默认只装核心，按需单独[构建和安装兼容层](../plugin-bridge/README.md)。
+
 维护安装清单使用 `tools/Lock.mjs`，正常编译和开服无须刷新上游清单。不要把 `build/`、`.work/` 或测试服中接受过的 EULA 文件加入发行包。
 
 ## 计划刻队列的顺序

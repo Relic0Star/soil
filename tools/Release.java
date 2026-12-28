@@ -74,6 +74,29 @@ class Release {
         }
         System.out.println(target.getFileName() + "  " + Files.size(target) + " bytes");
     }
+    // Only source directories are walked. The bridge also has downloads,
+    // build output and disposable lab folders which must never enter a ZIP.
+    static void pluginSources(Map<String,Path> sources) throws IOException {
+        Path base=ROOT.resolve("plugin-bridge");
+        if (Files.isSymbolicLink(base)) throw new IOException("Linked bridge source");
+        for (String name:List.of(".gitattributes",".gitignore","BridgeBuild.java","Install.java","build.ps1","build.sh",
+                "dependencies.lock","README.md","NOTICE.md","INTEROP.md","TESTING.md","VALIDATION.md","test-results.json")) {
+            Path file=base.resolve(name);
+            if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing bridge input "+name);
+            sources.put("plugin-bridge/"+name,file);
+        }
+        for (String dir:List.of("forge","runtime","contract","runtime-resources","adapters","test","test-driver","test-mod","test-region")) {
+            for (var file:files(base.resolve(dir))) {
+                String name=rel(base.relativize(file));
+                if (!name.endsWith(".java") && !name.endsWith(".mjs") && !name.endsWith(".yml") &&
+                        !name.endsWith("/resources/pack.mcmeta") && !name.endsWith("/resources/META-INF/mods.toml") &&
+                        !name.equals("test/plugins.json") &&
+                        !name.equals("runtime-resources/META-INF/services/org.bukkit.plugin.PluginLoader"))
+                    throw new IOException("Unexpected bridge source "+name);
+                sources.put("plugin-bridge/"+name,file);
+            }
+        }
+    }
     static void cleanServer(Path server) throws Exception {
         if (!Files.readString(server.resolve("eula.txt")).contains("\neula=false") ||
             !Files.readString(server.resolve("server.properties")).contains("\nonline-mode=true") ||
@@ -101,7 +124,7 @@ class Release {
         Path base = Path.of(args[0]).toRealPath();
         Path out = Path.of(args.length == 2 ? args[1] : "dist").toAbsolutePath().normalize();
         if (Files.exists(out)) throw new IOException("Choose a new output folder. Existing servers are never overwritten: " + out);
-        for (var root : List.of("src","tools","test","docs","server")) if (out.startsWith(ROOT.resolve(root)))
+        for (var root : List.of("src","tools","test","docs","server","plugin-bridge")) if (out.startsWith(ROOT.resolve(root)))
             throw new IOException("Cannot package into own source directory");
         if (out.startsWith(base.resolve("libraries"))) throw new IOException("Invalid output under libraries");
         Files.createDirectories(out);
@@ -127,6 +150,7 @@ class Release {
         for (String dir : List.of("src", "tools", "test", "server", "docs"))
             for (var file : files(ROOT.resolve(dir))) sources.put(rel(ROOT.relativize(file)),file);
         for (String f : List.of(".gitignore", ".gitattributes", "LICENSE", "README.md")) sources.put(f,ROOT.resolve(f));
+        pluginSources(sources);
         Path source = out.resolve("RegionForge-" + VERSION + "-source.zip");
         archive(source, "RegionForge", sources);
         // Copy only the library files from the verified empty baseline. No run

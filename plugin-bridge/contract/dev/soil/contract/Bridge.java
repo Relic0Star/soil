@@ -93,6 +93,9 @@ public interface Bridge extends AutoCloseable {
         /** For a canonical Bukkit name, return the configured native alias, if any. */
         default String mappedPermission(String key) { return null; }
         default boolean forgeNode(String node) { return false; }
+        /** True for native scalar nodes and configured aliases, including missing targets. */
+        default boolean nativeRoute(String node) { return false; }
+        default List<dev.soil.api.Soil.PermissionLink> permissionLinks() { return List.of(); }
         default String permissionTarget(String node) { return "-"; }
         default String permissionHandler() { return "unavailable"; }
     }

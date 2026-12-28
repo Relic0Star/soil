@@ -114,7 +114,13 @@ final class PluginCommands extends SimpleCommandMap {
         runtime.owner();
         if (!allowed(from,label)) return List.of();
         if (RESERVED.contains(key(label))) {
-            if (args.length==1) return List.of("channels","permission").stream().filter(s->s.startsWith(key(args[0]))).toList();
+            if (args.length==1) return List.of("channels","nodes","permission").stream().filter(s->s.startsWith(key(args[0]))).toList();
+            if ((args.length==2 && args[0].equalsIgnoreCase("nodes")) ||
+                    (args.length==3 && args[0].equalsIgnoreCase("permission"))) {
+                String prefix=key(args[args.length-1]);
+                return runtime.host.permissionLinks().stream().flatMap(n->java.util.stream.Stream.of(n.plugin(),n.forge()))
+                        .filter(n->key(n).startsWith(prefix)).distinct().limit(64).sorted().toList();
+            }
             if (args.length==2 && args[0].equalsIgnoreCase("permission"))
                 return runtime.api.players().stream().map(p->p.getName()).filter(n->key(n).startsWith(key(args[1]))).sorted().toList();
             return List.of();

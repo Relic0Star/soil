@@ -8,7 +8,7 @@ import java.util.stream.*;
 public final class BridgeBuild {
     private static final Path DIR = Path.of("plugin-bridge");
     private static final Path OUTPUT = DIR.resolve("build").toAbsolutePath();
-    private static final String RELEASE = "1.20.1-0.1.0";
+    private static final String RELEASE = "1.20.1-0.1.1";
     private static final String RUNTIME = "soil-runtime-" + RELEASE + ".jar";
     private static final String MOD = "soil-plugins-" + RELEASE + ".jar";
     private static final Path CACHE = DIR.resolve("downloads");

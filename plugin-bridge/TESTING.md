@@ -43,6 +43,7 @@ node plugin-bridge/test/integration.mjs .work/soil-regional regional first
 | `regional` | `regional` | 一次请求触发两条独立区域时钟，记录并发、主线程进刻与结果返回。最少两条区域工作线程 |
 | `common` | `common` | Vault、PlaceholderAPI、Player 扩展和进退服插件。换运行名再测一次以验证回访 |
 | `luckperms` | `luckperms` | 以上插件加 LuckPerms，核对原名和别名的双向允许与拒绝 |
+| `forgeperms` | `forgeperms` | 使用 Forge 版 LuckPerms 5.4.102 和它的权限处理器，Vault 选择 SuperPerms，不装 Bukkit 版 LuckPerms |
 | `guard` | `luckperms` | 以上插件加 Clumps、FerriteCore、Jade 和 ModernFix |
 | `worldedit` | `worldedit` | 加载指定 WorldEdit 适配器，修改、撤销、检查 NBT 和掉落物 |
 | `extras` | `extras` | 额外加入 EssentialsX。保留所有异常行，当前应以非零状态退出 |
@@ -55,7 +56,28 @@ node plugin-bridge/test/prepare.mjs $forge .work/soil-mixed mixed
 node plugin-bridge/test/mixed.mjs .work/soil-mixed first
 ```
 
-选择第三方插件组合时，准备脚本只获取 [固定清单](test/plugins.json) 中该组合所需的文件。默认使用 curl 通过 HTTPS 下载，也可将现成插件缓存目录作为 `prepare.mjs` 第四个参数传入，文件名与摘要须完全一致。模组由主项目的 [prepare.mjs](../test/integration/prepare.mjs) 管理。脚本不下载服务端游戏本体，也不将测试插件打入安装器。
+选择第三方插件组合时，准备脚本只获取 [固定清单](test/plugins.json) 中该组合所需的文件。`type` 为 `forge` 的测试依赖放入 `mods/`，Player 扩展放在 PlaceholderAPI 扩展目录。默认使用 curl 通过 HTTPS 下载，也可将现成插件缓存目录作为 `prepare.mjs` 第四个参数传入，文件名与摘要须完全一致。模组由主项目的 [prepare.mjs](../test/integration/prepare.mjs) 管理。脚本不下载服务端游戏本体，也不将测试插件打入安装器。
+
+### 权限组和重启
+
+以下示例使用 **Forge 版 LuckPerms**。先按前面的步骤准备目录并只在测试副本确认 EULA。两轮必须使用同一测试目录和不同的运行名。也可以将 `forgeperms` 都换成 `luckperms`，并选择另一个独立目录，以验证 Bukkit 版。不要将两个版本装在同一目录。
+
+```powershell
+node plugin-bridge/test/prepare.mjs $forge .work/soil-lp-forge forgeperms
+# 阅读 EULA 并在这份测试服确认后再运行
+node plugin-bridge/test/integration.mjs .work/soil-lp-forge forgeperms store group-store
+node plugin-bridge/test/integration.mjs .work/soil-lp-forge forgeperms restore group-restore
+```
+
+第一轮建立仅供验证的权限组，让非 OP 玩家继承测试插件命令的允许和原生节点的拒绝，测试个人拒绝及撤销。第二轮在任何授权操作之前核对上次保留的状态，再移除权限组并验证恢复默认值。如果第一轮中断，请重建这套一次性副本。
+
+### 拒绝错误的映射
+
+单独准备 `bridge` 组合，确认 EULA 后停服运行下列测试。脚本会在临时配置下故意触发 6 次启动失败，测试目录中会留下相应的失败日志。不接受任何对外地址。此时 Minecraft 可能先输出 `Done`，而 Forge 还没完成权限初始化。断言必须看到对应错误和关闭记录，同时不允许出现插件就绪、服务端已启动的测试标记或玩家进入记录。
+
+```powershell
+node plugin-bridge/test/mappings.mjs .work/soil-bridge rejected1
+```
 
 ## 结果判读
 

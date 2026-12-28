@@ -1,6 +1,8 @@
 package dev.soil.forge;
 
 import dev.soil.api.Soil.Decision;
+import dev.soil.api.Soil.PermissionKind;
+import dev.soil.api.Soil.PermissionLink;
 import dev.soil.contract.Bridge;
 import java.io.*;
 import java.nio.file.*;
@@ -26,6 +28,7 @@ final class ForgePermissions {
     private volatile Bridge runtime;
     private boolean active;
     private volatile Set<String> registered=Set.of();
+    private List<PermissionLink> links=List.of();
     void start(ForgeHost host,Bridge runtime) throws IOException {
         this.host=host;
         this.runtime=runtime;
@@ -55,6 +58,7 @@ final class ForgePermissions {
         runtime=null;
         host=null;
         registered=Set.of();
+        links=List.of();
         nodes.clear();
         toBukkit.clear();
         toForge.clear();
@@ -84,6 +88,8 @@ final class ForgePermissions {
     @SuppressWarnings("unchecked")
     void initialized() {
         for(var node:PermissionAPI.getRegisteredNodes()) {
+            if (toForge.containsKey(node.getNodeName().toLowerCase(Locale.ROOT)))
+                throw new IllegalStateException("Mapping shadows native node "+node.getNodeName());
             if (node.getType()!=PermissionTypes.BOOLEAN || node.getDynamics().length!=0) continue;
             String name=node.getNodeName().toLowerCase(Locale.ROOT);
             if (nodes.putIfAbsent(name,(PermissionNode<Boolean>)node)!=null)
@@ -93,15 +99,26 @@ final class ForgePermissions {
         for (var name:nodes.keySet()) snapshot.add(canonical(name));
         snapshot.addAll(toForge.keySet());
         registered=Set.copyOf(snapshot);
+        var view=new ArrayList<PermissionLink>();
+        nodes.forEach((name,node)->{
+            var kind=name.startsWith(PREFIX) ? PermissionKind.EXPORTED :
+                    toBukkit.containsKey(name) ? PermissionKind.MAPPED : PermissionKind.NATIVE;
+            view.add(new PermissionLink(canonical(name),node.getNodeName(),kind));
+        });
+        toForge.forEach((name,target)->{
+            if (!nodes.containsKey(target)) view.add(new PermissionLink(name,target,PermissionKind.UNRESOLVED));
+        });
+        view.sort(Comparator.comparing(PermissionLink::plugin).thenComparing(PermissionLink::forge));
+        links=List.copyOf(view);
         active=true;
         for(var alias:toForge.entrySet()) {
             if (!nodes.containsKey(alias.getValue()))
                 LOG.warn("Permission mapping {} -> {} cannot be resolved and will deny access",alias.getKey(),alias.getValue());
-            if (nodes.containsKey(alias.getKey())) throw new IllegalStateException("Mapping shadows native node "+alias.getKey());
         }
         LOG.info("Active Forge permission handler {} with {} scalar boolean nodes and {} mappings",
                 PermissionAPI.getActivePermissionHandler(),nodes.size(),toForge.size());
     }
+    List<PermissionLink> links() { return links; }
     String mapped(String key) { return toForge.get(key); }
     String canonical(String node) {
         if (node.startsWith(PREFIX)) return node.substring(PREFIX.length());
@@ -113,6 +130,7 @@ final class ForgePermissions {
         return nodes.get(PREFIX+key);
     }
     boolean defined(String key) { return registered.contains(key); }
+    boolean nativeRoute(String key) { return toForge.containsKey(key) || nodes.containsKey(key); }
     String target(String key) {
         var node=node(canonical(key));
         if (node!=null) return node.getNodeName();

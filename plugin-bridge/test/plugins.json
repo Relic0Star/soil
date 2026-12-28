@@ -33,5 +33,11 @@
     "name": "worldedit-bukkit-7.2.20.jar",
     "url": "https://cdn.modrinth.com/data/1u6JkXh5/versions/DfjpjdP5/worldedit-bukkit-7.2.20.jar",
     "sha256": "9638d0b618a7d0171fc9ad5b5716a22ddd251d49c04c411b0d5488081914efb2"
+  },
+  {
+    "name": "LuckPerms-Forge-5.4.102.jar",
+    "type": "forge",
+    "url": "https://cdn.modrinth.com/data/Vebnzrzj/versions/AudvOzqV/LuckPerms-Forge-5.4.102.jar",
+    "sha256": "935beff65a4d248880e004ccb5fc2f1cc5d63d3f24870ff8d472cbefa31016da"
   }
 ]

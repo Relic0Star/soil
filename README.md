@@ -4,7 +4,9 @@
 
 并行任务的临时状态只对执行该任务的工作线程可见。详见[测试进度和限制](docs/VALIDATION.md)。
 
-**可选插件兼容层 0.1.0** 支持部分 Bukkit、Spigot 和 Paper 插件。可用 LuckPerms 管理已接入的 Forge 布尔权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件实测](plugin-bridge/VALIDATION.md)。空服核心默认不安装兼容层。
+**可选插件兼容层 0.1.1** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件实测](plugin-bridge/VALIDATION.md)。空服核心默认不安装兼容层。
+
+**权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.1 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
 
 面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，随包只装 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
@@ -63,7 +65,7 @@
 
 ## 边界与资料
 
-设计参考 [Folia 的区域模型](https://docs.papermc.io/folia/reference/region-logic/)。本项目按 Forge 的生命周期实现，不能加载 Bukkit、Paper 或 Folia 插件。玩家移动、网络和实际世界写入仍依赖服务端或维度线程。维度和直接访问世界的区域任务在阶段末汇合，慢回调仍可拖慢整服。独立时钟用于跟随玩家或普通实体的任务、营火和熔炉的稳定进度、掉落物候选搜索及分离的数据任务。不同线程上的随机数序列和远区事件顺序可能变化。
+设计参考 [Folia 的区域模型](https://docs.papermc.io/folia/reference/region-logic/)。核心按 Forge 生命周期运行。加载已验证的 Bukkit、Spigot 和 Paper 插件需要另装兼容层。面向 Folia 的插件若依赖独立区域的 Bukkit 世界线程语义，仍需单独适配。玩家移动、网络和实际世界写入仍依赖服务端或维度线程。维度和直接访问世界的区域任务在阶段末汇合，慢回调仍可拖慢整服。独立时钟用于跟随玩家或普通实体的任务、营火和熔炉的稳定进度、掉落物候选搜索及分离的数据任务。不同线程上的随机数序列和远区事件顺序可能变化。
 
 - [开服配置、保护条件与排错](docs/OPERATIONS.md)
 - [0.3.7 离线图表](docs/BENCHMARK.html) 和[验证范围](docs/VALIDATION.md)

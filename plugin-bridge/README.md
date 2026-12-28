@@ -1,4 +1,4 @@
-# Soil Plugin Bridge 0.1.0
+# Soil Plugin Bridge 0.1.1
 
 适用于 **Minecraft 1.20.1、Forge 47.4.32、JDK 17 专用服**。从空 Forge 安装开始。模组照常放在 `mods/`，兼容的 Bukkit、Spigot 和 Paper 插件放在 `plugins/`。此模块可选，默认不修改原版服务端文件、Forge 权限处理器或 RegionForge 的并行审查策略。
 
@@ -8,6 +8,8 @@
 - [实测记录](VALIDATION.md)按版本列出已验证功能、失败和限制。
 - [构建和复测](TESTING.md)说明独立测试服、客户端回归和重启验证。
 - [第三方依赖](NOTICE.md)列出来源、安装范围和版本锁定方式。
+
+**从 0.1.0 升级。** 旧版在插件声明有默认允许或附件授权、同时映射目标缺失时，导出的 Forge 节点可能与插件侧判定不一致。0.1.1 让导出解析器复用原生目标和缺失目标的有效判定，并拒绝与整数或动态节点重名的别名。请更新完整桥接模块，停服备份后将旧桥接 JAR 和旧 `soil-libs/` 移出，再安装新版。
 
 ## 安装
 
@@ -33,7 +35,7 @@ java -jar plugin-bridge/build/soil-plugins-installer.jar /srv/minecraft
 ```text
 mods/
   regionforge-1.20.1-0.5.6.jar     使用 Soil 区域调度时安装
-  soil-plugins-1.20.1-0.1.0.jar    桥接模组
+  soil-plugins-1.20.1-0.1.1.jar    桥接模组
 soil-libs/                          安装器管理的运行库
 plugins/                            服主自行选择的可信插件
 config/
@@ -41,7 +43,7 @@ config/
 ```
 
 4. 按原来的 Forge 或 Soil 方式启动。首次启动仍由服主阅读并接受 [Minecraft EULA](https://aka.ms/MinecraftEULA)。客户端不需要安装桥接模块，其他 Forge 模组的客户端要求照旧。测试脚本使用的离线模式只用于回环地址上的一次性副本。
-5. 从服务端控制台执行 `soilplugins` 查看启用和失败的插件。玩家需要 `soil.plugins` 权限。执行 `soilplugins channels` 可查看端点、通道和队列，执行 `soilplugins permission 玩家名 权限节点` 可检查当前在线玩家的权限来源。确认依赖和权限后再开放用户访问。插件和模组的增删都需要完整重启。
+5. 从服务端控制台执行 `soilplugins` 查看启用和失败的插件。玩家需要 `soil.plugins` 权限。执行 `soilplugins channels` 可查看端点、通道和队列，执行 `soilplugins nodes [前缀] [页码]` 检查映射及未解析的节点，执行 `soilplugins permission 玩家名 权限节点` 可检查当前在线玩家的权限来源。确认依赖和权限后再开放用户访问。插件和模组的增删都需要完整重启。
 
 ## 选择权限行为
 

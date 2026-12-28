@@ -99,6 +99,10 @@ final class SenderView {
     private static String key(Object value) { return Descriptor.key(value instanceof Permission p ? p.getName() : (String)value); }
     boolean pluginPermission(String key) {
         if (!connected) return false;
+        // Reuse the effective check when this declaration is also a Forge node
+        // or an alias. The ordinary exported-only case below must not resolve
+        // itself. An unresolved alias must deny even with a Bukkit grant.
+        if (api.host.nativeRoute(key)) return hasPermission(key);
         var decision=api.runtime.explicitPermission(id,key);
         return decision==Decision.UNSET ? permissions().hasPermission(key) : decision==Decision.ALLOW;
     }

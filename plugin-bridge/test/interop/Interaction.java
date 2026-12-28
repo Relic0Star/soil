@@ -24,6 +24,10 @@ public final class Interaction extends JavaPlugin implements Listener {
         });
         Bukkit.getPluginManager().registerEvents(this,this);
         try {
+            if (!endpoint.channels().contains(new Soil.Channel("mod:soilcheck/echo",false)) ||
+                    !endpoint.permissionLinks().contains(new Soil.PermissionLink("soilcheck.denied","soilcheck.denied",Soil.PermissionKind.NATIVE)))
+                throw new AssertionError("Missing native routes");
+            getLogger().info("WITNESS discovered mod channel and permission links");
             String answer=text(endpoint.call("mod:soilcheck/echo",bytes("ready")));
             if (!answer.equals("mod:ready")) throw new AssertionError(answer);
             getLogger().info("WITNESS plugin-to-mod "+answer);

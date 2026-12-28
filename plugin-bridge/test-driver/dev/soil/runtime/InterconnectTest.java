@@ -25,6 +25,10 @@ final class InterconnectTest {
         Files.copy(out.resolve("test-bukkit.jar"),dir.resolve("plugins/bukkit.jar"));
         var host=new BridgeTest(dir) {
             @Override public boolean loadedMod(String name) { return name.equals("soilcheck"); }
+            @Override public List<PermissionLink> permissionLinks() {
+                return java.util.stream.IntStream.range(0,14)
+                        .mapToObj(i->new PermissionLink("case.test"+i,"mod.route"+i,PermissionKind.MAPPED)).toList();
+            }
             @Override public String permissionName(String node) { return node.equals("check.native") ? "check.alias" : node; }
             @Override public String mappedPermission(String key) { return key.equals("check.alias") ? "check.native" : null; }
             @Override public Decision forgePermission(UUID player,String node) {
@@ -44,6 +48,24 @@ final class InterconnectTest {
             var player=Bukkit.getPlayer(host.user);
             var port=Soil.plugin(plugin);
             var mod=Soil.mod("soilcheck");
+            var catalog=port.permissionLinks();
+            host.require(catalog.size()==14 && catalog.equals(mod.permissionLinks()),"same immutable node catalog");
+            fails(UnsupportedOperationException.class,()->catalog.remove(0));
+            var console=new dev.soil.contract.Bridge.Sender(null,s->{},true);
+            var visitor=new dev.soil.contract.Bridge.Sender(host.user,s->{},false);
+            host.require(bridge.diagnostics(new String[]{"nodes"}).size()==13 &&
+                    bridge.diagnostics(new String[]{"nodes","*","2"}).size()==3,"twelve links per page");
+            host.require(bridge.diagnostics(new String[]{"nodes","MOD.ROUTE13"}).get(1)
+                    .equals("  MAPPED plugin=case.test13 forge=mod.route13"),"search Forge names");
+            host.require(bridge.diagnostics(new String[]{"nodes","case.test13"}).size()==2 &&
+                    bridge.diagnostics(new String[]{"nodes","absent"}).size()==1,"filter plugin names");
+            host.require(bridge.diagnostics(new String[]{"nodes","*","0"}).get(0).startsWith("Usage:") &&
+                    bridge.diagnostics(new String[]{"nodes","*","3"}).get(0).contains("out of range"),"page bounds");
+            host.require(bridge.complete(console,"soilplugins",new String[]{"nodes","case.test13"}).equals(List.of("case.test13")) &&
+                    bridge.complete(console,"soilplugins",new String[]{"permission","Example","mod.route13"}).equals(List.of("mod.route13")),
+                    "authorized permission completions");
+            host.require(bridge.complete(visitor,"soilplugins",new String[]{"nodes","case"}).isEmpty() &&
+                    !bridge.command(visitor,"soilplugins",new String[]{"nodes"}),"no node enumeration without permission");
             host.require(port==Soil.plugin(plugin) && port.address().equals("plugin:soilwelcome"),"endpoint identity");
             fails(IllegalArgumentException.class,()->Soil.mod("unknown"));
             fails(IllegalStateException.class,()->Soil.plugin(new Object()));
@@ -95,6 +117,16 @@ final class InterconnectTest {
                 host.require(host.primary() && origin.equals(port.address()),"owner starts async responder");
                 return worker;
             });
+            var published=port.channels();
+            var asyncInfo=new Channel("mod:soilcheck/delayed",true);
+            host.require(published.equals(mod.channels()) && published.contains(asyncInfo) &&
+                    published.contains(new Channel("plugin:soilwelcome/reply",false)),"discover both channel modes");
+            fails(UnsupportedOperationException.class,()->published.remove(0));
+            var ownerOnly=CompletableFuture.runAsync(()->{
+                fails(IllegalStateException.class,port::channels);
+                fails(IllegalStateException.class,port::permissionLinks);
+            });
+            ownerOnly.get(2,TimeUnit.SECONDS);
             fails(IllegalStateException.class,()->port.call("mod:soilcheck/delayed",source));
             var deferred=port.request("mod:soilcheck/delayed",source);
             var ownerDelivery=deferred.thenApply(reply->host.primary() &&
@@ -108,6 +140,7 @@ final class InterconnectTest {
             host.cycle(bridge);
             host.require(ownerDelivery.get(1,TimeUnit.SECONDS) && deferred.join()[0]==27,"owned delivery and copied reply");
             async.close();
+            host.require(!port.channels().contains(asyncInfo) && published.contains(asyncInfo),"channel snapshot detached");
             var never=new CompletableFuture<byte[]>();
             var orphan=mod.listenAsync("delayed",(s,v)->never);
             var pendingStage=port.request("mod:soilcheck/delayed",source);
@@ -204,6 +237,9 @@ final class InterconnectTest {
             host.require(retired.isCancelled() && !bridge.pluginPermission(host.user,"soil.welcome"),"disabled owner blocks exported grant");
             persistent.close();
             host.require(!mod.hasPermission(host.user,"custom.leak"),"disable revokes permission");
+            fails(IllegalStateException.class,port::channels);
+            fails(IllegalStateException.class,port::permissionLinks);
+            host.require(mod.channels().stream().noneMatch(c->c.address().startsWith("plugin:")),"retired channels disappear");
             fails(IllegalStateException.class,()->port.listen("late",(sender,data)->data));
             fails(NoSuchElementException.class,()->mod.call("plugin:soilwelcome/reply",source));
             mod.listenAsync("held",(s,v)->new CompletableFuture<>());

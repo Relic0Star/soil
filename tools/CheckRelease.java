@@ -47,6 +47,14 @@ class CheckRelease {
             }
             if (source) {
                 check(jars.isEmpty(), "Binaries in source");
+                check(entries.containsAll(List.of("plugin-bridge/README.md","plugin-bridge/INTEROP.md",
+                        "plugin-bridge/BridgeBuild.java","plugin-bridge/Install.java","plugin-bridge/dependencies.lock",
+                        "plugin-bridge/contract/dev/soil/api/Soil.java","plugin-bridge/runtime/dev/soil/runtime/Interconnect.java",
+                        "plugin-bridge/forge/src/dev/soil/forge/ForgePermissions.java","plugin-bridge/test/mappings.mjs",
+                        "plugin-bridge/test/integration.mjs","plugin-bridge/test/plugins.json","plugin-bridge/test-results.json")),
+                        "Incomplete optional plugin bridge sources");
+                check(entries.stream().noneMatch(n->n.startsWith("plugin-bridge/build/") ||
+                        n.startsWith("plugin-bridge/downloads/") || n.startsWith("plugin-bridge/lab/")), "Bridge working files in source");
                 check(entries.containsAll(List.of("tools/Build.java","tools/Release.java","tools/installer/Setup.java",
                     "src/main/java/dev/regionforge/RegionForge.java","test/integration/verify.mjs",
                     "src/main/java/dev/regionforge/core/IndependentRegions.java",

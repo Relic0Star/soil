@@ -52,6 +52,11 @@ public final class ModWitness {
     private static String text(byte[] data) { return new String(data,StandardCharsets.UTF_8); }
     @SubscribeEvent public void handler(PermissionGatherEvent.Handler event) { event.addPermissionHandler(EXTERNAL,External::new); }
     @SubscribeEvent public void nodes(PermissionGatherEvent.Nodes event) { event.addNodes(BUILD,GRANTED,DENIED,LIMIT,DYNAMIC); }
+    private static boolean exported(net.minecraft.server.level.ServerPlayer player,String name) {
+        var node=PermissionAPI.getRegisteredNodes().stream()
+                .filter(n->n.getNodeName().equals("soilplugins.bukkit."+name)).findFirst().orElseThrow();
+        return Boolean.TRUE.equals(PermissionAPI.getPermission(player,node));
+    }
     @SubscribeEvent public void starting(ServerStartingEvent event) {
         server=event.getServer();
         endpoint=Soil.mod("soilcheck");
@@ -61,7 +66,10 @@ public final class ModWitness {
         });
         endpoint.listen("alias",(sender,data)->{
             var player=Objects.requireNonNull(server.getPlayerList().getPlayer(UUID.fromString(text(data))));
-            return bytes("forge="+PermissionAPI.getPermission(player,GRANTED));
+            boolean original=PermissionAPI.getPermission(player,GRANTED);
+            if (exported(player,"soil.mapped")!=original || exported(player,"soilcheck.granted")!=original)
+                throw new AssertionError("Exported alias disagrees with native node");
+            return bytes("forge="+original);
         });
         endpoint.listen("check",(sender,data)->{
             var player=Objects.requireNonNull(server.getPlayerList().getPlayer(UUID.fromString(text(data))));
@@ -69,6 +77,11 @@ public final class ModWitness {
                     PermissionAPI.getPermission(player,DYNAMIC,WORLD.createContext("blocked")) ||
                     PermissionAPI.getOfflinePermission(new UUID(0,77),LIMIT)!=37)
                 throw new AssertionError("Dynamic contexts or offline integer permission changed");
+            if (exported(player,"soil.missing")) throw new AssertionError("Export allowed unresolved permission mapping");
+            boolean original=PermissionAPI.getPermission(player,GRANTED);
+            if (exported(player,"soil.mapped")!=original || exported(player,"soilcheck.granted")!=original)
+                throw new AssertionError("Exported declaration disagrees with native grant");
+            LOG.info("WITNESS exports follow native and unresolved mappings");
             LOG.info("WITNESS dynamic context and offline integer intact");
             var exported=PermissionAPI.getRegisteredNodes().stream()
                     .filter(n->n.getNodeName().equals("soilplugins.bukkit.soilcheck.exported")).findFirst().orElseThrow();
@@ -77,6 +90,11 @@ public final class ModWitness {
         });
     }
     @SubscribeEvent public void started(ServerStartedEvent event) {
+        if (!endpoint.channels().contains(new Soil.Channel("plugin:soilinterop/reply",false)) ||
+                !endpoint.permissionLinks().contains(new Soil.PermissionLink("soilcheck.exported",
+                        "soilplugins.bukkit.soilcheck.exported",Soil.PermissionKind.EXPORTED)))
+            throw new AssertionError("Missing plugin routes");
+        LOG.info("WITNESS discovered plugin channel and exported node");
         endpoint.request("plugin:soilinterop/reply",bytes("ready")).whenComplete((data,error)->{
             if (error!=null) LOG.error("WITNESS failed reply",error);
             else LOG.info("WITNESS mod-to-plugin {} primary={}",text(data),server.isSameThread());

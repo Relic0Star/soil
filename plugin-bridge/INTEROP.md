@@ -53,7 +53,36 @@ soilplugins permission TestPlayer myplugin.build
 
 诊断输出中的 `effective` 是插件侧最终值，`explicit` 是附件、权限插件委托或显式权限源返回的三态结果，`forge` 是当前 Forge 处理器的结果。`target` 显示命中的原生节点，`handler` 是活动处理器。撤销授权会回到现有策略和节点默认值，未必为 `false`。不同上下文、组继承和 OP 身份都可能影响结果。
 
+### 5. 查看已注册的权限
+
+用 `soilplugins nodes` 列出第一页。`soilplugins nodes myplugin.` 按插件名或 Forge 节点前缀过滤，`soilplugins nodes * 2` 查看第二页。每页 12 条，控制台或具有 `soil.plugins` 权限的玩家可以查看。列表显示启动时的注册关系，不能代替某个玩家的实际权限判定。
+
+| 标记 | 含义 |
+| --- | --- |
+| `NATIVE` | Forge 提供的普通布尔节点 |
+| `MAPPED` | 通过配置建立了插件名称与原生节点的对应关系 |
+| `EXPORTED` | 插件声明导出的 Forge 节点，查询默认值时检查声明者是否仍启用 |
+| `UNRESOLVED` | 目标缺失、类型不符或需要动态参数，别名查询拒绝。修正配置或模组版本后重启 |
+
+一个插件名可以同时有导出项和映射项。比如 `myplugin.build` 映射到 `examplemod.build` 且在插件中有声明，列表会显示两条路径。用 `soilplugins permission TestPlayer myplugin.build` 核对最终判定。若外部 Forge 权限处理器显式决定导出节点的值，它可以不调用默认解析器，请同时核对该处理器的规则。
+
+### 6. 已有 Forge 版 LuckPerms 的服务器
+
+在独立测试服验证过 [LuckPerms Forge 5.4.102](https://modrinth.com/plugin/luckperms/version/AudvOzqV)。将该版本放入 `mods/`，保留它的 `luckperms:permission_handler` 处理器。不要同时安装 Bukkit 版 LuckPerms。通过 `soilplugins nodes myplugin.` 找到实际导出名。下面的例子假设插件声明了 `myplugin.build`，没有同名原生节点或别名映射。
+
+```text
+lp user TestPlayer permission set soilplugins.bukkit.myplugin.build true
+soilplugins permission TestPlayer myplugin.build
+lp user TestPlayer permission set soilplugins.bukkit.myplugin.build false
+soilplugins permission TestPlayer myplugin.build
+lp user TestPlayer permission unset soilplugins.bukkit.myplugin.build
+```
+
+若已映射到原生节点，应管理映射目标 `examplemod.build`。Bukkit 版和 Forge 版使用独立的数据与加载流程，安装器不会迁移用户或合并授权。试验中的 Vault 在只安装 Forge 版时显示 SuperPerms，经 Bukkit 查询读到 Forge 结果。不要据此假定 Vault 经济或 Bukkit 版 LuckPerms API 已经可用。
+
 ## 权限判定细节
+
+从 0.1.1 起，导出节点若同时有别名映射或同名的普通 Forge 布尔节点，其默认解析器也会检查该目标，缺失目标不会因插件默认权限或附件允许而放行。映射左侧不能覆盖 Forge 已注册的任何节点，包括整数和带动态参数的节点。
 
 - 在 Soil 的显式查询中，任一来源拒绝都优先于允许。若有映射，两边名称都参与查询。`UNSET` 表示该来源没有决定。权限源抛错或递归查询同一节点时拒绝。
 - 插件侧先检查显式拒绝。命中 Forge 节点时以选定 Forge 处理器的结果为准。没有 Forge 节点时才使用剩余显式允许或 Bukkit 默认权限。未切换处理器时，插件的一条允许不会覆盖 Forge 的拒绝。
@@ -63,11 +92,11 @@ soilplugins permission TestPlayer myplugin.build
 
 ## 开发者接入
 
-构建产物 `soil-plugin-api-1.20.1-0.1.0.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
+构建产物 `soil-plugin-api-1.20.1-0.1.1.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
 
 ```groovy
 dependencies {
-    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.0.jar')
+    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.1.jar')
 }
 ```
 
@@ -108,6 +137,25 @@ void hello() {
 ```
 
 模组持有本次启动的 `port` 时，可以反向调用 `port.request("plugin:myplugin/version", new byte[0])`。监听返回可关闭的 `Soil.Subscription`，可在服务端线程提前解除。停用插件或停服后旧端点失效，重新启用要取得新端点。
+
+### 发现通道和映射
+
+0.1.1 新增两个服务端线程查询方法。启动完成后，两端拿到的都是不可变列表，不含插件实例、权限处理器对象或玩家信息。`channels()` 每次查询当前存在的通道。`permissionLinks()` 返回本次启动建立的关系。插件被禁用后，已注册权限仍可能出现在列表中，默认解析器会重新核验声明者。
+
+```java
+for (Soil.Channel route : port.channels()) {
+    String address = route.address();
+    boolean requiresRequest = route.deferred();
+    // deferred 为 true 时只能使用 request。普通通道也可以用 request。
+}
+for (Soil.PermissionLink link : port.permissionLinks()) {
+    if (link.kind() == Soil.PermissionKind.UNRESOLVED) {
+        getLogger().warning(link.plugin() + " -> " + link.forge());
+    }
+}
+```
+
+通道可在查询后被关闭，应处理 `request` 的失败和取消。需要这两项接口的组件应声明最低桥接版本 0.1.1。原有 `listen`、`call`、`request` 和权限查询签名不变。
 
 ### 让模组返回区域计算结果
 

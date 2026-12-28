@@ -282,6 +282,24 @@ public final class PluginRuntime extends Events implements Bridge {
         owner();
         if (args.length==0) return status();
         if (args.length==1 && args[0].equalsIgnoreCase("channels")) return bus.status();
+        if (args[0].equalsIgnoreCase("nodes")) {
+            String prefix=args.length<2 || args[1].equals("*") ? "" : Descriptor.key(args[1]);
+            if (args.length>3 || !prefix.matches("[a-z0-9_.:/-]{0,256}") ||
+                    (args.length==3 && !args[2].matches("[1-9][0-9]{0,5}")))
+                return List.of("Usage: /soilplugins nodes [prefix | *] [page]");
+            int page=args.length==3 ? Integer.parseInt(args[2]) : 1;
+            var matches=host.permissionLinks().stream().filter(link->link.plugin().startsWith(prefix) ||
+                    Descriptor.key(link.forge()).startsWith(prefix)).toList();
+            int pages=Math.max(1,(matches.size()+11)/12);
+            if (page>pages) return List.of("Soil nodes page out of range: 1-"+pages);
+            var lines=new ArrayList<String>();
+            lines.add("Soil nodes="+matches.size()+" page="+page+"/"+pages+" handler="+host.permissionHandler());
+            for (int i=(page-1)*12;i<Math.min(matches.size(),page*12);i++) {
+                var link=matches.get(i);
+                lines.add("  "+link.kind()+" plugin="+link.plugin()+" forge="+link.forge());
+            }
+            return List.copyOf(lines);
+        }
         if (args.length==3 && args[0].equalsIgnoreCase("permission") &&
                 args[1].matches("[A-Za-z0-9_]{1,16}") && args[2].matches("[A-Za-z0-9_*.:/-]{1,256}")) {
             var player=Bukkit.getPlayerExact(args[1]);
@@ -293,7 +311,7 @@ public final class PluginRuntime extends Events implements Bridge {
                     " explicit="+explicitPermission(id,key)+" forge="+host.forgePermission(id,key),
                     "  plugin="+key+" target="+host.permissionTarget(key)+" handler="+host.permissionHandler());
         }
-        return List.of("Usage: /soilplugins [channels | permission <online player> <node>]");
+        return List.of("Usage: /soilplugins [channels | nodes [prefix | *] [page] | permission <online player> <node>]");
     }
     @Override public boolean allowed(UUID id,boolean admin,String label) {
         if (!primary() || closed || (id==null && !admin)) return false;

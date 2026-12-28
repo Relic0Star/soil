@@ -9,3 +9,9 @@ commands:
 permissions:
   soilcheck.exported:
     default: op
+  soil.missing:
+    default: true
+  soil.mapped:
+    default: false
+  soilcheck.granted:
+    default: false

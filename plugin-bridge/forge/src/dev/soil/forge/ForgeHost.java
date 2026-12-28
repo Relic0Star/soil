@@ -49,6 +49,8 @@ final class ForgeHost implements Bridge.Host {
     public boolean loadedMod(String id) { return ModList.get().isLoaded(id); }
     public Decision forgePermission(UUID player,String node) { owner();return permissions.resolve(player,node); }
     public boolean forgeNode(String node) { return permissions.defined(node); }
+    public boolean nativeRoute(String node) { owner();return permissions.nativeRoute(node); }
+    public List<dev.soil.api.Soil.PermissionLink> permissionLinks() { owner();return permissions.links(); }
     public String permissionTarget(String node) { owner();return permissions.target(node); }
     public String permissionHandler() { owner();return permissions.handler(); }
     public String permissionName(String node) { return permissions.canonical(node); }

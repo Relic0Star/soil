@@ -1,5 +1,6 @@
 package dev.soil.api;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -15,6 +16,11 @@ public final class Soil {
     public static final int API_VERSION=1;
     public static final int MAX_BYTES=65_536;
     public enum Decision { ALLOW, DENY, UNSET }
+    /** Describes a live registration, without exposing the owner or listener. */
+    public record Channel(String address,boolean deferred) {}
+    public enum PermissionKind { NATIVE, EXPORTED, MAPPED, UNRESOLVED }
+    /** Startup routing information. This never asserts that a player is authorized. */
+    public record PermissionLink(String plugin,String forge,PermissionKind kind) {}
     @FunctionalInterface public interface Handler {
         /** Runs on the server thread. sender is "mod:modid" or "plugin:lowercase-name". */
         byte[] handle(String sender,byte[] data) throws Exception;
@@ -29,6 +35,10 @@ public final class Soil {
     }
     public interface Endpoint {
         String address();
+        /** Immutable channel snapshot. Server thread only. Registration can change after this call. */
+        List<Channel> channels();
+        /** Scalar Forge routes and configured aliases. Server thread only, no user data. */
+        List<PermissionLink> permissionLinks();
         /** Registers address() + "/" + channel. Server thread only. */
         Subscription listen(String channel,Handler handler);
         /** For delayed replies, such as independent region jobs. Only request() may target these routes.

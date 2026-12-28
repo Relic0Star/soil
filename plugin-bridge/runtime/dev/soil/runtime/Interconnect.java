@@ -92,6 +92,17 @@ final class Interconnect implements Connector,AutoCloseable {
         }
         private void check() { if (!active) throw new IllegalStateException("Endpoint is closed: "+id); }
         public String address() { return id; }
+        public List<Channel> channels() {
+            runtime.owner();
+            check();
+            return routes.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                    .map(e->new Channel(e.getKey(),e.getValue().async!=null)).toList();
+        }
+        public List<PermissionLink> permissionLinks() {
+            runtime.owner();
+            check();
+            return runtime.host.permissionLinks();
+        }
         public Subscription listen(String channel,Handler handler) {
             return register(channel,new Route(this,Objects.requireNonNull(handler),null));
         }

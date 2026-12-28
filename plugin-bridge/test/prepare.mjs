@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const [base,output,mode='bridge',cachePath]=process.argv.slice(2);
-assert.ok(base&&output&&['bridge','default','external','regional','common','luckperms','worldedit','extras','guard','mixed'].includes(mode),
+assert.ok(base&&output&&['bridge','default','external','regional','common','luckperms','forgeperms','worldedit','extras','guard','mixed'].includes(mode),
     'node plugin-bridge/test/prepare.mjs <Forge> <new folder> <profile> [plugin jar cache]');
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const moduleRoot=path.join(root,'plugin-bridge');
@@ -22,13 +22,14 @@ function run(cmd,args) {
     if (r.error) throw r.error;
     assert.equal(r.status,0,cmd+' failed');
 }
-function pluginFile(name) {
+function pluginFile({name,type}) {
+    if (type==='forge') return mode==='forgeperms';
     if (/^worldedit-bukkit-/.test(name)) return ['worldedit','extras','mixed'].includes(mode);
     if (/^EssentialsX-/.test(name)) return mode==='extras';
     if (/^LuckPerms-/.test(name)) return ['guard','luckperms','mixed'].includes(mode);
-    return ['common','guard','luckperms','mixed'].includes(mode);
+    return ['common','guard','luckperms','forgeperms','mixed'].includes(mode);
 }
-const selections=manifest.filter(e=>pluginFile(e.name));
+const selections=manifest.filter(pluginFile);
 function verify(filename,expected) {
     assert.ok(fs.lstatSync(filename).isFile());
     const sha=crypto.createHash('sha256').update(fs.readFileSync(filename)).digest('hex');
@@ -52,7 +53,7 @@ for(const e of selections) {
         }
     }
     verify(pathToJar,e.sha256);
-    selected.push([e.name,pathToJar]);
+    selected.push([e.name,pathToJar,e.type]);
 }
 const mods=['test-soilcheck.jar'];
 if (mode==='regional') mods.push('test-region-roundtrip.jar');
@@ -67,8 +68,9 @@ for (const kind of ['bukkit','spigot','paper','interop']) {
     const name='test-'+kind+'.jar';
     fs.copyFileSync(path.join(artifacts,name),path.join(test,'plugins',name),fs.constants.COPYFILE_EXCL);
 }
-for (const [name,source] of selected) {
-    const dest=path.join(test,'plugins',name.startsWith('Expansion-')?'PlaceholderAPI/expansions':'');
+for (const [name,source,type] of selected) {
+    const dest=type==='forge'?path.join(test,'mods'):
+        path.join(test,'plugins',name.startsWith('Expansion-')?'PlaceholderAPI/expansions':'');
     fs.mkdirSync(dest,{recursive:true});
     fs.copyFileSync(source,path.join(dest,name),fs.constants.COPYFILE_EXCL);
 }
