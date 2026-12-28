@@ -3,7 +3,7 @@
     "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
     "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
     "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
-    "regionforge-1.20.1-0.3.8.jar": "d0087a1093c5860a7abc39848324cad65c04f216b71617dfb13becaa2149639a"
+    "regionforge-1.20.1-0.3.9.jar": "7e127b0568a2991441da4f23f750b37c909a0e67bf5ab2b03e8ddc34892745c7"
   },
   "mode": "guard",
   "observations": [
@@ -88,31 +88,31 @@
     "health": [
       {
         "window": 100,
-        "samples": 29,
+        "samples": 24,
         "gaps": 0,
         "tps": 20,
-        "intervalMs": 49.18,
-        "intervalP95": 86.24,
-        "intervalMax": 155.11,
-        "intervalOver100": 1,
-        "workMs": 22.46,
-        "workP95": 85.59,
-        "workMax": 141.16,
-        "workOver50": 3
+        "intervalMs": 49.38,
+        "intervalP95": 58.96,
+        "intervalMax": 98.84,
+        "intervalOver100": 0,
+        "workMs": 14.98,
+        "workP95": 38.76,
+        "workMax": 90.64,
+        "workOver50": 1
       },
       {
         "window": 1200,
-        "samples": 29,
+        "samples": 24,
         "gaps": 0,
         "tps": 20,
-        "intervalMs": 49.18,
-        "intervalP95": 86.24,
-        "intervalMax": 155.11,
-        "intervalOver100": 1,
-        "workMs": 22.46,
-        "workP95": 85.59,
-        "workMax": 141.16,
-        "workOver50": 3
+        "intervalMs": 49.38,
+        "intervalP95": 58.96,
+        "intervalMax": 98.84,
+        "intervalOver100": 0,
+        "workMs": 14.98,
+        "workP95": 38.76,
+        "workMax": 90.64,
+        "workOver50": 1
       }
     ]
   },
@@ -131,28 +131,28 @@
         "samples": 100,
         "gaps": 0,
         "tps": 20,
-        "intervalMs": 49.98,
-        "intervalP95": 51.2,
-        "intervalMax": 51.52,
+        "intervalMs": 50,
+        "intervalP95": 51.38,
+        "intervalMax": 51.57,
         "intervalOver100": 0,
-        "workMs": 3.65,
-        "workP95": 10.31,
-        "workMax": 15.44,
+        "workMs": 3.46,
+        "workP95": 7.45,
+        "workMax": 14.86,
         "workOver50": 0
       },
       {
         "window": 1200,
-        "samples": 215,
+        "samples": 207,
         "gaps": 0,
         "tps": 20,
-        "intervalMs": 49.89,
-        "intervalP95": 54.07,
-        "intervalMax": 195.25,
-        "intervalOver100": 2,
-        "workMs": 8.13,
-        "workP95": 20.3,
-        "workMax": 184.46,
-        "workOver50": 4
+        "intervalMs": 49.93,
+        "intervalP95": 51.53,
+        "intervalMax": 120.01,
+        "intervalOver100": 1,
+        "workMs": 5.94,
+        "workP95": 12.14,
+        "workMax": 113.59,
+        "workOver50": 2
       }
     ]
   },

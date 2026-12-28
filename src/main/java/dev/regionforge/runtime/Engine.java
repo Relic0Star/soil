@@ -66,7 +66,9 @@ public final class Engine implements AutoCloseable {
     private final LongAdder fastPackets = new LongAdder(), fastPacketBytes = new LongAdder();
     private final LongAdder sectionQueries = new LongAdder();
     private final StartupCheck walkWitness = new StartupCheck();
-    private volatile boolean permitWalk, permitDry, permitSupport;
+    private volatile boolean permitWalk, permitDry, permitSupport, permitDelta;
+    private final LongAdder watchStayed = new LongAdder(), watchShifted = new LongAdder(),
+            watchChanged = new LongAdder(), watchSkipped = new LongAdder();
     private final StartupCheck supportCheck = new StartupCheck();
     private final LongAdder supportFast = new LongAdder(), supportRegional = new LongAdder(),
             supportFallback = new LongAdder();
@@ -111,6 +113,7 @@ public final class Engine implements AutoCloseable {
         permitSections = settings.sectionQueries();
         permitFastPackets = settings.fastPackets();
         permitCenterFirst = settings.centerFirst();
+        permitDelta = settings.chunkDelta();
         vanillaOrbs = !ModList.get().isLoaded("clumps");
         compatibility = ModReview.evaluate(settings);
         regions = new BarrierPool("RegionForge-Region", settings.workers(), SidedThreadGroups.SERVER);
@@ -262,6 +265,17 @@ public final class Engine implements AutoCloseable {
     }
     private boolean hopperPolicy() {
         return machinePolicy() && settings.hopperTransfers() && compatibility.allows(HOPPERS);
+    }
+    public boolean watchDelta() {
+        return vanillaTracking && permitDelta && enabled && !closed.get();
+    }
+    public void recordWatch(int changed, int skipped) {
+        if (changed == 0) watchStayed.increment();
+        else {
+            watchShifted.increment();
+            watchChanged.add(changed);
+        }
+        watchSkipped.add(skipped);
     }
     public boolean centerFirst() {
         return vanillaTracking && permitCenterFirst && enabled && !closed.get();
@@ -505,6 +519,7 @@ public final class Engine implements AutoCloseable {
         permitSections = mode.equals("auto") && settings.sectionQueries();
         permitFastPackets = mode.equals("auto") && settings.fastPackets();
         permitCenterFirst = mode.equals("auto") && settings.centerFirst();
+        permitDelta = mode.equals("auto") && settings.chunkDelta();
         permitActors = mode.equals("auto") && settings.entityTicks();
         permitCallbacks = mode.equals("auto") && settings.scheduledCallbacks();
         permitRandom = mode.equals("auto") && settings.randomTicks();
@@ -550,6 +565,9 @@ public final class Engine implements AutoCloseable {
                 + " cropTicks=" + cropTicks.sum() + " soilTicks=" + soilTicks.sum() + " grassTicks=" + grassTicks.sum()
                 + " randomOwnerCalls=" + randomCalls.sum());
         result.add("leaseChunkHits=" + chunkHits.sum() + " leaseChunkMisses=" + chunkMisses.sum());
+        result.add("watchDelta=" + watchDelta() + " watchStayed=" + watchStayed.sum()
+                + " watchShifted=" + watchShifted.sum() + " watchChanged=" + watchChanged.sum()
+                + " watchSkipped=" + watchSkipped.sum());
         result.add("centerFirst=" + centerFirst() + " orderedTransfers=" + orderedTransfers.sum() + " orderedChunks=" + orderedChunks.sum());
         result.add("fastPacketCompression=" + fastPackets() + " fastPackets=" + fastPackets.sum() + " fastPacketBytes=" + fastPacketBytes.sum());
         result.add("smallSectionQueries=" + sectionQueries() + " sectionQueries=" + sectionQueries.sum());

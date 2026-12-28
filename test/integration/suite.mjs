@@ -10,13 +10,13 @@ import {cases} from './cases.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const root=path.resolve(here,'../..');
-const [base='.work',prefix='r38',...only]=process.argv.slice(2);
+const [base='.work',prefix='r39',...only]=process.argv.slice(2);
 const folder=fs.realpathSync(base);
 const all=cases(prefix);
 assert.ok(only.every(id=>all.some(c=>c.id===id)),'Unknown case name');
 const todo=all.filter(c=>!only.length||only.includes(c.id));
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const mod='regionforge-1.20.1-0.3.8.jar', fixture='regionforgeprobe.jar';
+const mod='regionforge-1.20.1-0.3.9.jar', fixture='regionforgeprobe.jar';
 const digest=hash(path.join(root,'build',mod));
 const probe=hash(path.join(root,'build',fixture));
 const dirs=new Map();

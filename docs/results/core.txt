@@ -16,6 +16,7 @@ PASS 50,000 changing entity batches, paired timing, outliers, stale choices and 
 PASS 60,000 path neighborhoods, 274,625 section positions and parallel startup checks
 PASS 100,000 supporting-block footprints, negative edges, padding and non-finite boxes
 PASS cancellation without owner polling, shutdown inside a wave, finite simulations, pause and resume, persistent 20 Hz region residents, blocked neighbours, ABA migration, lifecycle, 12,000 moves and 5,000 campfires
+PASS 7,128 translated watch windows, both signs, 33 radii, all nine moves, exact order
 PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation
 PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges
 PASS 120,000 AI target searches, ties, vertical distance, invisibility and unbounded ranges
@@ -25,4 +26,4 @@ PASS original entity data entries, writer fallback, publication and per-entity i
 PASS 30,720 tracking windows, range exits, viewer collisions, late pairs and order
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
-PASS 13012493 assertions
+PASS 13634620 assertions

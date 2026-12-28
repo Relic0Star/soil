@@ -1,5 +1,5 @@
 // A reproducible set of experiments. Paths are relative to the test workspace.
-export function cases(prefix='r38') {
+export function cases(prefix='r39') {
     if (!/^[a-z0-9-]{1,30}$/.test(prefix)) throw Error('Invalid test profile prefix');
     const all=[];
     const add=(id,fixture,script,mode,options=[],audit=null) => {
@@ -37,6 +37,10 @@ export function cases(prefix='r38') {
         add(id,fixture,'crossover',mode,[String(n),'--dispatch'],'crossover');
     add('cpu','v2-main','cpu','auto');
     add('cpu-guard','v2-api','cpu','guard');
+    add('watch','v2-main','watch','auto');
+    add('watch-off','v2-nodelta','watch','disabled');
+    add('watch-guard','v2-api','watch','guard');
+    add('watch-base','clean','watch','baseline');
     add('support','v2-main','support','auto');
     add('support-off','v2-nosupport','support','disabled');
     add('support-guard','v2-api','support','guard');

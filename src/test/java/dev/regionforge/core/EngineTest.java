@@ -37,6 +37,7 @@ public final class EngineTest {
         assertions += new SectionOrderTest().run();
         assertions += new PacketModeTest().run();
         assertions += new LandingOrderTest().run();
+        assertions += new ChunkDeltaTest().run();
         assertions += new BlockPagesTest().run();
         System.out.println("PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation");
         System.out.println("PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges");
@@ -338,6 +339,10 @@ public final class EngineTest {
         var timedDispatch = new Properties();
         timedDispatch.setProperty("adaptive-entity-batches","true");
         check(Settings.parse(timedDispatch,8).adaptiveDispatch(),"enable entity timing");
+        check(a.chunkDelta() && !Settings.disabled().chunkDelta(), "watch delta defaults");
+        Properties stockMove = new Properties();
+        stockMove.setProperty("chunk-watch-delta","false");
+        check(!Settings.parse(stockMove,8).chunkDelta(), "watch delta override");
         check(a.supportLookup() && !Settings.disabled().supportLookup(), "support search default");
         Properties stockSupport = new Properties();
         stockSupport.setProperty("supporting-block-search","false");
@@ -369,7 +374,7 @@ public final class EngineTest {
         check(!Settings.parse(tracking, 8).fastTracking(), "tracking is independently switchable");
         check(!Settings.disabled().circuits() && !Settings.disabled().randomTicks(), "disabled live callbacks");
         for (String key : List.of("entity-ticks","idle-villagers","independent-tasks","independent-item-merges","independent-furnaces",
-                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish","supporting-block-search")) {
+                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish","supporting-block-search","chunk-watch-delta")) {
             p.clear(); p.setProperty(key,"unsafe");
             expect(IllegalArgumentException.class,()->Settings.parse(p,8));
         }

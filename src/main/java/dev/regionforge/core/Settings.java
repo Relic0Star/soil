@@ -13,12 +13,12 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
                        boolean entityTicks, int minEntities, boolean independentTasks, boolean itemMerges, int minMergeItems,
                        boolean scheduledCallbacks, int minCallbacks, boolean independentFurnaces, boolean idleVillagers,
                        boolean randomTicks, int minRandomTicks, boolean circuits, boolean hopperTransfers, boolean fastTracking, boolean trackingWindow, boolean entityDataIndex, boolean goalPlayerFilter,
-                       boolean settledPoiReads, boolean leaseChunkCache, boolean playerClocks, boolean campfireClocks, boolean entityClocks, boolean sectionQueries, boolean fastPackets, boolean centerFirst, boolean blockEntityClocks, boolean blockPages, boolean ownerBatching, boolean spawnCandidates, boolean adaptiveDispatch, boolean walkNeighbours, boolean emptyFluidFinish, boolean supportLookup,
+                       boolean settledPoiReads, boolean leaseChunkCache, boolean playerClocks, boolean campfireClocks, boolean entityClocks, boolean sectionQueries, boolean fastPackets, boolean centerFirst, boolean blockEntityClocks, boolean blockPages, boolean ownerBatching, boolean spawnCandidates, boolean adaptiveDispatch, boolean walkNeighbours, boolean emptyFluidFinish, boolean supportLookup, boolean chunkDelta,
                        Compatibility.Review review) {
     private static final Pattern MOD_ID = Pattern.compile("[a-z][a-z0-9_]{1,63}");
     private static final Set<String> BUILT_INS = Set.of("minecraft", "forge", "regionforge");
     public static final String DEFAULTS = """
-            # RegionForge 0.3.8 / Forge 1.20.1. Restart after changing this file.
+            # RegionForge 0.3.9 / Forge 1.20.1. Restart after changing this file.
             # 0 = choose from CPU count. 1 disables parallel region preparation.
             enabled=true
             workers=0
@@ -120,6 +120,9 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
             # Visit the same destination chunks center-first on distant moves only.
             # Fallback for safe/off or any third-party mod. No extra load ticket.
             center-first-transfers=true
+            # Retain the original player, ticket and entity handling. Only
+            # visit chunks that enter or leave a view after a small move.
+            chunk-watch-delta=true
             # Decode frequently read, unmodified vanilla block states lazily.
             # Maximum 512 pages. Retire on palette write, resize or read.
             block-page-cache=true
@@ -184,7 +187,7 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
                 flag(p,"center-first-transfers",true), flag(p,"block-entity-clocks",true), flag(p,"block-page-cache",true), flag(p,"owner-batching",true),
                 flag(p,"spawn-player-filter",true), flag(p,"adaptive-entity-batches",false),
                 flag(p,"walk-neighbour-filter",true), flag(p,"empty-fluid-finish",true),
-                flag(p,"supporting-block-search",true), Compatibility.Review.parse(p));
+                flag(p,"supporting-block-search",true), flag(p,"chunk-watch-delta",true), Compatibility.Review.parse(p));
     }
     public SortedSet<String> untrusted(Collection<String> installed) {
         var rest = new TreeSet<>(installed);
@@ -193,7 +196,7 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
         return Collections.unmodifiableSortedSet(rest);
     }
     public static Settings disabled() {
-        return new Settings(false, 1, 4, 8, 256, false, false, 1, Set.of(), false, 96, false, false, 8, false, false, 8, false, 64, false, false, false, 16, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, Compatibility.Review.strict());
+        return new Settings(false, 1, 4, 8, 256, false, false, 1, Set.of(), false, 96, false, false, 8, false, false, 8, false, 64, false, false, false, 16, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, Compatibility.Review.strict());
     }
     private static int integer(Properties p, String key, int fallback, int min, int max) {
         int i;

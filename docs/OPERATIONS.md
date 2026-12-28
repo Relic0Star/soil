@@ -1,4 +1,4 @@
-# RegionForge 0.3.8 运维说明
+# RegionForge 0.3.9 运维说明
 
 ## 第一次开服
 
@@ -65,6 +65,8 @@
 | `serialSamples`、`parallelSamples` | 串行、并行各自参与比较的真实批次数。每一批只执行一次 |
 | `serialChoices`、`parallelChoices` | 比较结束后选择各执行方式的累计次数，包括重新采样的结果 |
 | `serialRuns`、`parallelRuns` | 选定后按该决策实际执行的批次数，不含采样和未达门槛的批次 |
+| `watchDelta`、`watchStayed`、`watchShifted` | 是否启用增量更新、累计跳过整片视野检查的原区块内移动次数、累计按视野变化更新的相邻区块移动次数 |
+| `watchChanged`、`watchSkipped` | 累计交给原逻辑处理的进出视野区块数和略过的无变化区块数。均为服务端检查数，不能当作网络发包数 |
 | `supportLookup`、`supportVerified`、`supportHealthy` | 是否开启脚下支撑查找、已与原查找逐项比对的次数和核对状态。前 128 次候选均返回原结果。任一次不一致时立即停用，直到重启 |
 | `supportFast`、`supportRegional`、`supportFallback` | 累计走简化查找的次数、其中在区域线程的次数和因边界或方块形状回到原查找的次数 |
 | `fluidFinish`、`dryFinishes`、`regionalDry` | 是否允许缩短空流体表处理、累计命中次数和其中在区域线程上的次数。仍会检测流体和施加水流 |
@@ -136,6 +138,7 @@
 | `settled-poi-reads` | true | 仅在区域工作线程持有当前世界的读锁、距离图无待处理项时读取原版距离。图更新、兴趣点票据、区段加载继续由维度线程处理。关闭后恢复上一版带版本校验的区域查询 |
 | `spawn-player-filter` | true | 限空 Forge 加 RegionForge、auto 模式、当前维度的 4 至 64 名原版玩家。进入或离开时清空索引，水平任一轴移动超过 8 格时重建。保留原版顺序、旁观者判断和严格小于 128 格的水平距离条件 |
 | `adaptive-entity-batches` | false | 限空 Forge 加 RegionForge。先遵守 `min-entities` 和全部兼容限制。按负载分组各比较 16 对真实批次，至少赢 10 对且并行每单位权重的耗时中位数低 5% 以上才继续并行。600 刻后重新比较，退出自动模式后清空选择 |
+| `chunk-watch-delta` | true | 仅自动模式和无其他模组时，减少原区块及相邻区块移动时的无变化检查。任一水平方向跨两个或更多区块时不做增量处理 |
 | `supporting-block-search` | true | 仅自动模式和无其他模组时，对单区块内的普通满方块缩小查找范围。保留移动、碰撞处理与第二次查找 |
 | `empty-fluid-finish` | true | 只在空 Forge 加 RegionForge 时，跳过流体表为空的两次遍历。接触水或岩浆时执行原处理 |
 | `walk-neighbour-filter` | true | 仅空 Forge 加 RegionForge。缩减步行寻路同一区块段内的重复相邻检查，保留原版水、火及危险方块处理 |

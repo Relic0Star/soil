@@ -74,7 +74,7 @@ async function run(restart){
         const current={restart,startMs:Date.now()-start};
         const info=await batch(['forge mods',...(bypass?[]:['regionforge status']),'seed','gamerule doMobSpawning false',
             'forceload add 0 0','execute in minecraft:the_nether run forceload add 0 0']);
-        assert.match(info,/regionforge \(0\.3\.8\)/);
+        assert.match(info,/regionforge \(0\.3\.9\)/);
         assert.ok(info.includes('Seed: ['+testSeed+']'),'launcher lost the requested seed');
         current.observedSeed=testSeed;
         if(bypass)assert.match(text,/Forge-only boot: RegionForge mixins and worker pools disabled/);

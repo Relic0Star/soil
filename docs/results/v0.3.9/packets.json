@@ -1,0 +1,110 @@
+{
+  "mode": "auto",
+  "world": "rf-packets-r39u-packets",
+  "profile": "r39u-packets",
+  "mods": [
+    "regionforge-1.20.1-0.3.9.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.9.jar": "7e127b0568a2991441da4f23f750b37c909a0e67bf5ab2b03e8ddc34892745c7"
+  },
+  "runs": [
+    {
+      "players": 2,
+      "verified": [
+        16,
+        16
+      ],
+      "chunks": [
+        545,
+        545
+      ],
+      "proof": [
+        {
+          "option": "auto",
+          "chunk": 32,
+          "packets": 22,
+          "bytes": 300594,
+          "transfers": 2,
+          "visits": 218,
+          "counts": [
+            [
+              109,
+              0,
+              1
+            ],
+            [
+              109,
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "option": "safe",
+          "chunk": -32,
+          "packets": 0,
+          "bytes": 0,
+          "transfers": 0,
+          "visits": 0,
+          "counts": [
+            [
+              109,
+              109,
+              55
+            ],
+            [
+              109,
+              109,
+              55
+            ]
+          ]
+        },
+        {
+          "option": "off",
+          "chunk": 32,
+          "packets": 0,
+          "bytes": 0,
+          "transfers": 0,
+          "visits": 0,
+          "counts": [
+            [
+              109,
+              109,
+              55
+            ],
+            [
+              109,
+              109,
+              55
+            ]
+          ]
+        },
+        {
+          "option": "auto",
+          "chunk": -32,
+          "packets": 22,
+          "bytes": 300594,
+          "transfers": 2,
+          "visits": 218,
+          "counts": [
+            [
+              109,
+              109,
+              1
+            ],
+            [
+              109,
+              109,
+              1
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "fast-packet-compression=true"
+  ]
+}

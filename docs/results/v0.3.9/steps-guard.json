@@ -1,0 +1,131 @@
+{
+  "mode": "guard",
+  "world": "rf-steps-r39u-steps-guard",
+  "profile": "r39u-steps-guard",
+  "mods": [
+    "regionforge-1.20.1-0.3.9.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.3.9.jar": "7e127b0568a2991441da4f23f750b37c909a0e67bf5ab2b03e8ddc34892745c7",
+    "regionforgeprobe.jar": "08603460b0a074b9bb7f923f65bbc573402eb54ab9b3ab929fb9ad636bd12ec2"
+  },
+  "runs": [
+    {
+      "cases": [
+        {
+          "policy": "auto",
+          "action": "start",
+          "handoffs": 0,
+          "batched": true,
+          "rounds": 0,
+          "peak": 0,
+          "workers": 0,
+          "errors": 0,
+          "positions": 16
+        },
+        {
+          "policy": "auto",
+          "action": "cancel",
+          "handoffs": 0,
+          "batched": true,
+          "rounds": 0,
+          "peak": 0,
+          "workers": 0,
+          "errors": 0,
+          "positions": 16
+        },
+        {
+          "policy": "safe",
+          "action": "start",
+          "handoffs": 0,
+          "batched": true,
+          "rounds": 0,
+          "peak": 0,
+          "workers": 0,
+          "errors": 0,
+          "positions": 16
+        },
+        {
+          "policy": "off",
+          "action": "start",
+          "handoffs": 0,
+          "batched": true,
+          "rounds": 0,
+          "peak": 0,
+          "workers": 0,
+          "errors": 0,
+          "positions": 16
+        },
+        {
+          "policy": "auto",
+          "action": "start",
+          "handoffs": 0,
+          "batched": true,
+          "rounds": 0,
+          "peak": 0,
+          "workers": 0,
+          "errors": 0,
+          "positions": 16
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "enabled=true",
+    "workers=0",
+    "cell-chunks=4",
+    "scheduled-ticks=true",
+    "min-queue-size=8",
+    "min-batch=256",
+    "parallel-scheduled-callbacks=true",
+    "min-callbacks=64",
+    "parallel-circuits=true",
+    "parallel-random-ticks=true",
+    "min-random-ticks=16",
+    "parallel-chunk-reads=true",
+    "entity-ticks=true",
+    "min-entities=8",
+    "idle-villagers=true",
+    "settled-poi-reads=true",
+    "lease-chunk-cache=true",
+    "owner-batching=true",
+    "adaptive-entity-batches=false",
+    "spawn-player-filter=true",
+    "walk-neighbour-filter=true",
+    "empty-fluid-finish=true",
+    "supporting-block-search=true",
+    "independent-tasks=true",
+    "player-clocks=true",
+    "entity-clocks=true",
+    "block-entity-clocks=true",
+    "independent-campfires=true",
+    "independent-furnaces=true",
+    "independent-item-merges=true",
+    "min-merge-items=8",
+    "machine-ticks=true",
+    "min-machines=96",
+    "hopper-transfers=true",
+    "fast-tracking=true",
+    "tracking-window=true",
+    "entity-data-index=true",
+    "goal-player-filter=true",
+    "small-section-queries=true",
+    "fast-packet-compression=false",
+    "center-first-transfers=true",
+    "chunk-watch-delta=true",
+    "block-page-cache=true",
+    "parallel-dimensions=auto",
+    "dimension-workers=2",
+    "trusted-mods=",
+    "compatibility-profile=strict",
+    "reviewed-mods.dimensions=",
+    "reviewed-mods.entities=",
+    "reviewed-mods.scheduled=",
+    "reviewed-mods.random=",
+    "reviewed-mods.machines=",
+    "reviewed-mods.hoppers=",
+    "reviewed-mods.furnaces=",
+    "reviewed-mods.campfires="
+  ]
+}
