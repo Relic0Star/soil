@@ -1,6 +1,6 @@
 # Forge 模组接入指南
 
-RegionForge 0.5.4 的公开入口是 `dev.regionforge.api.RegionScheduler` 和 `RegionTask`。目标环境为 Minecraft 1.20.1、Forge 47.4.32、Java 17 专用服。开发时使用 `build/regionforge-1.20.1-0.5.4-dev.jar`，运行时使用无 `-dev` 后缀的重映射成品。不要把 RegionForge 类打进另一个模组的 JAR。
+RegionForge 0.5.5 的公开入口是 `dev.regionforge.api.RegionScheduler` 和 `RegionTask`。目标环境为 Minecraft 1.20.1、Forge 47.4.32、Java 17 专用服。开发时使用 `build/regionforge-1.20.1-0.5.5-dev.jar`，运行时使用无 `-dev` 后缀的重映射成品。不要把 RegionForge 类打进另一个模组的 JAR。
 
 ## 选择调度方式
 
@@ -207,6 +207,8 @@ public final class DistanceExample {
 | `CANCELLED` | 取消成功。已领取的一步可结束，后续计算停止，提交回调不会执行 |
 | `OVERLOADED` | 入口容量已满，应减小负载或限速后重试 |
 | `STOPPED` | 引擎不可用、服务器不匹配、独立入口已禁用，或关服时仍在排队 |
+
+独立任务在每次处理前分别确定可接收和可完成的名单。同步回调提交的新任务要等下一次处理。主线程取快照或提交时，如遇到需要向上抛出的严重错误，当前任务的完成通知仍会记录错误。若运行环境还能继续，未开始的任务保持在新提交的任务之前。关闭过的批次不会恢复，也不会重试已经开始的效果。不要依赖虚拟机出现致命故障后还能继续执行。
 
 任务回调抛出 `RuntimeException`、`AssertionError` 或 `LinkageError` 时，可通过该任务的 `result()` 取得异常。其余任务仍可提交，取消与关闭规则不变。框架不会重试部分执行的提交，也不会自动回滚模组已经写入的内容。
 

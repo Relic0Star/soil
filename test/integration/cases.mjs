@@ -1,5 +1,5 @@
 // A reproducible set of experiments. Paths are relative to the test workspace.
-export function cases(prefix='r54') {
+export function cases(prefix='r55') {
     if (!/^[a-z0-9-]{1,30}$/.test(prefix)) throw Error('Invalid test profile prefix');
     const all=[];
     const add=(id,fixture,script,mode,options=[],audit=null) => {

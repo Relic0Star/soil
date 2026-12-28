@@ -20,6 +20,7 @@ PASS 100,000 supporting-block footprints, negative edges, padding and non-finite
 PASS 80,000 collision borders, signed seams, corners, padded exterior and disabled fallback
 PASS nested coordinator and owner callbacks, service failure, fixed bounds and pool reuse
 PASS mailbox shutdown during capture and computation, reentry and serial order
+PASS clock intake and completion budgets, owner failure, shutdown and delivery
 PASS 605 weighted topologies, stable seeds, late bridges, immutable order and signed extremes
 PASS local caps, 49152 live decisions, membership, category changes and visit order
 PASS 16392 event list checks, identity, order, duplicates, edits and subclasses
@@ -41,4 +42,4 @@ PASS tracking range, exact boundary, viewer masks and conservative fallback
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
 PASS UTF-8 configuration, BOM, corrupt files and retained original policy
-PASS 16804288 assertions
+PASS 16804379 assertions

@@ -27,7 +27,14 @@ public final class RegionMailbox<D> implements AutoCloseable {
         @Override public CompletionStage<Outcome> result() { return future.minimalCompletionStage(); }
         boolean open() { return phase.get() == 0; }
         boolean claim() { return phase.getAndSet(2) == 0; }
-        void reject(Outcome result) { future.complete(claim() ? result : Outcome.CANCELLED); }
+        // A second terminal request can arrive synchronously from within
+        // the first effect. It must not overwrite an already claimed result.
+        boolean beginDelivery() {
+            int previous = phase.getAndSet(2);
+            if (previous == 1) future.complete(Outcome.CANCELLED);
+            return previous == 0;
+        }
+        void reject(Outcome result) { if (beginDelivery()) future.complete(result); }
     }
     private static final class Entry<D> {
         final Handle handle = new Handle();
@@ -79,15 +86,18 @@ public final class RegionMailbox<D> implements AutoCloseable {
         public void finish(Outcome status) { handle.reject(status); }
         public void fail(Throwable error) {
             Objects.requireNonNull(error);
-            if (!handle.claim()) handle.future.complete(Outcome.CANCELLED);
-            else handle.future.completeExceptionally(error);
+            if (handle.beginDelivery()) handle.future.completeExceptionally(error);
         }
         public void deliver(Runnable effect) {
-            if (!handle.claim()) { handle.future.complete(Outcome.CANCELLED); return; }
+            if (!handle.beginDelivery()) return;
             try {
                 effect.run();
                 handle.future.complete(Outcome.COMMITTED);
             } catch (RuntimeException | AssertionError | LinkageError e) { handle.future.completeExceptionally(e); }
+            catch (Error fatal) {
+                handle.future.completeExceptionally(fatal);
+                throw fatal;
+            }
         }
     }
     public RegionTask submit(Work<D> work) {

@@ -37,6 +37,7 @@ public final class EngineTest {
         assertions += new BorderCollisionTest().run();
         assertions += new CoordinatorTest().run();
         assertions += new MailboxLifecycleTest().run();
+        assertions += new ClockDrainTest().run();
         assertions += new RegionPackingTest().run();
         assertions += new CapScanTest().run();
         assertions += new SpawnTableTest().run();

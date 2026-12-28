@@ -43,13 +43,13 @@ public final class TickHealth {
 
     public record Window(int limit, int samples, long gaps, double tps,
                          double intervalMs, double intervalP95, double intervalMax, int over100,
-                         double workMs, double workP95, double workMax, int over54) {
+                         double workMs, double workP95, double workMax, int over55) {
         public String describe() {
             if (samples == 0) return "health window=" + limit + " samples=0 gaps=" + gaps + " collecting";
             return String.format(Locale.ROOT,
                     "health window=%d samples=%d gaps=%d tps=%.2f intervalMs=%.2f intervalP95=%.2f intervalMax=%.2f intervalOver100=%d"
-                    + " workMs=%.2f workP95=%.2f workMax=%.2f workOver54=%d",
-                    limit, samples, gaps, tps, intervalMs, intervalP95, intervalMax, over100, workMs, workP95, workMax, over54);
+                    + " workMs=%.2f workP95=%.2f workMax=%.2f workOver55=%d",
+                    limit, samples, gaps, tps, intervalMs, intervalP95, intervalMax, over100, workMs, workP95, workMax, over55);
         }
     }
 

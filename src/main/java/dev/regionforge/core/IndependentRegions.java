@@ -50,6 +50,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
     private long pulses, steps, committed, skipped, failed, rejected, conflicts, longest;
     private int peak;
     private boolean enabled, closed;
+    private boolean draining; // only the owner calls drain()
     private volatile boolean terminated;
     // A stop fences all unstarted entries in one write, before the first
     // completion listener runs. Re-enabling never revives an old wave.
@@ -324,31 +325,76 @@ public final class IndependentRegions<D> implements AutoCloseable {
     /** Never wait for a worker. Each owner pass has separate intake and completion budgets. */
     public void drain() {
         checkOwner();
+        if (draining) return;
+        draining = true;
+        try { drainOnce(); }
+        finally { draining = false; }
+    }
+
+    private void drainOnce() {
         List<Entry> finish, start;
+        long generation;
         synchronized (lock) {
             if (!enabled || closed || (incoming.isEmpty() && completed.isEmpty())) return;
+            generation = stopGeneration;
             finish = completed.isEmpty() ? List.of() : new ArrayList<>(Math.min(budget, completed.size()));
             start = incoming.isEmpty() ? List.of() : new ArrayList<>(Math.min(budget, incoming.size()));
             for (int i = 0; i < budget && !completed.isEmpty(); i++) finish.add(completed.removeFirst());
             for (int i = 0; i < budget && !incoming.isEmpty(); i++) start.add(incoming.removeFirst());
         }
-        for (var entry : finish) finish(entry);
-        for (var entry : start) {
-            synchronized (lock) { if (!live.contains(entry)) continue; }
-            RegionMailbox.Location<D> target = null;
-            if (entry.handle.open()) {
-                try { target = entry.work.capture(); }
-                catch (RuntimeException | AssertionError | LinkageError ex) { entry.failure = ex; }
-            }
-            if (target == null || !entry.handle.open()) { finish(entry); continue; }
-            entry.loaded = true;
-            var key = cell(target);
+        int delivered = 0, started = 0;
+        try {
+            while (delivered < finish.size() && generation == stopGeneration)
+                finish(finish.get(delivered++));
+            // Only the owner can invalidate an admitted entry. Cancellation
+            // changes its token but keeps its slot until a terminal result.
+            while (started < start.size() && generation == stopGeneration)
+                capture(start.get(started++), generation);
+        } catch (RuntimeException | Error fatal) {
+            // The failing callback is never replayed. Put only untouched
+            // entries ahead of work submitted during the failed owner pass.
             synchronized (lock) {
-                if (!live.contains(entry)) continue;
+                if (generation == stopGeneration) {
+                    for (int i = finish.size()-1; i >= delivered; i--) completed.addFirst(finish.get(i));
+                    for (int i = start.size()-1; i >= started; i--) incoming.addFirst(start.get(i));
+                }
+            }
+            throw fatal;
+        }
+    }
+
+    private void capture(Entry entry, long generation) {
+        Key<D> key = null;
+        try {
+            if (entry.handle.open()) {
+                try {
+                    var target = entry.work.capture();
+                    if (target != null && entry.handle.open()) key = cell(target);
+                } catch (RuntimeException | AssertionError | LinkageError ex) { entry.failure = ex; }
+            }
+            if (generation != stopGeneration) return;
+            if (key == null) { finish(entry); return; }
+            entry.loaded = true;
+            synchronized (lock) {
                 Lane lane = lanes.computeIfAbsent(key, Lane::new);
                 lane.waiting.addLast(entry);
-                lane.kick();
+                try { lane.kick(); }
+                catch (RuntimeException | Error problem) {
+                    lane.waiting.removeLast();
+                    throw problem;
+                }
             }
+        } catch (RuntimeException | Error fatal) {
+            boolean removed;
+            synchronized (lock) {
+                removed = live.remove(entry);
+                if (removed) failed++;
+            }
+            if (removed) {
+                if (entry.handle.claim()) entry.handle.future.completeExceptionally(fatal);
+                else entry.handle.future.complete(Outcome.CANCELLED);
+            }
+            throw fatal;
         }
     }
 
@@ -523,6 +569,11 @@ public final class IndependentRegions<D> implements AutoCloseable {
             else if (!entry.loaded) outcome = Outcome.UNLOADED;
             else outcome = entry.work.commit() ? Outcome.COMMITTED : Outcome.STALE;
         } catch (RuntimeException | AssertionError | LinkageError ex) { outcome = null; failure = ex; }
+        catch (Error fatal) {
+            synchronized (lock) { failed++; }
+            entry.handle.future.completeExceptionally(fatal);
+            throw fatal;
+        }
         synchronized (lock) {
             if (failure != null) failed++;
             else if (outcome == Outcome.COMMITTED) committed++;
