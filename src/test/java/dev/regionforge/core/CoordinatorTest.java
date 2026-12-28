@@ -15,7 +15,7 @@ final class CoordinatorTest {
     int run() throws Exception {
         // Bound any future regression without interrupting or replaying a
         // server task. Test pools and this harness all use daemon threads.
-        for(String name:List.of("coordinator","owner","nested failure","cross-pool")){
+        for(String name:List.of("coordinator","owner","nested failure","service failure","fixed bounds","cross-pool")){
             var attempt=new FutureTask<Void>(()->{scenario(name);return null;});
             var caller=new Thread(attempt,"rf-nesting-test");
             caller.setDaemon(true);
@@ -23,7 +23,7 @@ final class CoordinatorTest {
             try {attempt.get(6,TimeUnit.SECONDS);}
             catch(TimeoutException stuck){throw new AssertionError("Same-pool deadlock: "+name,stuck);}
         }
-        System.out.println("PASS nested coordinator and exclusive owner callbacks, full pool, failure and reuse");
+        System.out.println("PASS nested coordinator and owner callbacks, service failure, fixed bounds and pool reuse");
         return checks.get();
     }
 
@@ -102,6 +102,58 @@ final class CoordinatorTest {
                         try {pool.close();throw new AssertionError("closed active coordinator");}
                         catch(IllegalStateException expected){check(!pool.inWorker(),"coordinator reported as worker");}
                     });
+                }
+                case "service failure" -> {
+                    var running=new CountDownLatch(2);
+                    var release=new CountDownLatch(1);
+                    var finished=new CountDownLatch(2);
+                    var first=new IllegalStateException("owner service failure");
+                    var later=new AssertionError("late worker failure");
+                    var calls=new AtomicInteger();
+                    var visits=new AtomicIntegerArray(5);
+                    try {
+                        pool.runServicing(List.of(0,1,2,3,4),i->{
+                            visits.incrementAndGet(i);
+                            if(i<2){
+                                running.countDown();
+                                try { await(release); }
+                                finally { finished.countDown(); }
+                            }
+                            if(i==2)throw later;
+                        },()->{
+                            if(calls.incrementAndGet()==1){
+                                await(running);
+                                owner.interrupt();
+                                throw first;
+                            }
+                            release.countDown();
+                        });
+                        throw new AssertionError("service failure was lost");
+                    } catch(IllegalStateException caught) {
+                        check(caught==first,"wrong service failure");
+                        check(finished.getCount()==0,"barrier returned with accepted workers still running");
+                        check(calls.get()>=2,"handoff service stopped after the first failure");
+                        check(Thread.interrupted(),"caller interrupt was lost");
+                        for(int i=0;i<visits.length();i++)check(visits.get(i)==1,"accepted job lost or replayed");
+                        check(Arrays.equals(caught.getSuppressed(),new Throwable[]{later}),"late worker failure was lost");
+                        check(pool.stats().failures()==1&&pool.stats().tasks()==5,"failed service counters");
+                    } finally {
+                        Thread.interrupted();
+                        release.countDown();
+                    }
+                }
+                case "fixed bounds" -> {
+                    for(int size:new int[]{1,2,3,19,64}){
+                        var bounds=new AtomicInteger();
+                        var visits=new AtomicIntegerArray(size);
+                        List<Integer> input=new AbstractList<>(){
+                            public int size(){ bounds.incrementAndGet(); return size; }
+                            public Integer get(int i){ return Objects.checkIndex(i,size); }
+                        };
+                        pool.run(input,visits::incrementAndGet);
+                        check(bounds.get()==1,"job bounds were reread on the workers");
+                        for(int i=0;i<size;i++)check(visits.get(i)==1,"lane coverage");
+                    }
                 }
                 case "cross-pool" -> {
                     try(var separate=new BarrierPool("rf-separate",1,owner.getThreadGroup())){

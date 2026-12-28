@@ -55,7 +55,10 @@ public final class BarrierPool implements AutoCloseable {
 
     private <T> void run(List<T> jobs, Consumer<? super T> work, Runnable coordinator, Runnable service) {
         if (closed.get()) throw new RejectedExecutionException("Pool closed");
-        if (jobs.isEmpty()) { coordinator.run(); return; }
+        // The caller owns a stable list for the duration of this barrier.
+        // Fix admission before dispatch so workers cannot extend the batch.
+        final int count = jobs.size();
+        if (count == 0) { coordinator.run(); return; }
         if (inside.get() != null) {
             // Match the outer barrier: a failure in the coordinator or in
             // one lane must not abandon the other accepted jobs. Only the
@@ -71,16 +74,19 @@ public final class BarrierPool implements AutoCloseable {
             return;
         }
         inside.set(Role.COORDINATOR);
-        try { dispatch(jobs, work, coordinator, service); }
+        try { dispatch(jobs, count, work, coordinator, service); }
         finally { inside.remove(); }
     }
 
-    private <T> void dispatch(List<T> jobs, Consumer<? super T> work, Runnable coordinator, Runnable service) {
+    private <T> void dispatch(List<T> jobs, int count, Consumer<? super T> work, Runnable coordinator, Runnable service) {
         final long start = System.nanoTime();
         final Thread owner = Thread.currentThread();
-        final int lanes = Math.min(width, jobs.size());
+        final int lanes = Math.min(width, count);
         final CountDownLatch done = new CountDownLatch(lanes);
-        final AtomicInteger cursor = new AtomicInteger(lanes), active = new AtomicInteger();
+        // Each lane owns its first job. Small batches need no shared cursor
+        // or final contended increment to discover that the queue is empty.
+        final AtomicInteger cursor = lanes < count ? new AtomicInteger(lanes) : null;
+        final AtomicInteger active = new AtomicInteger();
         final AtomicReference<Throwable> error = new AtomicReference<>();
         List<Runnable> overflow = null;
         batches.increment();
@@ -89,7 +95,7 @@ public final class BarrierPool implements AutoCloseable {
             Runnable runner = () -> {
                 inside.set(Role.WORKER);
                 try {
-                    for (int i = first; i < jobs.size(); i = cursor.getAndIncrement()) {
+                    for (int i = first; i < count; i = cursor.getAndIncrement()) {
                         int current = active.incrementAndGet();
                         peak.accumulateAndGet(current, Math::max);
                         try {
@@ -100,6 +106,7 @@ public final class BarrierPool implements AutoCloseable {
                             active.decrementAndGet();
                             tasks.increment();
                         }
+                        if (cursor == null) break;
                     }
                 } finally {
                     if (Thread.currentThread() == owner) inside.set(Role.COORDINATOR);
@@ -130,8 +137,16 @@ public final class BarrierPool implements AutoCloseable {
         if (overflow != null) overflow.forEach(Runnable::run);
         boolean interrupted = false;
         if (service != null) {
+            boolean serviceFailed = false;
             while (done.getCount() > 0) {
-                service.run();
+                // A failure here must not release the caller while accepted
+                // lanes still own live work. A later pump may be required to
+                // unblock one of them. Bound repeated failures to one report.
+                try { service.run(); }
+                catch (Throwable t) {
+                    if (!serviceFailed) record(error, t);
+                    serviceFailed = true;
+                }
                 if (Thread.interrupted()) interrupted = true;
                 // Nested server code may consume a permit. Bound the lost-wakeup case.
                 if (done.getCount() > 0) LockSupport.parkNanos(this, 1_000_000L);

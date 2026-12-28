@@ -15,7 +15,7 @@ if(!output||!['baseline','auto','mods','trusted','api','probe','create','create-
 const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'../..');
 const base=fs.realpathSync(baseArg), target=path.resolve(output), file=name=>path.join(target,name);
 if(fs.existsSync(target)||target.startsWith(path.join(base,'libraries')+path.sep))throw Error('Use a new test folder outside libraries');
-const mod='regionforge-1.20.1-0.5.0.jar', setup='regionforge-setup.jar';
+const mod='regionforge-1.20.1-0.5.1.jar', setup='regionforge-setup.jar';
 const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
 const verify=spawnSync(java,['-jar',path.join(root,'build',setup),'--verify'],{cwd:base,stdio:'inherit',windowsHide:true});
 assert.equal(verify.status,0,'Build the setup utility and provide a clean, verified Forge installation');
