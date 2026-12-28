@@ -8,7 +8,33 @@ final class TrackingFrameTest {
         if (!test) throw new AssertionError("lost, duplicated or reordered a visibility candidate");
         assertions++;
     }
+    private void repeatedLookahead() {
+        var viewer=new Object();
+        var rows=new Object[129];
+        var frame=new TrackingFrame(rows.length);
+        for (int i=0;i<rows.length;i++) {
+            rows[i]=new Object();
+            frame.append(rows[i],600+i,600,false,0L);
+        }
+        frame.pair(63,rows[63],viewer);
+        var visit=frame.select(0,0,16,viewer);
+        check(visit.hasNext() && visit.hasNext() && visit.skipped()==63);
+        frame.pair(64,rows[64],viewer);
+        check(visit.next()==rows[63]);
+        // next() must also work when the caller did not use hasNext().
+        check(visit.next()==rows[64]);
+        frame.pair(96,rows[96],viewer);
+        check(visit.hasNext() && visit.skipped()==94);
+        frame.validity().invalidate();
+        for (int i=96;i<rows.length;i++) check(visit.hasNext() && visit.hasNext() && visit.next()==rows[i]);
+        check(!visit.hasNext() && !visit.hasNext() && visit.skipped()==94);
+        try {
+            visit.next();
+            throw new AssertionError("Accepted an exhausted tracking cursor");
+        } catch (NoSuchElementException expected) { check(true); }
+    }
     int run() {
+        repeatedLookahead();
         var random=new Random(117501L);
         Object[] viewers=new Object[84];
         Arrays.setAll(viewers,i->new Object());
@@ -82,7 +108,7 @@ final class TrackingFrameTest {
         check(!frame.validity().valid());
         var unknown=frame.select(Double.NaN,0,0,viewer);
         check(unknown.next()==a&&unknown.next()==b);
-        System.out.println("PASS 30,720 tracking windows, range exits, viewer collisions, late pairs and order");
+        System.out.println("PASS 30,720 tracking windows, repeated lookahead, direct next, range exits, viewer collisions, late pairs and order");
         return assertions;
     }
 }

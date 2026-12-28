@@ -43,6 +43,8 @@ final class ResidentProbe {
         var owner=Thread.currentThread();
         java.util.function.Consumer<ServerPlayer> fire=current -> {
             if (current!=p || Thread.currentThread()!=owner) throw new IllegalStateException("wrong recipient or thread");
+            if (id.equals("simlink")) throw new NoClassDefFoundError("fixture");
+            if (id.equals("alarmcheck")) throw new AssertionError("timer assertion");
             if (id.startsWith("fail")) throw new IllegalStateException("deliberate fixture failure");
             String value = "RF_ALARM_"+id+"_"+current.level().dimension().location()+"_"
                     +current.chunkPosition().x+"_"+current.chunkPosition().z;

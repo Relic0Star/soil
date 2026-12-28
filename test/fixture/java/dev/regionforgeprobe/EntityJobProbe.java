@@ -64,6 +64,7 @@ final class EntityJobProbe {
     private static void deliver(Entity original,Entity current,String id,int n,Thread owner) {
         if (current!=original || owner!=Thread.currentThread() || current.isRemoved())
             throw new IllegalArgumentException("non-owner or stale object");
+        if (id.equals("badclass")) throw new NoClassDefFoundError("fixture");
         if (id.equals("badcommit")) throw new IllegalArgumentException("controlled commit exception");
         if (!current.addTag("ok_"+id)) throw new IllegalArgumentException("duplicate result");
         System.out.println("RF_ENTITY_COMMIT_"+id+"_"+n+"_"+current.chunkPosition().x+"_"+current.chunkPosition().z);

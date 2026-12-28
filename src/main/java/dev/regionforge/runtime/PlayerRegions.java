@@ -28,7 +28,7 @@ public final class PlayerRegions {
     private long handovers, suspended, delivered, retired, rejected;
     private boolean clearing;
     private int simulations;
-    private long simulated, simulationFailures;
+    private long simulated, simulationFailures, callbackFailures;
 
     private static final class Session {
         IndependentRegions<ResourceKey<Level>>.Resident<Long> clock;
@@ -200,9 +200,14 @@ public final class PlayerRegions {
                 simulationFailures++;
                 a.promise().fail(failure);
             } else {
-                delivered++;
                 a.promise().deliver(() -> {
-                    a.action().accept(p);
+                    // Count only callbacks that actually won the claim against cancel().
+                    delivered++;
+                    try { a.action().accept(p); }
+                    catch (RuntimeException | AssertionError | LinkageError ex) {
+                        callbackFailures++;
+                        throw ex;
+                    }
                     if (job != null) simulated++;
                 });
             }
@@ -241,6 +246,7 @@ public final class PlayerRegions {
         return "playerClocks=" + enabled() + " playerSessions=" + online.size() + " playerMoves=" + handovers
                 + " playerSuspends=" + suspended + " playerTimers=" + alarms.size() + " playerDelivered=" + delivered
                 + " playerSimulations=" + simulations + " playerSimulated=" + simulated + " playerSimErrors=" + simulationFailures
+                + " playerCallbackErrors=" + callbackFailures
                 + " playerRetired=" + retired + " playerRejected=" + rejected + " residentCount=" + c.attached()
                 + " residentSteps=" + c.ticks() + " residentMoves=" + c.migrations() + " residentStale=" + c.stale()
                 + " residentErrors=" + c.failed() + " residentRejected=" + c.rejected();

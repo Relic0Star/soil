@@ -1,8 +1,8 @@
-# Soil · RegionForge 0.4.5 开发版
+# Soil · RegionForge 0.4.6 开发版
 
-> 当前分支为 `develop`。下载已通过完整本地回归的空服包、Forge 模组和源码，请前往 [v0.3.7 下载页](https://github.com/Relic0Star/soil/releases/tag/v0.3.7)。模组 ID 保留 `regionforge`。
+> 当前分支为 `develop`。下载已通过完整本地回归的空服包、Forge 模组和源码，请前往 [v0.3.9 下载页](https://github.com/Relic0Star/soil/releases/tag/v0.3.9)。模组 ID 保留 `regionforge`。
 
-本轮修复计划刻提前停止时的队列顺序问题，调整方块页淘汰策略，并保留解码预统计、视野增量更新和区域调度改进。详见[测试进度和限制](docs/VALIDATION.md)。
+模组任务回调出现断言失败或类链接错误时，后续任务仍可执行。玩家移动触发的实体追踪减少了一次重复判断。详见[测试进度和限制](docs/VALIDATION.md)。
 
 面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，随包只装 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
@@ -16,13 +16,13 @@
 
 ## 开服
 
-1. 把 `RegionForge-1.20.1-0.4.5-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
+1. 把 `RegionForge-1.20.1-0.4.6-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
 3. Windows 双击 `start.bat`。Linux 使用 `sh start.sh`。脚本需要 64 位 Java 17，可用 `JAVA17_HOME` 指定。默认堆内存为 1 至 4 GiB，可在 `user_jvm_args.txt` 调整。
 4. 控制台出现 `Done` 后，用 Java 版 1.20.1 连接 `127.0.0.1:25565`。首次开服生成普通地形生存世界，默认只接受本机连接并保留正版验证。
 5. 在控制台输入 `regionforge health` 和 `regionforge cpu` 查看运行情况。关服用 `stop`，等所有维度保存完毕。
 
-已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.4.5.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
+已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.4.6.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
 
 ## 怎样确认真的在并行
 
@@ -69,6 +69,10 @@
 - 项目代码采用 MIT 许可。Minecraft、Forge 和第三方模组各自的许可独立适用。
 
 ## 版本变化与单项开关
+
+**0.4.6 隔离模组任务回调的异常。** 模组使用 RegionForge 任务接口时，断言失败或缺少依赖类会让该任务以异常结束，后续任务仍可继续。玩家模拟的计算错误和主线程回调错误分开计数。已经写入世界的内容不会自动回滚。
+
+**0.4.6 减少实体追踪中的重复判断。** 玩家移动时，同一条待检查记录只筛选一次。传送、离开视野及追踪记录失效时仍按原顺序处理。
 
 **0.4.5 修复了计划刻提前停止时的顺序问题。** 当多个方块或流体计划刻的时间、优先级和子顺序全都相同时，提前停止、遍历或插入新事件不再打乱剩余队列。正常取完这一批时沿用工作线程整理好的堆。
 

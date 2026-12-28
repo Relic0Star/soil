@@ -27,6 +27,7 @@ public final class EngineTest {
         workerSafety();
         decoders();
         assertions += new MailboxTest().run();
+        assertions += new CallbackIsolationTest().run();
         assertions += new ConcurrencyTest().run();
         assertions += new ReadLeaseTest().run();
         assertions += new SpawnGridTest().run();

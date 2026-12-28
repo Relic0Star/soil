@@ -4,6 +4,7 @@ PASS 2,000 priority queue comparisons with exact ties, partial quotas, insertion
 PASS lifecycle, backpressure, overlap, nested jobs, interruption and exception barriers
 PASS concurrent decoding, saturation, callback isolation, failure and shutdown
 PASS region task isolation, order, cancellation, bounded intake, stale targets, stop and 4,000 concurrent submissions
+PASS mod assertion and linkage errors across owner, worker and independent callbacks
 PASS real overlap, exclusive owner transfers, nested failures and three dimension coordinators
 PASS region clocks advance without owner ticks, adjacent exclusion, error isolation and stale commits
 PASS off/auto epochs, bounded admission and shutdown with suspended work
@@ -28,8 +29,8 @@ PASS 120,000 AI target searches, ties, vertical distance, invisibility and unbou
 PASS JVM and worker CPU, timer wrap, uneven samples, invalid readings and worker retirement
 PASS tick intervals, work times, event gaps, wrapped clocks, P95 and 1,200-tick moving windows
 PASS original entity data entries, writer fallback, publication and per-entity isolation
-PASS 30,720 tracking windows, range exits, viewer collisions, late pairs and order
+PASS 30,720 tracking windows, repeated lookahead, direct next, range exits, viewer collisions, late pairs and order
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
 PASS UTF-8 configuration, BOM, corrupt files and retained original policy
-PASS 14940702 assertions
+PASS 14940838 assertions

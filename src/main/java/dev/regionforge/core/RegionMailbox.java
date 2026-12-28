@@ -9,6 +9,9 @@ import java.util.concurrent.atomic.*;
 /**
  * Multiple producers and a single owner. Only immutable snapshot computation
  * is dispatched. No user callbacks, including completions, run under the lock.
+ * Isolate runtime, assertion and linkage failures at the callback boundary.
+ * Do not treat a VM failure, thread termination or a broken scheduler as a
+ * recoverable mod callback failure.
  */
 public final class RegionMailbox<D> implements AutoCloseable {
     public record Location<D>(D dimension, int chunkX, int chunkZ) {}
@@ -30,12 +33,12 @@ public final class RegionMailbox<D> implements AutoCloseable {
         final Handle handle = new Handle();
         final Work<D> work;
         boolean loaded;
-        RuntimeException failure;
+        Throwable failure;
         Entry(Work<D> work) { this.work = work; }
         void compute() {
             if (handle.open()) {
                 try { work.compute(); }
-                catch (RuntimeException ex) { failure = ex; }
+                catch (RuntimeException | AssertionError | LinkageError ex) { failure = ex; }
             }
         }
     }
@@ -83,7 +86,7 @@ public final class RegionMailbox<D> implements AutoCloseable {
             try {
                 effect.run();
                 handle.future.complete(Outcome.COMMITTED);
-            } catch (RuntimeException e) { handle.future.completeExceptionally(e); }
+            } catch (RuntimeException | AssertionError | LinkageError e) { handle.future.completeExceptionally(e); }
         }
     }
     public RegionTask submit(Work<D> work) {
@@ -116,7 +119,7 @@ public final class RegionMailbox<D> implements AutoCloseable {
                 if (!entry.handle.open()) continue;
                 Location<D> target;
                 try { target = entry.work.capture(); }
-                catch (RuntimeException ex) { entry.failure = ex; continue; }
+                catch (RuntimeException | AssertionError | LinkageError ex) { entry.failure = ex; continue; }
                 if (target == null) continue;
                 entry.loaded = true;
                 plans.computeIfAbsent(target.dimension(), k -> new RegionPlan<>(cellChunks))
@@ -147,10 +150,13 @@ public final class RegionMailbox<D> implements AutoCloseable {
         try {
             if (!ticket.claim()) outcome = Outcome.CANCELLED;
             else if (closed) outcome = Outcome.STOPPED;
-            else if (entry.failure != null) throw entry.failure;
-            else if (!entry.loaded) outcome = Outcome.UNLOADED;
+            else if (entry.failure != null) {
+                failed.increment();
+                ticket.future.completeExceptionally(entry.failure);
+                return;
+            } else if (!entry.loaded) outcome = Outcome.UNLOADED;
             else outcome = entry.work.commit() ? Outcome.COMMITTED : Outcome.STALE;
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | AssertionError | LinkageError ex) {
             failed.increment();
             ticket.future.completeExceptionally(ex);
             return;

@@ -1,0 +1,204 @@
+{
+  "version": "0.4.6",
+  "forge": "47.4.32",
+  "partial": true,
+  "fullSuiteSize": 122,
+  "modSha256": "f9c2aef70dcad9031ae859c07cd7cc9dc2cdb21b140a36058f8e51761a0e95a2",
+  "fixtureSha256": "d7d244ad6c74c656e038323bd8382a2bacaa73d8cebc2e9d5ce1ab48e5274699",
+  "cases": [
+    {
+      "id": "residents",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r46ab-residents",
+        "probe"
+      ],
+      "summarySha256": "0292834976dbf5aba043375e83ac6421c549be4368b5b92748c0cdce012847cc",
+      "evidence": {
+        "simulationSteps": 58,
+        "commits": 4,
+        "confirmedSwaps": 6,
+        "callbackErrors": 1,
+        "reopened": [
+          121,
+          131
+        ]
+      }
+    },
+    {
+      "id": "sim-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r46ab-sim-guard",
+        "guard"
+      ],
+      "summarySha256": "d51866d5500098ae4ba97795010c47149b59377b06bff451df024735d335482d",
+      "evidence": {
+        "commits": 2,
+        "controlledErrors": 1,
+        "callbackErrors": 2,
+        "worldSteps": 0
+      }
+    },
+    {
+      "id": "moving",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r46ab-moving",
+        "probe"
+      ],
+      "summarySha256": "4f89703babd41da8679f14570d9b1d3f3a14ce7a05dcddfa1b6dc7d107f11336",
+      "evidence": {
+        "errors": 3,
+        "committed": 7,
+        "retired": 516,
+        "rejected": 1,
+        "afterFailure": "COMMITTED"
+      }
+    },
+    {
+      "id": "moving-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r46ab-moving-guard",
+        "guard"
+      ],
+      "summarySha256": "5ab6859933abe3e2993d68996aac2fc6899de0cdc1561a974ecfbc8cabd2d3c3",
+      "evidence": {
+        "errors": 3,
+        "committed": 7,
+        "retired": 516,
+        "rejected": 1,
+        "afterFailure": "COMMITTED"
+      }
+    },
+    {
+      "id": "moving-disabled",
+      "mode": "disabled",
+      "fixture": "v2-noentity",
+      "args": [
+        "r46ab-moving-disabled",
+        "disabled"
+      ],
+      "summarySha256": "6c5a8985b6bb6898c39ee0c9b39632de07b1913a5e3c902c17bb4b18b3feb3a1",
+      "evidence": {
+        "independentOff": true,
+        "stopped": 2
+      }
+    },
+    {
+      "id": "blockjobs",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r46ab-blockjobs",
+        "guard"
+      ],
+      "summarySha256": "4229e7b0f5996ebf01d630cd3e710b3f384b21cabc4535fb0dee686815d93c85",
+      "evidence": {
+        "expectedErrors": 2,
+        "committed": 6,
+        "reopened": true,
+        "replayed": 0
+      }
+    },
+    {
+      "id": "viewers",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r46ab-viewers",
+        "auto"
+      ],
+      "summarySha256": "dcbaa332e47cd91180e7f25145b0da45ff146cc2a5e6d12dda904b3fbbe41ff6",
+      "evidence": {
+        "rounds": 6,
+        "observers": 4,
+        "visiblePerObserver": 36,
+        "reconnections": 1,
+        "errors": 0
+      }
+    },
+    {
+      "id": "viewers-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r46ab-viewers-guard",
+        "guard"
+      ],
+      "summarySha256": "bfdec62da0f3583f0fa80dab1a801ba63c19e002fca739dad3325b756e641594",
+      "evidence": {
+        "rounds": 6,
+        "observers": 4,
+        "visiblePerObserver": 36,
+        "reconnections": 1,
+        "errors": 0
+      }
+    },
+    {
+      "id": "viewers-base",
+      "mode": "baseline",
+      "fixture": "clean",
+      "args": [
+        "r46ab-viewers-base",
+        "baseline"
+      ],
+      "summarySha256": "1942bed9091a7586d46ae86f0f30b8c731d4ec66b429b55a8a93f5f367842476",
+      "evidence": {
+        "rounds": 6,
+        "observers": 4,
+        "visiblePerObserver": 36,
+        "reconnections": 1,
+        "errors": 0
+      }
+    },
+    {
+      "id": "isolate",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r46ab-isolate"
+      ],
+      "summarySha256": "3a8ce8d8704c98ebc3e2d4ca46ab7958bfe3580f7840a48023331538149b8d46",
+      "evidence": {
+        "expectedClockErrors": 3,
+        "expectedMailboxErrors": 3,
+        "pending": 0,
+        "followUpCommitted": true,
+        "applesAfterRestart": 64
+      }
+    },
+    {
+      "id": "api",
+      "mode": "api",
+      "fixture": "v2-api",
+      "args": [
+        "api",
+        "r46ab-api",
+        "--chunks"
+      ],
+      "summarySha256": "541470026f9dada75758d7169b23ee69f6f94e440b1e4344ec598f1ba3432f87",
+      "evidence": [
+        {
+          "modCommitted": 15,
+          "expectedModErrors": 3,
+          "clockErrors": 0,
+          "errors": 0,
+          "decodeErrors": 0
+        },
+        {
+          "modCommitted": 15,
+          "expectedModErrors": 3,
+          "clockErrors": 0,
+          "errors": 0,
+          "decodeErrors": 0
+        }
+      ]
+    }
+  ]
+}

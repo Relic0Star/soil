@@ -69,9 +69,10 @@ await session(async ({batch,until,wait,text})=>{
    await wait(result('oldworld','STALE'),start,5000);
    await batch('execute in minecraft:the_nether run '+add('dimension','newworld',7));
    await wait(result('newworld'),start,5000);
-   await batch([add('mover','badstep',8),add('mover','badcommit',3)]);
+   await batch([add('mover','badstep',8),add('mover','badcommit',3),add('mover','badclass',3)]);
    await wait(result('badstep','THREW'),start,5000);
    await wait(result('badcommit','THREW'),start,5000);
+   await wait(result('badclass','THREW'),start,5000);
    await batch([add('mover','switch',300),'regionforge off',add('mover','whileoff',8),'regionforge auto']);
    for(const id of ['switch','whileoff'])await wait(result(id,'STOPPED'),start,5000);
    await batch('rfentity capacity '+target('mover'));
@@ -84,15 +85,15 @@ await session(async ({batch,until,wait,text})=>{
    assert.equal(final.entityJobs,0);
    assert.equal(final.entityJobCommits,7);
    assert.equal(final.entityJobRejected,1);
-   assert.equal(final.entityJobErrors,2);
+   assert.equal(final.entityJobErrors,3);
    assert.equal(final.entityJobRetired,516);
    const log=text().slice(start);
    const outcomes=Object.fromEntries([...log.matchAll(/RF_ENTITY_RESULT_([a-z]+)_([A-Z]+)_owner=true/g)].map(m=>[m[1],m[2]]));
    const commits=[...log.matchAll(/RF_ENTITY_COMMIT_([a-z]+)_(\d+)_(-?\d+)_(-?\d+)/g)].map(m=>[m[1],...m.slice(2).map(Number)]);
    assert.equal(commits.length,7);
    assert.equal(new Set(commits.map(v=>v[0])).size,7);
-   assert.equal(Object.keys(outcomes).length,16);
-   assert.equal((log.match(/RF_ENTITY_RESULT_/g)||[]).length,16);
+   assert.equal(Object.keys(outcomes).length,17);
+   assert.equal((log.match(/RF_ENTITY_RESULT_/g)||[]).length,17);
    assert.ok(!log.includes('_owner=false'));
    console.log('routing proof',JSON.stringify({outcomes,commits}));
    return {heldMoves:held.entityJobMoves,heldCommits:held.entityJobCommits,staleReturns:final.residentStale,

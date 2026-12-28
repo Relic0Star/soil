@@ -338,7 +338,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
             RegionMailbox.Location<D> target = null;
             if (entry.handle.open()) {
                 try { target = entry.work.capture(); }
-                catch (RuntimeException ex) { entry.failure = ex; }
+                catch (RuntimeException | AssertionError | LinkageError ex) { entry.failure = ex; }
             }
             if (target == null || !entry.handle.open()) { finish(entry); continue; }
             entry.loaded = true;
@@ -522,7 +522,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
             else if (entry.failure != null) { outcome = null; failure = entry.failure; }
             else if (!entry.loaded) outcome = Outcome.UNLOADED;
             else outcome = entry.work.commit() ? Outcome.COMMITTED : Outcome.STALE;
-        } catch (RuntimeException ex) { outcome = null; failure = ex; }
+        } catch (RuntimeException | AssertionError | LinkageError ex) { outcome = null; failure = ex; }
         synchronized (lock) {
             if (failure != null) failed++;
             else if (outcome == Outcome.COMMITTED) committed++;

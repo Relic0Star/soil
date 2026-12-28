@@ -1,4 +1,4 @@
-# RegionForge 0.4.5 运维说明
+# RegionForge 0.4.6 运维说明
 
 ## 第一次开服
 
@@ -116,6 +116,7 @@
 | `smallSectionQueries`、`sectionQueries` | 小范围实体查询的启用状态和累计查询数。范围过大时自动回退。设置 `small-section-queries=false` 后重启可单独关闭 |
 | `goalPlayerFilter`、`goalQueries`、`goalExcluded` | 原版生物寻找玩家时的预筛开关、已预筛查询数和排除的玩家人次。后两项均为累计值，排除数量不等于节省的毫秒数 |
 | `playerSimulations`、`playerSimulated`、`playerSimErrors` | 玩家多步模拟的待完成数、成功提交数、计算异常数。纯计算抛错会终止该任务 |
+| `playerDelivered`、`playerCallbackErrors` | 主线程实际开始的玩家回调数，以及其中抛出异常的次数。已取消且没有开始执行的回调不计入 |
 | `machineTicks`、`joinedMachineTicks` | 机器步骤总数，以及其中本阶段内汇合的部分。差值是已应用的独立烹饪步骤 |
 | `cookSteps`、`cookWaits`、`cookInvalidations` | 烹饪进度已应用、尚无新进度、状态变化后放弃旧结果的次数。长时间等待会减慢该炉进度 |
 | `mergeScans`、`mergedItems`、`mergeMoved`、`mergeFallback` | 参与独立搜索的掉落物、合并中被移除的物品实体、移动后被跳过的源、回到原版扫描的次数 |

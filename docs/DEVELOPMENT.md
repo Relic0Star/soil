@@ -1,4 +1,4 @@
-# 构建和复现 0.4.5
+# 构建和复现 0.4.6
 
 > 当前开发版仅发布定向验证结果。离线检查和打包需要先跑完本版的整套集成测试并收集摘要。核心测试、模组构建和单个用例不依赖这一步。
 
@@ -20,7 +20,7 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.4.5-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.4.5.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.4.6-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.4.6.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -131,22 +131,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r45
-node tools/Results.mjs --collect .work r45
+node test/integration/suite.mjs .work r46
+node tools/Results.mjs --collect .work r46
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r45/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r46/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r45 flight=verify4
+node tools/Results.mjs --collect .work r46 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r45` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r46` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -238,13 +238,14 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 - 相邻互斥由正在计算或已获准的单元维护等待列表，每个列表最多有八个直接邻居。调度锁保护登记、转交、迁移和清理。释放后只检查自己的等待列表。可运行的单元在唤醒入队前先预留执行权，避免超时单元立刻开始下一轮。只在等待的单元不会阻塞其他位置。用 `java -XX:ActiveProcessorCount=4 -cp build/test-classes tools/ClockContention.java` 复测 8 个受阻邻居和 40 步远区任务。
 - `IndependentRegions` 对分离数据使用独立的 50 毫秒目标周期，同一单元及相邻单元不会重叠。`FurnaceClocks` 只发布稳定燃烧区间的整数进度，真实 ticker 每次最多采纳一步。`DropMerges` 计算候选索引，提交前重新检查实例、区块和距离，再调用原版物品合并逻辑。
 - `TickPreparation` 和 `ChunkReads` 分别处理队列副本和已脱离文件句柄的压缩数据。外部 `.mcc`、待写入数据、异常队列及无法分离的工作留在原有路径。
-- `RegionScheduler` 的普通和独立任务具有不同的汇合与提交语义。详细约定及示例见 [API.md](API.md)。
+- `TrackingFrame.Cursor` 只缓存当前已选中的一行。观察者历史在同一帧中只增加，失效时余下的行必须全部交给原版。复测时覆盖连续调用 `hasNext()`、直接调用 `next()`、选中后失效和跨区传送。
+- `RegionScheduler` 的普通和独立任务具有不同的汇合与提交语义。`CallbackIsolationTest` 对照任务读取、计算和提交时的断言与类链接错误，并检查普通任务的虚拟机错误仍向外传播。详细约定及示例见 [API.md](API.md)。
 
 ## 打包和核验
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.4.5
-java tools/CheckRelease.java dist-v0.4.5
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.4.6
+java tools/CheckRelease.java dist-v0.4.6
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。

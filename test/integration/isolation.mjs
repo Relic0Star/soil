@@ -70,7 +70,13 @@ await session(async ({batch,until,wait,text,delay})=>{
     assert.equal(after.apples,64);
     assert.equal(after.mergedItems,31);
     assert.ok(after.mergeMoved>=1,'source crossing a chunk should invalidate the old search');
-    assert.equal(after.clockErrors,1);
+    assert.equal(after.clockErrors,3);
+    assert.equal(after.modErrors,3);
+    assert.equal(after.modPending,0);
+    assert.equal(after.modCommitted,1);
+    for(const key of ['clockCapture','clockCommit','mailCapture','mailCompute','mailCommit'])
+        assert.ok(after.proof.includes(key+'=ISOLATED'),key);
+    assert.match(after.proof,/mailNext=COMMITTED/);
     assert.equal(after.clockPending,0);
     assert.equal(after.clockParked,0);
     assert.equal(after.clockTurns,0);

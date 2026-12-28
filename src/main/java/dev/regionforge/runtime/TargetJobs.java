@@ -50,7 +50,13 @@ abstract class TargetJobs {
                                    int ticks, S initial, UnaryOperator<S> step, Consumer<S> commit) {
         if (!enabled()) return RegionMailbox.stopped();
         var promise = new RegionMailbox.Promise();
-        var position = current.get();
+        RegionMailbox.Location<ResourceKey<Level>> position;
+        try { position = current.get(); }
+        catch (RuntimeException | AssertionError | LinkageError ex) {
+            failed++;
+            promise.fail(ex);
+            return promise.task();
+        }
         if (position == null) {
             promise.finish(Outcome.UNLOADED);
         } else {
@@ -82,7 +88,7 @@ abstract class TargetJobs {
             RegionMailbox.Location<ResourceKey<Level>> position;
             try {
                 position = promise.open() ? job.current().get() : null;
-            } catch (RuntimeException ex) {
+            } catch (RuntimeException | AssertionError | LinkageError ex) {
                 // A third-party lifecycle accessor may fail. Fail just its job.
                 if (jobs.remove(promise) != null) {
                     resident.close();
@@ -110,7 +116,7 @@ abstract class TargetJobs {
                 promise.finish(Outcome.STALE);
             } else promise.deliver(()->{
                 try { job.commit().run(); }
-                catch (RuntimeException ex) { failed++; throw ex; }
+                catch (RuntimeException | AssertionError | LinkageError ex) { failed++; throw ex; }
             });
         }
     }

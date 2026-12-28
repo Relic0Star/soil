@@ -1,6 +1,6 @@
 # Forge 模组接入指南
 
-RegionForge 0.4.5 的公开入口是 `dev.regionforge.api.RegionScheduler` 和 `RegionTask`。目标环境为 Minecraft 1.20.1、Forge 47.4.32、Java 17 专用服。开发时使用 `build/regionforge-1.20.1-0.4.5-dev.jar`，运行时使用无 `-dev` 后缀的重映射成品。不要把 RegionForge 类打进另一个模组的 JAR。
+RegionForge 0.4.6 的公开入口是 `dev.regionforge.api.RegionScheduler` 和 `RegionTask`。目标环境为 Minecraft 1.20.1、Forge 47.4.32、Java 17 专用服。开发时使用 `build/regionforge-1.20.1-0.4.6-dev.jar`，运行时使用无 `-dev` 后缀的重映射成品。不要把 RegionForge 类打进另一个模组的 JAR。
 
 ## 选择调度方式
 
@@ -74,7 +74,7 @@ final class ChargeExample {
 3. 最终提交在服务端主线程执行，最多一次。要操作物品或授予奖励，必须在提交回调里重新验证玩法条件。需要取消时调用 `RegionTask.cancel()`。不要在游戏线程阻塞等待结果。
 4. 可提交 1 至 72,000 步。模拟中的玩家暂时找不到已加载区块时，进度暂停。服务器关闭、玩家换实例或任务完成时释放占用。相同的 UUID 无法继承先前会话的工作。
 
-全服最多同时保留 512 个玩家模拟，与计时任务共用 8,192 个名额和每刻 512 次回调上限，并占用常驻时钟名额。检查 `playerSimulations`、`playerSimulated` 和 `playerSimErrors` 可分别看到未结束的模拟、成功提交数和计算异常数。`safe` 允许纯数据计算，`off` 或关闭 `player-clocks` 会拒绝该入口。
+全服最多同时保留 512 个玩家模拟，与计时任务共用 8,192 个名额和每刻 512 次回调上限，并占用常驻时钟名额。检查 `playerSimulations`、`playerSimulated` 和 `playerSimErrors` 可分别看到未结束的模拟、成功提交数和计算异常数。`playerCallbackErrors` 单独统计玩家计时和模拟在主线程回调时发生的异常。`playerDelivered` 只统计真正开始执行的回调，包含其中抛出异常的回调。`safe` 允许纯数据计算，`off` 或关闭 `player-clocks` 会拒绝该入口。
 
 ## 跟随普通实体移动
 
@@ -204,7 +204,7 @@ public final class DistanceExample {
 | `OVERLOADED` | 入口容量已满，应减小负载或限速后重试 |
 | `STOPPED` | 引擎不可用、服务器不匹配、独立入口已禁用，或关服时仍在排队 |
 
-回调抛出的运行时异常通过异常完成报告。框架不会重试部分执行的提交，也不会自动回滚模组已经写入的内容。
+任务回调抛出 `RuntimeException`、`AssertionError` 或 `LinkageError` 时，可通过该任务的 `result()` 取得异常。其余任务仍可提交，取消与关闭规则不变。框架不会重试部分执行的提交，也不会自动回滚模组已经写入的内容。
 
 ## 容量和诊断
 

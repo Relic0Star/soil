@@ -68,10 +68,15 @@ public final class TrackingFrame {
         private final double px, pz, limit;
         private final long mask;
         private int next, skipped;
+        // A selected row stays eligible. Pairing only adds viewer bits,
+        // and invalidation can only widen the remaining suffix. Consume
+        // this row once without repeating the range and viewer checks.
+        private boolean ready;
         private Cursor(double px, double pz, double limit, long mask) {
             this.px=px; this.pz=pz; this.limit=limit; this.mask=mask;
         }
         public boolean hasNext() {
+            if (ready) return true;
             if (token.valid()) {
                 while (next < count && (seen[next]&mask)!=mask
                         && (Math.abs(x[next]-px)>limit || Math.abs(z[next]-pz)>limit)) {
@@ -79,10 +84,12 @@ public final class TrackingFrame {
                     next++;
                 }
             }
-            return next < count;
+            ready = next < count;
+            return ready;
         }
         public Object next() {
-            if (!hasNext()) throw new NoSuchElementException();
+            if (!ready && !hasNext()) throw new NoSuchElementException();
+            ready = false;
             return rows[next++];
         }
         public int skipped() { return skipped; }

@@ -9,13 +9,13 @@ import {cases} from '../test/integration/cases.mjs';
 import {reportModel} from './report-model.mjs';
 import {validationData} from './validation-data.mjs';
 import {verifyHealth} from '../test/integration/tick-health.mjs';
-const output='docs/results/v0.4.5', mod='regionforge-1.20.1-0.4.5.jar';
+const output='docs/results/v0.4.6', mod='regionforge-1.20.1-0.4.6.jar';
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const encode=o=>JSON.stringify(o,null,2)+'\n';
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hash=p=>digest(fs.readFileSync(p));
 const report='docs/BENCHMARK.html', indexFile=path.join(output,'index.json');
-const [action='--check',work='.work',prefix='r45',...override]=process.argv.slice(2);
+const [action='--check',work='.work',prefix='r46',...override]=process.argv.slice(2);
 assert.ok(['--collect','--partial','--check','--render'].includes(action),'Unknown report action');
 
 function validate(test,r,meta){
@@ -463,10 +463,10 @@ function validate(test,r,meta){
         if(test.mode==='guard')assert.ok(!r.policy?.some(row=>/^(trusted-mods|reviewed-mods[.][a-z]+)=.+$/.test(row)));
         else assert.ok(r.policy.includes('trusted-mods=regionforgeprobe'));
         assert.equal(first.heldMoves,3);assert.equal(first.heldCommits,3);assert.ok(first.staleReturns>=1);
-        assert.deepEqual([first.rejected,first.retired,first.errors],[1,516,2]);
+        assert.deepEqual([first.rejected,first.retired,first.errors],[1,516,3]);
         assert.deepEqual(first.outcomes,{timerchain:'COMMITTED',far:'COMMITTED',nested:'COMMITTED',stall:'COMMITTED',
             retired:'UNLOADED',obsolete:'STALE',cancelled:'CANCELLED',rebound:'COMMITTED',oldworld:'STALE',
-            newworld:'COMMITTED',badstep:'THREW',badcommit:'THREW',switch:'STOPPED',whileoff:'STOPPED',
+            newworld:'COMMITTED',badstep:'THREW',badcommit:'THREW',badclass:'THREW',switch:'STOPPED',whileoff:'STOPPED',
             unload:'STALE',recovery:'COMMITTED'});
         const byId=(a,b)=>a[0].localeCompare(b[0]);
         assert.deepEqual(first.commits.slice().sort(byId),[['timerchain',4,24,24],['far',8,24,24],['nested',3,24,24],
@@ -477,7 +477,7 @@ function validate(test,r,meta){
     case 'residents':
         if (test.mode==='guard') {
             assert.equal(r.runs.length,1);
-            assert.deepEqual(first,{guarded:true,delegated:2,commits:[['simsafe',14],['simrecovery',12]],controlledErrors:1,
+            assert.deepEqual(first,{guarded:true,delegated:2,commits:[['simsafe',14],['simrecovery',12]],controlledErrors:1,callbackErrors:2,
                 residentsOff:0,worldSteps:0});
             assert.ok(!r.policy?.some(row=>/^(trusted-mods|reviewed-mods[.][a-z]+)=.+$/.test(row)));
             break;
@@ -488,6 +488,7 @@ function validate(test,r,meta){
         assert.ok(first.fastDelta>=12 && first.moves>=3 && first.invalid>0 && first.retired>=2);
         assert.equal(first.confirmedSwaps,6);
         assert.equal(first.simulated,4);assert.equal(first.simulationSteps,58);
+        assert.equal(first.callbackErrors,1);
         assert.equal(first.savedWhileBlocked,true);
         assert.equal(first.before[0],first.after[0]);
         assert.ok(first.after[1]>=first.before[1]+9);
@@ -625,7 +626,13 @@ function validate(test,r,meta){
     }
     case 'isolation':
         assert.ok(first.held.elapsed>=40&&first.held.local===16&&first.held.remote===24&&first.held.steps===8);
-        assert.equal(first.after.clockErrors,1); // intentional exception
+        assert.equal(first.after.clockErrors,3); // one runtime, one assertion, one linkage error
+        assert.equal(first.after.modErrors,3);
+        assert.equal(first.after.modCommitted,1);
+        assert.equal(first.after.modPending,0);
+        for (const key of ['clockCapture','clockCommit','mailCapture','mailCompute','mailCommit'])
+            assert.ok(first.after.proof.includes(key+'=ISOLATED'),key);
+        assert.match(first.after.proof,/mailNext=COMMITTED/);
         assert.ok(first.held.stableTicks>=2);
         assert.equal(first.held.clockParked,1);
         for(const key of ['clockYielding','clockYieldWindows','clockYieldExpired'])assert.equal(first.held[key],0,key);
@@ -744,7 +751,7 @@ if(action==='--collect'||action==='--partial'){
     const revisions=Object.fromEntries(override.map(x=>x.split('=')));
     const planned=cases(prefix);
     for(const k of Object.keys(revisions))assert.ok(planned.some(t=>t.id===k),k);
-    meta={version:'0.4.5',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
+    meta={version:'0.4.6',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
         probeSha256:hash('build/regionforgeprobe.jar'),setupSha256:hash('build/regionforge-setup.jar'),cases:[]};
     for(const ref of planned){
         const version=revisions[ref.id]??prefix;
@@ -780,7 +787,7 @@ if(action==='--collect'||action==='--partial'){
     fs.writeFileSync(indexFile,encode(meta));
 }else{
     meta=json(indexFile);
-    assert.equal(meta.version,'0.4.5');
+    assert.equal(meta.version,'0.4.6');
     assert.deepEqual(meta.cases.map(t=>t.id),cases().map(t=>t.id));
     for(const test of meta.cases){
         const file=path.join(output,test.id+'.json');

@@ -90,7 +90,10 @@ await session(async ({batch,until,text,wait,port})=>{
             assert.match(initial,/feature=entities blockedBy=regionforgeprobe/);
             assert.match(initial,/campfireClocks=false/);
             assert.match(initial,/playerClocks=true/);
-            await batch(['regionforge safe','rfalarm add RFSlow simsafe 14','rfalarm add RFFast simerror 12']);
+            await batch(['regionforge safe','rfalarm add RFSlow simsafe 14','rfalarm add RFFast simerror 12',
+                'rfalarm add RFFast simlink 5','rfalarm add RFSlow alarmcheck 4']);
+            await wait(completed('simlink','THREW'),start,5000);
+            await wait(completed('alarmcheck','THREW'),start,5000);
             await wait(completed('simerror','THREW'),start,5000);
             await wait(completed('simsafe'),start,5000);
             await listen(a,'simsafe');
@@ -111,13 +114,14 @@ await session(async ({batch,until,text,wait,port})=>{
             assert.equal(end.entityJobs+end.entityJobCommits,0);
             assert.equal(end.residentErrors,1);
             assert.equal(end.playerSimErrors,1);
+            assert.equal(end.playerCallbackErrors,2);
             assert.equal(end.clockErrors+end.playerTimers+end.playerRejected+end.playerSimulations,0);
             assert.equal(end.campfireSteps+end.cookSteps+end.animalTicks,0);
             assert.deepEqual(committedSteps(text()),[['simsafe',14],['simrecovery',12]]);
             assert.deepEqual(clients.map(c=>c.messages.length),[1,1]);
             assert.deepEqual(errors,[]);
             console.log('PASS unreviewed mod simulation, safe, worker exception, stop, restart and no world parallelism');
-            return {guarded:true,delegated:2,commits:committedSteps(text()),controlledErrors:end.playerSimErrors,
+            return {guarded:true,delegated:2,commits:committedSteps(text()),controlledErrors:end.playerSimErrors,callbackErrors:end.playerCallbackErrors,
                 residentsOff:off.residentCount,worldSteps:end.campfireSteps+end.cookSteps+end.animalTicks};
         }
         await batch(['item replace entity RFFast weapon.mainhand with minecraft:gold_ingot 3',
@@ -211,6 +215,7 @@ await session(async ({batch,until,text,wait,port})=>{
         const end=checkHealth(await batch('regionforge status'));
         assert.ok(end.playerMoves>=3&&end.playerTimers===0&&end.campfireInvalid>=1);
         assert.equal(end.playerSimulations+end.playerSimErrors,0);
+        assert.equal(end.playerCallbackErrors,1);
         assert.equal(end.playerSimulated,4);
         const computations=committedSteps(text());
         assert.deepEqual(computations,[['simfar',12],['simfollow',8],['simcross',32],['simrestored',6]]);
@@ -224,7 +229,7 @@ await session(async ({batch,until,text,wait,port})=>{
         return {before,after,slowDelta:q1.playerTicks-p1.playerTicks,fastDelta:q2.playerTicks-p2.playerTicks,
             confirmedSwaps:6,savedWhileBlocked:true,simulated:end.playerSimulated,computations,simulationSteps:computations.reduce((n,entry)=>n+entry[1],0),
             moves:end.playerMoves,retired:end.playerRetired,invalid:end.campfireInvalid,steps:end.campfireSteps,
-            delivered:end.playerDelivered,packets:clients.map(c=>c.messages.length),saved};
+            delivered:end.playerDelivered,callbackErrors:end.playerCallbackErrors,packets:clients.map(c=>c.messages.length),saved};
     } finally {
         if(held)await batch('rfclock release');
         for(const c of clients)if(!c.ended){c.closing=true;c.bot.end('shutdown')}
