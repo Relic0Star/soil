@@ -53,6 +53,38 @@ class Release {
             Files.writeString(output, text, StandardOpenOption.CREATE_NEW);
         } else Files.copy(input, output);
     }
+    // Keep the operating and interop guides readable in an offline server ZIP.
+    // Only source files and raw evidence outside this small set point to the repository.
+    static void manuals(Path local) throws IOException {
+        var included=Set.of("README.md","docs/OPERATIONS.md","docs/API.md","docs/VALIDATION.md","docs/BENCHMARK.html",
+                "plugin-bridge/README.md","plugin-bridge/INTEROP.md","plugin-bridge/VALIDATION.md",
+                "plugin-bridge/examples/where/README.md","plugin-bridge/NOTICE.md");
+        var link=java.util.regex.Pattern.compile("(\\[[^\\]\\n]+\\]\\()([^\\s()]+)(\\))");
+        for (String doc:included) {
+            Path source=ROOT.resolve(doc),dest=local.resolve(doc);
+            if (!doc.endsWith(".md")) { copy(source,dest); continue; }
+            String text=Files.readString(source);
+            var matcher=link.matcher(text);
+            var output=new StringBuilder();
+            while (matcher.find()) {
+                String target=matcher.group(2);
+                if (target.startsWith("#") || target.startsWith("https://") || target.startsWith("http://")) continue;
+                String[] parts=target.split("#",2);
+                Path file=source.getParent().resolve(parts[0]).normalize();
+                boolean folder=Files.isDirectory(file,LinkOption.NOFOLLOW_LINKS);
+                if (!file.startsWith(ROOT) || (!folder && !Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)))
+                    throw new IOException("Missing documentation link "+doc+" -> "+target);
+                String name=rel(ROOT.relativize(file));
+                if (included.contains(name)) continue;
+                String url="https://github.com/Relic0Star/soil/"+(folder?"tree":"blob")+"/develop/"+name+
+                        (parts.length==2?"#"+parts[1]:"");
+                matcher.appendReplacement(output,java.util.regex.Matcher.quoteReplacement(matcher.group(1)+url+")"));
+            }
+            matcher.appendTail(output);
+            Files.createDirectories(dest.getParent());
+            Files.writeString(dest,output,StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        }
+    }
     static void tree(Path from, Path to) throws IOException {
         for (var path : files(from)) copy(path, to.resolve(from.relativize(path)));
     }
@@ -80,17 +112,18 @@ class Release {
         Path base=ROOT.resolve("plugin-bridge");
         if (Files.isSymbolicLink(base)) throw new IOException("Linked bridge source");
         for (String name:List.of(".gitattributes",".gitignore","BridgeBuild.java","Install.java","build.ps1","build.sh",
-                "dependencies.lock","README.md","NOTICE.md","INTEROP.md","TESTING.md","VALIDATION.md","test-results.json")) {
+                "dependencies.lock","README.md","NOTICE.md","INTEROP.md","TESTING.md","VALIDATION.md","test-results.json",
+                "server/install-plugins.bat","server/install-plugins.sh","server/INSTALL-PLUGINS.txt")) {
             Path file=base.resolve(name);
             if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing bridge input "+name);
             sources.put("plugin-bridge/"+name,file);
         }
-        for (String dir:List.of("forge","runtime","contract","runtime-resources","adapters","test","test-driver","test-mod","test-region")) {
+        for (String dir:List.of("forge","runtime","contract","runtime-resources","adapters","test","test-driver","test-mod","test-region","examples")) {
             for (var file:files(base.resolve(dir))) {
                 String name=rel(base.relativize(file));
                 if (!name.endsWith(".java") && !name.endsWith(".mjs") && !name.endsWith(".yml") &&
                         !name.endsWith("/resources/pack.mcmeta") && !name.endsWith("/resources/META-INF/mods.toml") &&
-                        !name.equals("test/plugins.json") &&
+                        !name.equals("test/plugins.json") && !name.equals("examples/where/README.md") &&
                         !name.equals("runtime-resources/META-INF/services/org.bukkit.plugin.PluginLoader"))
                     throw new IOException("Unexpected bridge source "+name);
                 sources.put("plugin-bridge/"+name,file);
@@ -119,10 +152,12 @@ class Release {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 1 || args.length > 2) throw new IllegalArgumentException(
-                "java tools/Release.java <Forge-server-directory> [new-output-directory]");
+        if (args.length < 1 || args.length > 3 || (args.length>=2 && args[1].startsWith("--"))
+                || (args.length==3 && !"--plugins".equals(args[2])))
+            throw new IllegalArgumentException("java tools/Release.java <Forge-server-directory> [new-output-directory] [--plugins]");
+        boolean withPlugins=args.length==3;
         Path base = Path.of(args[0]).toRealPath();
-        Path out = Path.of(args.length == 2 ? args[1] : "dist").toAbsolutePath().normalize();
+        Path out = Path.of(args.length >= 2 ? args[1] : "dist").toAbsolutePath().normalize();
         if (Files.exists(out)) throw new IOException("Choose a new output folder. Existing servers are never overwritten: " + out);
         for (var root : List.of("src","tools","test","docs","server","plugin-bridge")) if (out.startsWith(ROOT.resolve(root)))
             throw new IOException("Cannot package into own source directory");
@@ -139,8 +174,7 @@ class Release {
             Files.createDirectories(local.resolve("config"));
             Files.writeString(local.resolve("config/regionforge.properties"),defaults,StandardOpenOption.CREATE_NEW);
         }
-        for (String doc : List.of("README.md","docs/OPERATIONS.md","docs/API.md","docs/VALIDATION.md","docs/BENCHMARK.html"))
-            copy(ROOT.resolve(doc),local.resolve(doc));
+        manuals(local);
         cleanServer(local);
         var distribution = new TreeMap<String, Path>();
         for (var file : files(local)) distribution.put(rel(local.relativize(file)),file);
@@ -153,6 +187,50 @@ class Release {
         pluginSources(sources);
         Path source = out.resolve("RegionForge-" + VERSION + "-source.zip");
         archive(source, "RegionForge", sources);
+        var outputs=new ArrayList<>(List.of(out.resolve(MOD),zip,source,local.resolve(SETUP)));
+        if (withPlugins) {
+            // Keep the original empty distribution and preinstalled tree unchanged.
+            var bridge=ROOT.resolve("plugin-bridge");
+            var installer=bridge.resolve("build/soil-plugins-installer.jar");
+            var api=bridge.resolve("build/soil-plugin-api-1.20.1-0.1.1.jar");
+            String evidence=Files.readString(bridge.resolve("test-results.json"));
+            var whereMod=bridge.resolve("build/soilwhere-mod.jar");
+            var wherePlugin=bridge.resolve("build/soilwhere-plugin.jar");
+            for (var file:List.of(installer,api,BUILD.resolve(MOD),whereMod,wherePlugin)) {
+                if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS) ||
+                        !evidence.contains("\""+file.getFileName()+"\": \""+hash(file)+"\""))
+                    throw new IOException("Expected the tested bridge and core binaries, check "+file);
+            }
+            var optional=new TreeMap<>(distribution);
+            for (var file:List.of(installer,api)) {
+                Path target=out.resolve(file.getFileName());
+                copy(file,target);
+                outputs.add(target);
+            }
+            optional.put("soil-plugins-installer.jar",out.resolve(installer.getFileName()));
+            for (String file:List.of("install-plugins.bat","install-plugins.sh","INSTALL-PLUGINS.txt")) {
+                Path normalized=out.resolve("plugin-scripts").resolve(file);
+                copy(bridge.resolve("server").resolve(file),normalized);
+                optional.put(file,normalized);
+            }
+            Path bundle=out.resolve("Soil-"+VERSION+"-plugins-0.1.1.zip");
+            archive(bundle,"Soil-1.20.1",optional);
+            outputs.add(bundle);
+            var example=new TreeMap<String,Path>();
+            example.put("mods/soilwhere-mod.jar",whereMod);
+            example.put("plugins/soilwhere-plugin.jar",wherePlugin);
+            example.put("LICENSE",ROOT.resolve("LICENSE"));
+            String prefix="plugin-bridge/examples/where/";
+            sources.forEach((name,file)->{
+                if (name.startsWith(prefix)) {
+                    String relative=name.substring(prefix.length());
+                    example.put(relative.equals("README.md") ? relative : "src/"+relative,file);
+                }
+            });
+            Path exampleZip=out.resolve("SoilWhere-1.0.0.zip");
+            archive(exampleZip,"SoilWhere-1.0.0",example);
+            outputs.add(exampleZip);
+        }
         // Copy only the library files from the verified empty baseline. No run
         // scripts, test plugins, profiles, EULA state, world, or operator lists.
         Path libs = base.resolve("libraries");
@@ -169,7 +247,7 @@ class Release {
         verify(local);
         cleanServer(local);
         StringBuilder sums = new StringBuilder();
-        for (var file : List.of(out.resolve(MOD),zip,source,local.resolve(SETUP)))
+        for (var file : outputs)
             sums.append(hash(file)).append("  ").append(rel(out.relativize(file))).append('\n');
         Files.writeString(out.resolve("SHA256SUMS.txt"),sums,StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
         System.out.println(sums + "Local server: " + local);

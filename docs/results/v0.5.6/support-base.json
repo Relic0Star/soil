@@ -1,0 +1,52 @@
+{
+  "mode": "baseline",
+  "world": "rf-support-r56an-support-base",
+  "profile": "r56an-support-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "before": {
+            "observed": {
+              "plain": 32,
+              "equal": 4,
+              "drop": 4,
+              "edge": 4,
+              "slab": 4,
+              "fence": 4
+            },
+            "height": {
+              "plain": 97000,
+              "equal": 97000,
+              "drop": 97000,
+              "edge": 97000,
+              "slab": 97500,
+              "fence": 98500
+            }
+          },
+          "after": {
+            "observed": {
+              "plain": 32,
+              "equal": 4,
+              "drop": 4,
+              "edge": 4,
+              "slab": 4,
+              "fence": 4
+            },
+            "height": {
+              "plain": 97000,
+              "equal": 97000,
+              "drop": 96000,
+              "edge": 97000,
+              "slab": 97500,
+              "fence": 98500
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

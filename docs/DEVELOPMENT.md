@@ -1,6 +1,6 @@
 # 构建和复现 0.5.6
 
-> 当前开发版仅发布定向验证结果。离线检查和打包需要先跑完本版的整套集成测试并收集摘要。核心测试、模组构建和单个用例不依赖这一步。
+> 仓库已附 0.5.6 的 132 组集成测试摘要和 5 组附加验证。执行 `node tools/Results.mjs --check` 可离线核对核心结果。修改服务端或更新测试版本后需重新运行相应验证，旧记录仅适用于原有构建。
 
 ## 从空 Forge 服务端编译
 
@@ -327,6 +327,15 @@ java tools/CheckRelease.java dist-v0.5.6
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。
 
 源码 ZIP 包含 `plugin-bridge/` 的兼容层源码、依赖清单和测试用例。打包过程跳过桥接构建缓存和测试服。空服 ZIP 默认只装核心，按需单独[构建和安装兼容层](../plugin-bridge/README.md)。
+
+如需同时生成带兼容层安装器的空服包，先按本版记录构建核心和[可选插件模块](../plugin-bridge/TESTING.md)，再换一个全新输出目录。该选项会核对核心、兼容层安装器和开发 API 与 `plugin-bridge/test-results.json` 的 SHA-256。自改版请独立复测，避免把已有记录归到另一份程序上。
+
+```powershell
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.6-plugins --plugins
+java tools/CheckRelease.java dist-v0.5.6-plugins
+```
+
+额外生成 `Soil-1.20.1-0.5.6-plugins-0.1.1.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。两种空服包都可离线阅读权限、通信、版本实测和示例说明。源码及原始摘要等未装入空服的链接指向公开仓库。安装器版空服另增加两份安装脚本、一份说明和安装器。检查程序逐项比较它和原空服包，确保不夹带外部插件、测试模组、运行库、已接受的 EULA 或预先选择的权限处理器。解压后运行 `install-plugins.bat` 或 `sh install-plugins.sh`，校验通过后再按开服说明启动。
 
 维护安装清单使用 `tools/Lock.mjs`，正常编译和开服无须刷新上游清单。不要把 `build/`、`.work/` 或测试服中接受过的 EULA 文件加入发行包。
 

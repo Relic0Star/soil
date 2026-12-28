@@ -2,7 +2,7 @@
 
 > 当前分支为 `develop`。下载已通过完整本地回归的空服包、Forge 模组和源码，请前往 [v0.3.9 下载页](https://github.com/Relic0Star/soil/releases/tag/v0.3.9)。模组 ID 保留 `regionforge`。
 
-并行任务的临时状态只对执行该任务的工作线程可见。详见[测试进度和限制](docs/VALIDATION.md)。
+0.5.6 核心已通过本机 132 组集成测试，其中 34 组另读停服存档。同一主世界 512 只动物的每刻耗时中位数从空 Forge 的 6.640 毫秒降至 5.348 毫秒。详见[实测和限制](docs/VALIDATION.md)与[交互图表](docs/BENCHMARK.html)。
 
 **可选插件兼容层 0.1.1** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件实测](plugin-bridge/VALIDATION.md)。空服核心默认不安装兼容层。
 
@@ -19,6 +19,8 @@
 请先按[开发说明](docs/DEVELOPMENT.md)从源码构建。运行 `java tools/Build.java - test` 可独立执行核心测试。下方开服步骤适用于已构建的发行包。
 
 ## 开服
+
+如果需要插件，请先解压 `Soil-1.20.1-0.5.6-plugins-0.1.1.zip` 到新目录，执行 `install-plugins.bat` 或 `sh install-plugins.sh`，按包内 `INSTALL-PLUGINS.txt` 安装，再从第 2 步继续。可独立选装 [SoilWhere 示例](plugin-bridge/examples/where/README.md)验证调用和撤权。
 
 1. 把 `RegionForge-1.20.1-0.5.6-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
@@ -68,7 +70,7 @@
 设计参考 [Folia 的区域模型](https://docs.papermc.io/folia/reference/region-logic/)。核心按 Forge 生命周期运行。加载已验证的 Bukkit、Spigot 和 Paper 插件需要另装兼容层。面向 Folia 的插件若依赖独立区域的 Bukkit 世界线程语义，仍需单独适配。玩家移动、网络和实际世界写入仍依赖服务端或维度线程。维度和直接访问世界的区域任务在阶段末汇合，慢回调仍可拖慢整服。独立时钟用于跟随玩家或普通实体的任务、营火和熔炉的稳定进度、掉落物候选搜索及分离的数据任务。不同线程上的随机数序列和远区事件顺序可能变化。
 
 - [开服配置、保护条件与排错](docs/OPERATIONS.md)
-- [0.3.7 离线图表](docs/BENCHMARK.html) 和[验证范围](docs/VALIDATION.md)
+- [0.5.6 离线图表](docs/BENCHMARK.html) 和[验证范围](docs/VALIDATION.md)
 - 源码包另含 `docs/API.md`、`docs/DEVELOPMENT.md`、试验结果和可复跑的测试脚本。
 - 项目代码采用 MIT 许可。Minecraft、Forge 和第三方模组各自的许可独立适用。
 

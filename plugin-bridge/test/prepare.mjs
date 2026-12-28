@@ -6,7 +6,9 @@ import {spawnSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 
-const [base,output,mode='bridge',cachePath]=process.argv.slice(2);
+const [base,output,profile='bridge',cachePath]=process.argv.slice(2);
+const where=['forgeperms-where','luckperms-where'].includes(profile);
+const mode=where?profile.slice(0,-6):profile;
 assert.ok(base&&output&&['bridge','default','external','regional','common','luckperms','forgeperms','worldedit','extras','guard','mixed'].includes(mode),
     'node plugin-bridge/test/prepare.mjs <Forge> <new folder> <profile> [plugin jar cache]');
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -56,6 +58,7 @@ for(const e of selections) {
     selected.push([e.name,pathToJar,e.type]);
 }
 const mods=['test-soilcheck.jar'];
+if (where) mods.push('soilwhere-mod.jar');
 if (mode==='regional') mods.push('test-region-roundtrip.jar');
 for (const jar of mods) assert.ok(fs.existsSync(path.join(artifacts,jar)),'Build the test mod first: '+jar);
 run(process.execPath,['test/integration/prepare.mjs',fs.realpathSync(base),test,modeMods]);
@@ -68,6 +71,8 @@ for (const kind of ['bukkit','spigot','paper','interop']) {
     const name='test-'+kind+'.jar';
     fs.copyFileSync(path.join(artifacts,name),path.join(test,'plugins',name),fs.constants.COPYFILE_EXCL);
 }
+if (where) fs.copyFileSync(path.join(artifacts,'soilwhere-plugin.jar'),
+    path.join(test,'plugins/soilwhere-plugin.jar'),fs.constants.COPYFILE_EXCL);
 for (const [name,source,type] of selected) {
     const dest=type==='forge'?path.join(test,'mods'):
         path.join(test,'plugins',name.startsWith('Expansion-')?'PlaceholderAPI/expansions':'');
@@ -77,4 +82,4 @@ for (const [name,source,type] of selected) {
 if (mode==='regional' || mode==='guard') {
     fs.writeFileSync(path.join(test,'config/regionforge.properties'),'workers=4\ntrusted-mods=\ncompatibility-profile=strict\n');
 }
-console.log('Prepared',mode,'with eula=false. Start only after accepting the Minecraft EULA in this test copy.');
+console.log('Prepared',profile,'with eula=false. Start only after accepting the Minecraft EULA in this test copy.');

@@ -1,0 +1,23 @@
+{
+  "mode": "disabled",
+  "world": "rf-blockjobs-r56an-blockjobs-disabled",
+  "profile": "r56an-blockjobs-disabled",
+  "mods": [
+    "regionforge-1.20.1-0.5.6.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.6.jar": "148ed68e385e9242bae9df60f779a10433eff36e6d3775a1b48d724741a82bff",
+    "regionforgeprobe.jar": "9db8c0c1bf73c7a0161dcf00fe080b6241809d79357d9572a1ecf519281124c1"
+  },
+  "runs": [
+    {
+      "stopped": 2,
+      "entityClocks": true
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "block-entity-clocks=false"
+  ]
+}

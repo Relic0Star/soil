@@ -92,6 +92,8 @@ lp user TestPlayer permission unset soilplugins.bukkit.myplugin.build
 
 ## 开发者接入
 
+可先运行 [SoilWhere 1.0.0](examples/where/README.md)。它以 [Bukkit 命令](examples/where/plugin/WherePlugin.java)发起请求，在 [Forge 接收端](examples/where/mod/src/example/where/mod/WhereMod.java)反向确认会话并查权，完全通过同一进程内的 API 往返。完整构建会同时生成两份示例 JAR，空服不会自动启用。
+
 构建产物 `soil-plugin-api-1.20.1-0.1.1.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
 
 ```groovy

@@ -1,0 +1,131 @@
+{
+  "mode": "probe",
+  "world": "rf-topology-r56an-topology",
+  "profile": "r56an-topology",
+  "mods": [
+    "regionforge-1.20.1-0.5.6.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.6.jar": "148ed68e385e9242bae9df60f779a10433eff36e6d3775a1b48d724741a82bff",
+    "regionforgeprobe.jar": "9db8c0c1bf73c7a0161dcf00fe080b6241809d79357d9572a1ecf519281124c1"
+  },
+  "runs": [
+    {
+      "phases": [
+        {
+          "middle": false,
+          "groups": 38,
+          "workerTicks": 627,
+          "elapsed": 19,
+          "events": 627,
+          "overlap": 2
+        },
+        {
+          "middle": true,
+          "groups": 0,
+          "workerTicks": 0,
+          "elapsed": 18,
+          "events": 594,
+          "overlap": 1
+        },
+        {
+          "middle": false,
+          "groups": 36,
+          "workerTicks": 594,
+          "elapsed": 18,
+          "events": 594,
+          "overlap": 2
+        }
+      ],
+      "switches": 24,
+      "continuous": {
+        "animals": 33,
+        "drops": 0,
+        "itemCount": 0,
+        "minAge": 2147483647,
+        "moved": 0,
+        "elapsed": 74,
+        "events": 2442,
+        "unique": 33,
+        "overlap": 2,
+        "localCollisions": 0,
+        "duplicates": 0,
+        "gaps": 0,
+        "sectionMoves": 24,
+        "wrongOwner": 0
+      }
+    },
+    {
+      "phases": [
+        {
+          "middle": false,
+          "groups": 36,
+          "workerTicks": 594,
+          "elapsed": 18,
+          "events": 594,
+          "overlap": 2
+        },
+        {
+          "middle": true,
+          "groups": 0,
+          "workerTicks": 0,
+          "elapsed": 18,
+          "events": 594,
+          "overlap": 1
+        },
+        {
+          "middle": false,
+          "groups": 36,
+          "workerTicks": 594,
+          "elapsed": 18,
+          "events": 594,
+          "overlap": 2
+        }
+      ],
+      "switches": 8,
+      "continuous": {
+        "animals": 33,
+        "drops": 0,
+        "itemCount": 0,
+        "minAge": 2147483647,
+        "moved": 0,
+        "elapsed": 26,
+        "events": 858,
+        "unique": 33,
+        "overlap": 2,
+        "localCollisions": 0,
+        "duplicates": 0,
+        "gaps": 0,
+        "sectionMoves": 8,
+        "wrongOwner": 0
+      }
+    }
+  ],
+  "policy": [
+    "trusted-mods=regionforgeprobe",
+    "workers=4",
+    "min-entities=4"
+  ],
+  "anvil": {
+    "world": "rf-topology-r56an-topology",
+    "mode": "topology",
+    "dimensions": {
+      "-240,32": {
+        "living": 17,
+        "bridge": 1
+      },
+      "-112,32": {
+        "living": 0,
+        "bridge": 0
+      },
+      "16,32": {
+        "living": 16,
+        "bridge": 0
+      }
+    },
+    "unique": 33,
+    "files": 2,
+    "passed": true
+  }
+}

@@ -206,6 +206,24 @@ public final class BridgeBuild {
                 OUTPUT.resolve("test-region-roundtrip.jar").toString(),"--names",Build.MAP.toString(),"--reverse",
                 "--lib",Build.GAME.toString(),"--lib",Build.universal.toString(),"--lib",core.toString(),"--threads","2");
     }
+    // A separate, runnable pair for developers. Never place either JAR in the server template.
+    private static void whereExample() throws Exception {
+        Path root=DIR.resolve("examples/where");
+        var plugin=classes("where-plugin");
+        Build.compile(Build.files(root.resolve("plugin"),".java"),plugin,spigot);
+        Files.copy(root.resolve("plugin/plugin.yml"),plugin.resolve("plugin.yml"));
+        Build.jar(OUTPUT.resolve("soilwhere-plugin.jar"),plugin);
+        var mod=classes("where-mod");
+        var cp=Build.classpath();
+        cp.add(classes("api"));
+        Build.compile(Build.files(root.resolve("mod/src"),".java"),mod,cp);
+        var named=OUTPUT.resolve("soilwhere-mod-dev.jar");
+        Build.jar(named,root.resolve("mod/resources"),mod);
+        Build.tool("soil-where-remap","-jar",Build.renamer.toString(),"--input",named.toString(),"--output",
+                OUTPUT.resolve("soilwhere-mod.jar").toString(),"--names",Build.MAP.toString(),"--reverse",
+                "--lib",Build.GAME.toString(),"--lib",Build.universal.toString(),"--threads","2");
+        System.out.println("Built SoilWhere example mod and plugin");
+    }
     private static void installer() throws Exception {
         var output=classes("install");
         Build.compile(List.of(DIR.resolve("Install.java")),output,List.of());
@@ -246,6 +264,7 @@ public final class BridgeBuild {
         if (target.equals("test")) return;
         forge();
         regionalTest();
+        whereExample();
         installer();
     }
 }

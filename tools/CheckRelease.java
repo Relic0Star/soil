@@ -51,6 +51,10 @@ class CheckRelease {
                         "plugin-bridge/BridgeBuild.java","plugin-bridge/Install.java","plugin-bridge/dependencies.lock",
                         "plugin-bridge/contract/dev/soil/api/Soil.java","plugin-bridge/runtime/dev/soil/runtime/Interconnect.java",
                         "plugin-bridge/forge/src/dev/soil/forge/ForgePermissions.java","plugin-bridge/test/mappings.mjs",
+                        "plugin-bridge/examples/where/README.md","plugin-bridge/test/concurrent.mjs",
+                        "plugin-bridge/test/concurrent-proof.mjs","plugin-bridge/examples/where/plugin/WherePlugin.java",
+                        "plugin-bridge/examples/where/mod/src/example/where/mod/WhereMod.java",
+                        "plugin-bridge/examples/where/plugin/plugin.yml","plugin-bridge/examples/where/mod/resources/META-INF/mods.toml",
                         "plugin-bridge/test/integration.mjs","plugin-bridge/test/plugins.json","plugin-bridge/test-results.json")),
                         "Incomplete optional plugin bridge sources");
                 check(entries.stream().noneMatch(n->n.startsWith("plugin-bridge/build/") ||
@@ -170,6 +174,19 @@ class CheckRelease {
                 check(evidence.contains("\"modSha256\": \""+hash(local.resolve("mods").resolve(MOD))+"\""), "Tests refer to a different mod");
                 check(evidence.contains("\"setupSha256\": \""+hash(local.resolve(SETUP))+"\""), "Tests refer to a different launcher");
             } else {
+                var link=java.util.regex.Pattern.compile("\\[[^\\]\\n]+\\]\\(([^\\s()]+)\\)");
+                for (String key:entries) if (key.endsWith(".md")) {
+                    var match=link.matcher(Files.readString(local.resolve(key)));
+                    while (match.find()) {
+                        String target=match.group(1);
+                        if (target.startsWith("https://") || target.startsWith("http://") || target.startsWith("#")) continue;
+                        String relative=Path.of(key).resolveSibling(target.split("#",2)[0]).normalize().toString().replace('\\','/');
+                        check(entries.contains(relative),"Broken documentation link "+key+" -> "+target);
+                    }
+                }
+                check(entries.containsAll(List.of("plugin-bridge/README.md","plugin-bridge/INTEROP.md",
+                        "plugin-bridge/VALIDATION.md","plugin-bridge/examples/where/README.md","plugin-bridge/NOTICE.md")),
+                        "Missing plugin guide");
                 check(jars.equals(Set.of(SETUP,"mods/"+MOD)), "Unexpected server JARs " + jars);
                 check(entries.containsAll(List.of("eula.txt","start.bat","start-forge-only.bat","start.sh","user_jvm_args.txt",
                         "config/regionforge.properties","server.properties","README.md","LICENSE","docs/OPERATIONS.md",
@@ -178,13 +195,66 @@ class CheckRelease {
             System.out.println("PASS " + archive.getFileName() + " (" + entries.size() + " files)");
         }
     }
+    static void verifyOptional(Path out,Path bundle) throws Exception {
+        String installer="soil-plugins-installer.jar",api="soil-plugin-api-1.20.1-0.1.1.jar";
+        try (var core=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.6-server.zip").toFile());
+             var src=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.6-source.zip").toFile());
+             var zip=new ZipFile(bundle.toFile())) {
+            var expected=new TreeMap<String,String>();
+            for(var e:Collections.list(core.entries())) expected.put(e.getName().substring(PREFIX.length()),hash(core.getInputStream(e)));
+            String evidence=new String(src.getInputStream(src.getEntry("RegionForge/plugin-bridge/test-results.json"))
+                    .readAllBytes(),StandardCharsets.UTF_8);
+            for (String name:List.of(installer,api,MOD)) {
+                check(evidence.contains("\""+name+"\": \""+hash(out.resolve(name))+"\""),"Untested binary "+name);
+            }
+            expected.put(installer,hash(out.resolve(installer)));
+            for(String name:List.of("install-plugins.bat","install-plugins.sh","INSTALL-PLUGINS.txt")) {
+                var input=src.getEntry("RegionForge/plugin-bridge/server/"+name);
+                String text=new String(src.getInputStream(input).readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");
+                if(name.endsWith(".bat")) text=text.replace("\n","\r\n");
+                expected.put(name,hash(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8))));
+            }
+            for(var e:Collections.list(zip.entries())) {
+                check(e.getName().startsWith("Soil-1.20.1/"),"Unexpected plugin ZIP root");
+                String name=e.getName().substring("Soil-1.20.1/".length());
+                check(hash(zip.getInputStream(e)).equals(expected.remove(name)),"Unexpected plugin ZIP entry "+name);
+            }
+            check(expected.isEmpty(),"Missing plugin ZIP entries "+expected.keySet());
+            try (var example=new ZipFile(out.resolve("SoilWhere-1.0.0.zip").toFile())) {
+                String root="SoilWhere-1.0.0/";
+                String examples="RegionForge/plugin-bridge/examples/where/";
+                var files=new TreeMap<String,String>();
+                for (String name:List.of("mods/soilwhere-mod.jar","plugins/soilwhere-plugin.jar")) {
+                    String digest=hash(example.getInputStream(example.getEntry(root+name)));
+                    check(evidence.contains("\""+name.substring(name.indexOf('/')+1)+"\": \""+digest+"\""),
+                            "Untested example "+name);
+                    files.put(root+name,digest);
+                }
+                files.put(root+"LICENSE",hash(src.getInputStream(src.getEntry("RegionForge/LICENSE"))));
+                for (var e:Collections.list(src.entries())) if (e.getName().startsWith(examples)) {
+                    String name=e.getName().substring(examples.length());
+                    files.put(root+(name.equals("README.md") ? name : "src/"+name),hash(src.getInputStream(e)));
+                }
+                for (var e:Collections.list(example.entries()))
+                    check(hash(example.getInputStream(e)).equals(files.remove(e.getName())),"Unexpected example file "+e.getName());
+                check(files.isEmpty(),"Missing example files "+files.keySet());
+            }
+        }
+        System.out.println("PASS optional installer and development API match bridge evidence, empty server settings preserved");
+    }
     public static void main(String[] args) throws Exception {
         var out=Path.of(args.length>0?args[0]:"dist").toRealPath();
         var local=out.resolve(LOCAL);
         var hashes=Files.readAllLines(out.resolve("SHA256SUMS.txt"));
-        check(hashes.size()==4,"Checksum count");
+        Path bundle=out.resolve("Soil-1.20.1-0.5.6-plugins-0.1.1.zip");
+        var expected=new HashSet<>(List.of(MOD,"RegionForge-1.20.1-0.5.6-server.zip",
+                "RegionForge-1.20.1-0.5.6-source.zip",LOCAL+"/"+SETUP));
+        if (Files.exists(bundle)) expected.addAll(List.of(bundle.getFileName().toString(),"soil-plugins-installer.jar",
+                "soil-plugin-api-1.20.1-0.1.1.jar","SoilWhere-1.0.0.zip"));
+        check(hashes.size()==expected.size(),"Checksum count");
         for(String line:hashes){
             String[] parts=line.split("  ",2);
+            check(parts.length==2 && expected.remove(parts[1]),"Unexpected or repeated checksum");
             Path file=out.resolve(parts[1]).normalize();
             check(file.startsWith(out) && hash(file).equals(parts[0]),"Digest mismatch " + file);
         }
@@ -207,6 +277,7 @@ class CheckRelease {
             check(defaults.lines().anyMatch(policy::equals),"Missing or changed default " + policy);
         verifyZip(out.resolve("RegionForge-1.20.1-0.5.6-server.zip"),local,false);
         verifyZip(out.resolve("RegionForge-1.20.1-0.5.6-source.zip"),local,true);
+        if (Files.exists(bundle)) verifyOptional(out,bundle);
         Properties settings=new Properties();
         try (var in=Files.newBufferedReader(local.resolve("config/regionforge.properties"))) { settings.load(in); }
         check(settings.getProperty("trusted-mods").isBlank(),"Trust list not empty");

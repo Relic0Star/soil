@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {cases} from './cases.mjs';
 const html=fs.readFileSync('docs/BENCHMARK.html','utf8');
 assert.doesNotMatch(html,/<script[^>]+src=|<iframe|<img|\/\*DATA\*\/|fetch\s*\(|XMLHttpRequest/i);
 const source=html.match(/<script>([\s\S]+?)<\/script>/)[1];
@@ -24,23 +25,32 @@ const ui=Object.fromEntries(ids.map(id=>[id,new Element()]));
 const document={getElementById:id=>ui[id],createElement:()=>new Element()};
 vm.runInNewContext(source,{document},{timeout:3000});
 assert.equal(ui.options.children.length,8);
-assert.equal(ui.tests.children.length,data.tests.length);
-assert.equal(ui.proofs.children.length,33);
-assert.equal(data.tests.filter(t=>t.group==='区块段计数').length,7);
-assert.equal(data.tests.filter(t=>t.group==='无流体区块段').length,4);
-assert.equal(data.tests.filter(t=>t.group==='移动碰撞').length,4);
-assert.equal(data.tests.filter(t=>t.group==='视野区块更新').length,4);
-assert.equal(data.tests.filter(t=>t.group==='脚下支撑方块').length,4);
-assert.equal(data.tests.filter(t=>t.group==='模式切换').length,2);
-assert.equal(data.tests.filter(t=>t.group==='实体与流体').length,4);
-assert.equal(data.tests.filter(t=>t.group==='步行寻路').length,4);
-assert.equal(data.tests.filter(t=>t.group==='实体调度采样').length,4);
-assert.equal(data.tests.filter(t=>t.group==='刷怪玩家筛选').length,3);
-assert.equal(data.tests.filter(t=>t.group==='逻辑核占用').length,2);
-assert.equal(data.tests.filter(t=>t.group==='跨区实体可见性').length,4);
-assert.equal(data.tests.filter(t=>t.group==='脚步声与游戏事件').length,3);
-assert.ok(data.tests.every(t=>t.group));
-assert.equal(data.tests.filter(t=>t.group==='方块状态缓存').length,4);
+// Results.mjs also reads the saved furnaces for every benchmark during collection.
+const plan=cases().map(t=>t.script==='benchmark'?{...t,audit:'machines'}:t);
+assert.equal(ui.tests.children.length,plan.length);
+assert.equal(data.tests.length,plan.length);
+assert.equal(ui.caseCount.textContent,plan.length);
+assert.equal(ui.audits.textContent,plan.filter(t=>t.audit).length+' 组另查存档文件');
+const labels=new Map(Object.entries({
+    palette:'区块段计数',drybox:'无流体区块段',borders:'区块交界处的碰撞',sweep:'移动碰撞',watch:'视野区块更新',
+    support:'脚下支撑方块',modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',
+    cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',dispatch:'实体调度采样'
+}));
+for(const [i,t] of plan.entries()){
+    const row=data.tests[i];
+    assert.equal(row.id,t.id);
+    assert.equal(row.mode,t.mode);
+    assert.equal(row.audit,Boolean(t.audit));
+    assert.ok(row.group);
+    const expected=labels.get(t.id.startsWith('dispatch-')?'dispatch':t.script);
+    if(expected)assert.equal(row.group,expected);
+    assert.deepEqual(ui.tests.children[i].children.slice(0,4).map(cell=>cell.textContent),
+        [row.id,row.group,row.mode,row.audit?'已核对':'—']);
+}
+assert.equal(data.proof.length,34);
+assert.equal(new Set(data.proof.map(p=>p[0])).size,data.proof.length);
+assert.ok(data.proof.some(([title])=>title==='实体调度采样'));
+assert.deepEqual(ui.proofs.children.map(card=>card.children.map(field=>field.textContent)),data.proof);
 assert.equal(ui.alternating.children.length,32);
 assert.deepEqual(data.crossover.map(x=>[x.workers,x.batched]),[[2,true],[4,true],[4,false],[2,false]]);
 assert.equal(ui.hash.textContent,data.sha);

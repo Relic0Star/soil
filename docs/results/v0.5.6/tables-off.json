@@ -1,0 +1,153 @@
+{
+  "mode": "auto",
+  "world": "rf-spawning-r56an-tables-off",
+  "profile": "r56an-tables-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.6.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.6.jar": "148ed68e385e9242bae9df60f779a10433eff36e6d3775a1b48d724741a82bff"
+  },
+  "runs": [
+    {
+      "phases": [
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "allowed": 2004,
+            "denied": 26,
+            "worker": 0
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 21227,
+            "denied": 215,
+            "worker": 0
+          }
+        },
+        {
+          "policy": "safe",
+          "before": {
+            "verified": 128,
+            "allowed": 65332,
+            "denied": 492,
+            "worker": 393
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 65332,
+            "denied": 492,
+            "worker": 393
+          }
+        },
+        {
+          "policy": "off",
+          "before": {
+            "verified": 128,
+            "allowed": 65332,
+            "denied": 492,
+            "worker": 393
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 65332,
+            "denied": 492,
+            "worker": 393
+          }
+        },
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "allowed": 66519,
+            "denied": 492,
+            "worker": 393
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 98311,
+            "denied": 492,
+            "worker": 393
+          }
+        }
+      ],
+      "overworld": {
+        "verified": 128,
+        "allowed": 22427,
+        "denied": 215,
+        "worker": 0
+      },
+      "nether": {
+        "verified": 128,
+        "allowed": 57139,
+        "denied": 215,
+        "worker": 337
+      },
+      "serial": false,
+      "visits": 0,
+      "noTables": true,
+      "tablePhases": [
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 0,
+            "reused": 0,
+            "nonempty": 0
+          },
+          "after": {
+            "verified": 0,
+            "reused": 0,
+            "nonempty": 0
+          }
+        },
+        {
+          "policy": "safe",
+          "before": {
+            "verified": 0,
+            "reused": 0,
+            "nonempty": 0
+          },
+          "after": {
+            "verified": 0,
+            "reused": 0,
+            "nonempty": 0
+          }
+        },
+        {
+          "policy": "off",
+          "before": {
+            "verified": 0,
+            "reused": 0,
+            "nonempty": 0
+          },
+          "after": {
+            "verified": 0,
+            "reused": 0,
+            "nonempty": 0
+          }
+        },
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 0,
+            "reused": 0,
+            "nonempty": 0
+          },
+          "after": {
+            "verified": 0,
+            "reused": 0,
+            "nonempty": 0
+          }
+        }
+      ],
+      "spawned": true,
+      "reconnected": 1,
+      "errors": 0
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "reuse-spawn-tables=false"
+  ]
+}

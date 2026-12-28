@@ -5,6 +5,7 @@
 **实验版，请在空服或存档副本验证后使用。** 现有实现覆盖一部分插件 API，仍有不支持的方法。不要仅凭启动成功判断领地、权限、经济、反作弊或物品保护是否生效。
 
 - [权限和双向通信](INTEROP.md)介绍配置、调用示例、线程和失效规则。
+- [SoilWhere 示例](examples/where/README.md)包含能实际运行的命令插件和配套 Forge 模组，可用 `/soilwhere` 检查双向请求和撤权。
 - [实测记录](VALIDATION.md)按版本列出已验证功能、失败和限制。
 - [构建和复测](TESTING.md)说明独立测试服、客户端回归和重启验证。
 - [第三方依赖](NOTICE.md)列出来源、安装范围和版本锁定方式。
@@ -12,6 +13,8 @@
 **从 0.1.0 升级。** 旧版在插件声明有默认允许或附件授权、同时映射目标缺失时，导出的 Forge 节点可能与插件侧判定不一致。0.1.1 让导出解析器复用原生目标和缺失目标的有效判定，并拒绝与整数或动态节点重名的别名。请更新完整桥接模块，停服备份后将旧桥接 JAR 和旧 `soil-libs/` 移出，再安装新版。
 
 ## 安装
+
+如果已经取得 `Soil-1.20.1-0.5.6-plugins-0.1.1.zip`，请解压到空目录，查看 `INSTALL-PLUGINS.txt`，运行 `install-plugins.bat` 或 `sh install-plugins.sh`。两份脚本都需要 Java 17，按需设置 `JAVA17_HOME`。安装后直接从下文第 3 步开始。已有 Forge 服务端时只使用下面的独立安装器，不要将空服包覆盖到现有服务端。
 
 1. 准备 [Forge 1.20.1-47.4.32](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 的全新专用服，或按照[核心构建步骤](../docs/DEVELOPMENT.md)准备 Soil 开发服。先停服。升级时备份世界、配置、`mods/`、`plugins/` 和 `soil-libs/`。
 2. 在源码根目录使用完整的 JDK 17 生成安装器。Windows 下可执行以下命令。
