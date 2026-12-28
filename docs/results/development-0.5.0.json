@@ -1,0 +1,1281 @@
+{
+  "version": "0.5.0",
+  "forge": "47.4.32",
+  "partial": true,
+  "fullSuiteSize": 131,
+  "modSha256": "10c5e83d7c107b4b7066516c3fe8fa0ce9ace3bb91b8dc7db93f4b23483d63e9",
+  "fixtureSha256": "c2f8f58b0522e1fe170a0c1b775d148230bbb8e3c15d5bbf2ec492fd58f27ed6",
+  "cases": [
+    {
+      "id": "caps",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r50ah-caps",
+        "auto",
+        "--caps"
+      ],
+      "summarySha256": "70182880c8357cd193e9e0319895b91296d8b2ad0486662f209e4191a2a7275e",
+      "evidence": {
+        "eventCases": 0,
+        "tablePhases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "reused": 4386,
+              "nonempty": 3761
+            },
+            "after": {
+              "verified": 128,
+              "reused": 47378,
+              "nonempty": 39237
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 128,
+              "reused": 188878,
+              "nonempty": 155778
+            },
+            "after": {
+              "verified": 128,
+              "reused": 188878,
+              "nonempty": 155778
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 128,
+              "reused": 188878,
+              "nonempty": 155778
+            },
+            "after": {
+              "verified": 128,
+              "reused": 188878,
+              "nonempty": 155778
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "reused": 191289,
+              "nonempty": 157760
+            },
+            "after": {
+              "verified": 128,
+              "reused": 271949,
+              "nonempty": 225075
+            }
+          }
+        ],
+        "spawned": true,
+        "errors": 0,
+        "reconnected": 1,
+        "serial": false,
+        "overworld": {
+          "verified": 128,
+          "allowed": 23084,
+          "denied": 366,
+          "worker": 0
+        },
+        "nether": {
+          "verified": 128,
+          "allowed": 72374,
+          "denied": 366,
+          "worker": 325
+        },
+        "phases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "allowed": 1921,
+              "denied": 38,
+              "worker": 0
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 21875,
+              "denied": 366,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 128,
+              "allowed": 83844,
+              "denied": 795,
+              "worker": 376
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 83844,
+              "denied": 795,
+              "worker": 376
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 128,
+              "allowed": 83844,
+              "denied": 795,
+              "worker": 376
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 83844,
+              "denied": 795,
+              "worker": 376
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "allowed": 85019,
+              "denied": 795,
+              "worker": 376
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 118828,
+              "denied": 795,
+              "worker": 376
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "caps-serial",
+      "mode": "auto",
+      "fixture": "v2-capsserial",
+      "args": [
+        "r50ah-caps-serial",
+        "auto",
+        "--caps",
+        "--serial"
+      ],
+      "summarySha256": "2d996b3d4ffcc1b3c666432e4fd36a5d216d5c2e1d41edd6f8319fca6dd34ea6",
+      "evidence": {
+        "eventCases": 0,
+        "tablePhases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "reused": 4525,
+              "nonempty": 3928
+            },
+            "after": {
+              "verified": 128,
+              "reused": 48568,
+              "nonempty": 40320
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 128,
+              "reused": 126653,
+              "nonempty": 105174
+            },
+            "after": {
+              "verified": 128,
+              "reused": 126653,
+              "nonempty": 105174
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 128,
+              "reused": 126653,
+              "nonempty": 105174
+            },
+            "after": {
+              "verified": 128,
+              "reused": 126653,
+              "nonempty": 105174
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "reused": 129181,
+              "nonempty": 107253
+            },
+            "after": {
+              "verified": 128,
+              "reused": 199870,
+              "nonempty": 165772
+            }
+          }
+        ],
+        "spawned": true,
+        "errors": 0,
+        "reconnected": 1,
+        "serial": true,
+        "overworld": {
+          "verified": 128,
+          "allowed": 23887,
+          "denied": 295,
+          "worker": 0
+        },
+        "nether": {
+          "verified": 128,
+          "allowed": 48197,
+          "denied": 295,
+          "worker": 0
+        },
+        "phases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "allowed": 2031,
+              "denied": 49,
+              "worker": 0
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 22680,
+              "denied": 295,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 128,
+              "allowed": 57354,
+              "denied": 653,
+              "worker": 0
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 57354,
+              "denied": 653,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 128,
+              "allowed": 57354,
+              "denied": 653,
+              "worker": 0
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 57354,
+              "denied": 653,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "allowed": 58533,
+              "denied": 653,
+              "worker": 0
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 88852,
+              "denied": 654,
+              "worker": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tables-off",
+      "mode": "auto",
+      "fixture": "v2-notables",
+      "args": [
+        "r50ah-tables-off",
+        "auto",
+        "--caps",
+        "--no-tables"
+      ],
+      "summarySha256": "36fac9e0d7ef61345da14d6c497de44da98fc14745fb9f825d142c465717ac04",
+      "evidence": {
+        "eventCases": 0,
+        "tablePhases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            },
+            "after": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            },
+            "after": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            },
+            "after": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            },
+            "after": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            }
+          }
+        ],
+        "spawned": true,
+        "errors": 0,
+        "reconnected": 1,
+        "serial": false,
+        "overworld": {
+          "verified": 128,
+          "allowed": 21970,
+          "denied": 326,
+          "worker": 0
+        },
+        "nether": {
+          "verified": 128,
+          "allowed": 68565,
+          "denied": 326,
+          "worker": 360
+        },
+        "phases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "allowed": 1918,
+              "denied": 43,
+              "worker": 0
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 20765,
+              "denied": 326,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 128,
+              "allowed": 79068,
+              "denied": 673,
+              "worker": 410
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 79068,
+              "denied": 673,
+              "worker": 410
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 128,
+              "allowed": 79068,
+              "denied": 673,
+              "worker": 410
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 79068,
+              "denied": 673,
+              "worker": 410
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "allowed": 80230,
+              "denied": 673,
+              "worker": 410
+            },
+            "after": {
+              "verified": 128,
+              "allowed": 112597,
+              "denied": 673,
+              "worker": 410
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "caps-off",
+      "mode": "disabled",
+      "fixture": "v2-nocap",
+      "args": [
+        "r50ah-caps-off",
+        "disabled",
+        "--caps"
+      ],
+      "summarySha256": "d02a3799bcdb1af597daeb8ee86615e18182623023a2ac4908958f182d7f4a1b",
+      "evidence": {
+        "eventCases": 0,
+        "tablePhases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "reused": 4643,
+              "nonempty": 4062
+            },
+            "after": {
+              "verified": 128,
+              "reused": 49017,
+              "nonempty": 40658
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 128,
+              "reused": 131064,
+              "nonempty": 108252
+            },
+            "after": {
+              "verified": 128,
+              "reused": 131064,
+              "nonempty": 108252
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 128,
+              "reused": 131064,
+              "nonempty": 108252
+            },
+            "after": {
+              "verified": 128,
+              "reused": 131064,
+              "nonempty": 108252
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 128,
+              "reused": 133499,
+              "nonempty": 110248
+            },
+            "after": {
+              "verified": 128,
+              "reused": 202961,
+              "nonempty": 167641
+            }
+          }
+        ],
+        "spawned": true,
+        "errors": 0,
+        "reconnected": 1,
+        "serial": false,
+        "overworld": {
+          "verified": 0,
+          "allowed": 0,
+          "denied": 0,
+          "worker": 0
+        },
+        "nether": {
+          "verified": 0,
+          "allowed": 0,
+          "denied": 0,
+          "worker": 0
+        },
+        "phases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            },
+            "after": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            },
+            "after": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            },
+            "after": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            },
+            "after": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "caps-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r50ah-caps-guard",
+        "guard",
+        "--caps"
+      ],
+      "summarySha256": "f47e7c5804cfaf24ddcc9d1cff2c6fba3ef14435edda37661bfee0112671b78c",
+      "evidence": {
+        "eventCases": 5,
+        "tablePhases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            },
+            "after": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            },
+            "after": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            },
+            "after": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            },
+            "after": {
+              "verified": 0,
+              "reused": 0,
+              "nonempty": 0
+            }
+          }
+        ],
+        "spawned": true,
+        "errors": 0,
+        "reconnected": 1,
+        "serial": false,
+        "overworld": {
+          "verified": 0,
+          "allowed": 0,
+          "denied": 0,
+          "worker": 0
+        },
+        "nether": {
+          "verified": 0,
+          "allowed": 0,
+          "denied": 0,
+          "worker": 0
+        },
+        "phases": [
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            },
+            "after": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            },
+            "after": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "off",
+            "before": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            },
+            "after": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            }
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            },
+            "after": {
+              "verified": 0,
+              "allowed": 0,
+              "denied": 0,
+              "worker": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "live",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r50ah-live",
+        "probe"
+      ],
+      "summarySha256": "7b1b50362d74898c42b4d0ef02e1753cdb7a25378a1726eafa2a2816d276b401",
+      "saveAuditSha256": "15fae395d34c0d4ffcfeac4fe111c36a5fc7323e9633709b5681fbf84871c7a0",
+      "evidence": {
+        "rounds": [
+          {
+            "animals": 96,
+            "ticks": 83,
+            "overlap": 4,
+            "events": 7968,
+            "duplicates": 0,
+            "gaps": 0,
+            "wrongOwner": 0,
+            "localCollisions": 0
+          },
+          {
+            "animals": 96,
+            "ticks": 27,
+            "overlap": 4,
+            "events": 2592,
+            "duplicates": 0,
+            "gaps": 0,
+            "wrongOwner": 0,
+            "localCollisions": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "residents",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r50ah-residents",
+        "probe"
+      ],
+      "summarySha256": "6f290d4f289bec563638da8faf48739437a8e70fd8e969cae179cc31d52f5c95",
+      "evidence": {
+        "simulationSteps": 58,
+        "commits": 4,
+        "confirmedSwaps": 6,
+        "callbackErrors": 1,
+        "reopened": [
+          120,
+          127
+        ]
+      }
+    },
+    {
+      "id": "spawning",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r50ah-spawning",
+        "auto"
+      ],
+      "summarySha256": "fd01f0f293a536bfaea3d84c9aecac17b620c1dd705c540c653c8a2abd2cbf43",
+      "evidence": {
+        "queries": 13,
+        "builds": 10,
+        "errors": 0,
+        "observed": [
+          {
+            "label": "inside",
+            "policy": "auto",
+            "counts": [
+              3,
+              1
+            ]
+          },
+          {
+            "label": "edge",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "spectator",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "negative",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "west-edge",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "far",
+            "policy": "auto",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "serial",
+            "policy": "safe",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "off",
+            "policy": "off",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "resume",
+            "policy": "auto",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "three",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "rejoin",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "nether",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "return",
+            "policy": "auto",
+            "counts": [
+              2,
+              2
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spawning-off",
+      "mode": "disabled",
+      "fixture": "v2-nospawn",
+      "args": [
+        "r50ah-spawning-off",
+        "disabled"
+      ],
+      "summarySha256": "64e7f3fbac1e9eeb479b59d251c1f38c7085f2a0d0a8c6c7fc45600e50b80b1b",
+      "evidence": {
+        "queries": 13,
+        "builds": 0,
+        "errors": 0,
+        "observed": [
+          {
+            "label": "inside",
+            "policy": "auto",
+            "counts": [
+              3,
+              1
+            ]
+          },
+          {
+            "label": "edge",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "spectator",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "negative",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "west-edge",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "far",
+            "policy": "auto",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "serial",
+            "policy": "safe",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "off",
+            "policy": "off",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "resume",
+            "policy": "auto",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "three",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "rejoin",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "nether",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "return",
+            "policy": "auto",
+            "counts": [
+              2,
+              2
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spawning-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r50ah-spawning-guard",
+        "guard"
+      ],
+      "summarySha256": "9d2139904d230beeb7028ad48f0d08cf9116087b98b11668188391e3b869774b",
+      "evidence": {
+        "queries": 13,
+        "builds": 0,
+        "errors": 0,
+        "observed": [
+          {
+            "label": "inside",
+            "policy": "auto",
+            "counts": [
+              3,
+              1
+            ]
+          },
+          {
+            "label": "edge",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "spectator",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "negative",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "west-edge",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "far",
+            "policy": "auto",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "serial",
+            "policy": "safe",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "off",
+            "policy": "off",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "resume",
+            "policy": "auto",
+            "counts": [
+              1,
+              2
+            ]
+          },
+          {
+            "label": "three",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "rejoin",
+            "policy": "auto",
+            "counts": [
+              2,
+              1
+            ]
+          },
+          {
+            "label": "nether",
+            "policy": "auto",
+            "counts": [
+              1,
+              1
+            ]
+          },
+          {
+            "label": "return",
+            "policy": "auto",
+            "counts": [
+              2,
+              2
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "viewers",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r50ah-viewers",
+        "auto"
+      ],
+      "summarySha256": "758a4565f61578112e72d49feabf8ef9eab40f98da84d3abd1f82847b4c7680b",
+      "evidence": {
+        "rounds": 6,
+        "observers": 4,
+        "visiblePerObserver": 36,
+        "reconnections": 1,
+        "errors": 0
+      }
+    },
+    {
+      "id": "viewers-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r50ah-viewers-guard",
+        "guard"
+      ],
+      "summarySha256": "ade9295a27e8f1c9d0f5bcd02de74b03fb5a0b316d67af088996398d116b9dc4",
+      "evidence": {
+        "rounds": 6,
+        "observers": 4,
+        "visiblePerObserver": 36,
+        "reconnections": 1,
+        "errors": 0
+      }
+    },
+    {
+      "id": "isolate",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r50ah-isolate"
+      ],
+      "summarySha256": "d87ffdeb883c016fa5e817158cb90913c2a9a1bbd072c95c6bb0d8afd1dc312a",
+      "saveAuditSha256": "2604520dc2b827d2f8055d8b6742ef8ad78052185faa0322a0abc259623a4821",
+      "evidence": {
+        "expectedClockErrors": 3,
+        "expectedMailboxErrors": 3,
+        "pending": 0,
+        "followUpCommitted": true,
+        "applesAfterRestart": 64
+      }
+    },
+    {
+      "id": "api",
+      "mode": "api",
+      "fixture": "v2-api",
+      "args": [
+        "api",
+        "r50ah-api",
+        "--chunks"
+      ],
+      "summarySha256": "8b49e018a7a058099b1db6d187e2d0376809d5e399e50345a2333ccf201e630f",
+      "saveAuditSha256": "55f1d21916a0b7eaffcff065fe8ccf73dedfd896771c54b4bce94156d050f00f",
+      "evidence": [
+        {
+          "modCommitted": 15,
+          "expectedModErrors": 3,
+          "clockErrors": 0,
+          "errors": 0,
+          "decodeErrors": 0
+        },
+        {
+          "modCommitted": 15,
+          "expectedModErrors": 3,
+          "clockErrors": 0,
+          "errors": 0,
+          "decodeErrors": 0
+        }
+      ]
+    },
+    {
+      "id": "topology",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r50ah-topology",
+        "probe"
+      ],
+      "summarySha256": "25cd1df88b0957d1d037aef49050e816116773d5d2834abcf7baba8ea8c80dd9",
+      "saveAuditSha256": "bbda38a39c0354f76bf40fcc0d04b592f842d4bcca6f5efc206faeb73e406791",
+      "evidence": {
+        "afterRestart": 33,
+        "rounds": [
+          {
+            "switches": 24,
+            "overlap": [
+              2,
+              1,
+              2
+            ],
+            "events": 2442,
+            "duplicates": 0,
+            "gaps": 0,
+            "wrongOwner": 0,
+            "localCollisions": 0
+          },
+          {
+            "switches": 8,
+            "overlap": [
+              2,
+              1,
+              2
+            ],
+            "events": 858,
+            "duplicates": 0,
+            "gaps": 0,
+            "wrongOwner": 0,
+            "localCollisions": 0
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -41,6 +41,8 @@
     "LocalCapAccess",
     "MobCountAccess",
     "LocalCapMixin",
+    "SpawnWeightAccess",
+    "SpawnTableMixin",
     "ActorLevelMixin",
     "ActorWorldMixin",
     "ActorEntityMixin",

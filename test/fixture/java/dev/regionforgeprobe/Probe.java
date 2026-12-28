@@ -24,6 +24,7 @@ public final class Probe {
     public Probe() {
         MinecraftForge.EVENT_BUS.addListener(this::commands);
         new ActorProbe();
+        new SpawnTableProbe();
         new StepProbe();
         new ClockProbe();
         new ResidentProbe();

@@ -21,6 +21,7 @@ PASS 80,000 collision borders, signed seams, corners, padded exterior and disabl
 PASS nested coordinator and exclusive owner callbacks, full pool, failure and reuse
 PASS 605 weighted topologies, stable seeds, late bridges, immutable order and signed extremes
 PASS local caps, 49152 live decisions, membership, category changes and visit order
+PASS 16392 event list checks, identity, order, duplicates, edits and subclasses
 PASS 100,000 fluid volumes, exclusive bounds, negative chunks and vertical section edges
 PASS 9,219 section histograms, first occurrence order and exact fallback
 PASS 819 packed sections, padding, exact lookup after collisions and 10000 concurrent probes
@@ -37,4 +38,4 @@ PASS 30,720 tracking windows, repeated lookahead, direct next, range exits, view
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
 PASS UTF-8 configuration, BOM, corrupt files and retained original policy
-PASS 16626692 assertions
+PASS 16643087 assertions

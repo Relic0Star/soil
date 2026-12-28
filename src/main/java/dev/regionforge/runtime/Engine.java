@@ -65,6 +65,9 @@ public final class Engine implements AutoCloseable {
     private final LongAdder orderedTransfers = new LongAdder(), orderedChunks = new LongAdder();
     private final LongAdder fastPackets = new LongAdder(), fastPacketBytes = new LongAdder();
     private final LongAdder sectionQueries = new LongAdder();
+    private volatile boolean permitSpawnTables;
+    private final StartupCheck tableCheck=new StartupCheck();
+    private final LongAdder reusedTables=new LongAdder(), nonemptyTables=new LongAdder();
     private volatile boolean permitLocalCaps;
     private final StartupCheck localCapCheck = new StartupCheck();
     private final LongAdder capAllowed=new LongAdder(), capDenied=new LongAdder(), capWorker=new LongAdder();
@@ -125,6 +128,7 @@ public final class Engine implements AutoCloseable {
         permitTracking = settings.fastTracking();
         permitDataIndex = settings.entityDataIndex();
         permitGoalFilter = settings.goalPlayerFilter();
+        permitSpawnTables = settings.spawnTables();
         permitLocalCaps = settings.localCaps();
         permitSpawnFilter = settings.spawnCandidates();
         permitWalk = settings.walkNeighbours();
@@ -385,6 +389,14 @@ public final class Engine implements AutoCloseable {
         if (region) walkRegional.increment();
     }
     public void walkFallback() { walkFallback.increment(); }
+    public boolean spawnTables() {
+        return vanillaTracking && permitSpawnTables && enabled && !closed.get() && tableCheck.healthy();
+    }
+    public StartupCheck tableCheck() { return tableCheck; }
+    public void reusedSpawnTable(boolean filled) {
+        reusedTables.increment();
+        if(filled)nonemptyTables.increment();
+    }
     public boolean localCapScan() {
         return vanillaTracking && permitLocalCaps && enabled && !closed.get() && localCapCheck.healthy();
     }
@@ -582,6 +594,7 @@ public final class Engine implements AutoCloseable {
         permitTracking = mode.equals("auto") && settings.fastTracking();
         permitDataIndex = mode.equals("auto") && settings.entityDataIndex();
         permitGoalFilter = mode.equals("auto") && settings.goalPlayerFilter();
+        permitSpawnTables = mode.equals("auto") && settings.spawnTables();
         permitLocalCaps = mode.equals("auto") && settings.localCaps();
         permitSpawnFilter = mode.equals("auto") && settings.spawnCandidates();
         permitWalk = mode.equals("auto") && settings.walkNeighbours();
@@ -673,6 +686,9 @@ public final class Engine implements AutoCloseable {
         result.add("walkNeighbours=" + walkNeighbours() + " walkVerified=" + walkWitness.checked()
                 + " walkHealthy=" + walkWitness.healthy() + " walkFast=" + walkFast.sum()
                 + " walkRegional=" + walkRegional.sum() + " walkFallback=" + walkFallback.sum());
+        result.add("spawnTables=" + spawnTables() + " tableVerified=" + tableCheck.checked()
+                + " tableHealthy=" + tableCheck.healthy() + " tableReused=" + reusedTables.sum()
+                + " tableNonempty=" + nonemptyTables.sum());
         result.add("localCaps=" + localCapScan() + " capVerified=" + localCapCheck.checked()
                 + " capHealthy=" + localCapCheck.healthy() + " capAllowed=" + capAllowed.sum()
                 + " capDenied=" + capDenied.sum() + " capWorker=" + capWorker.sum());

@@ -38,6 +38,7 @@ public final class EngineTest {
         assertions += new CoordinatorTest().run();
         assertions += new RegionPackingTest().run();
         assertions += new CapScanTest().run();
+        assertions += new SpawnTableTest().run();
         assertions += new DryVolumeTest().run();
         assertions += new PaletteCountsTest().run();
         assertions += new PackedSectionTest().run();
@@ -464,6 +465,10 @@ public final class EngineTest {
         vanillaWalk.setProperty("walk-neighbour-filter","false");
         check(!Settings.parse(vanillaWalk,8).walkNeighbours(),"walk scan override");
         check(a.spawnCandidates() && !Settings.disabled().spawnCandidates(),"spawn filter default");
+        var tableOptions=new Properties();
+        check(a.spawnTables() && !Settings.disabled().spawnTables(),"spawn tables default");
+        tableOptions.setProperty("reuse-spawn-tables","false");
+        check(!Settings.parse(tableOptions,8).spawnTables() && Settings.parse(tableOptions,8).localCaps(),"independent spawn tables");
         var capOptions=new Properties();
         check(a.localCaps() && !Settings.disabled().localCaps(),"local cap default");
         capOptions.setProperty("local-mob-cap-scan","false");
@@ -486,7 +491,7 @@ public final class EngineTest {
         check(!Settings.parse(tracking, 8).fastTracking(), "tracking is independently switchable");
         check(!Settings.disabled().circuits() && !Settings.disabled().randomTicks(), "disabled live callbacks");
         for (String key : List.of("entity-ticks","idle-villagers","independent-tasks","independent-item-merges","independent-furnaces",
-                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","local-mob-cap-scan","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish","supporting-block-search","chunk-watch-delta","movement-block-search","dry-section-filter","section-palette-counts","skip-stored-heightmaps","prepare-section-counts")) {
+                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","local-mob-cap-scan","reuse-spawn-tables","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish","supporting-block-search","chunk-watch-delta","movement-block-search","dry-section-filter","section-palette-counts","skip-stored-heightmaps","prepare-section-counts")) {
             p.clear(); p.setProperty(key,"unsafe");
             expect(IllegalArgumentException.class,()->Settings.parse(p,8));
         }

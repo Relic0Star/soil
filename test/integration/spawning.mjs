@@ -71,11 +71,24 @@ await session(async({port,batch,delay,until})=>{
         if(caps){
             const phases=[];
             const serial=process.argv.includes('--serial');
+            const noTables=process.argv.includes('--no-tables');
+            const tables=mode!=='guard'&&!noTables;
+            const visits=mode==='guard'?Number((await batch('rfspawntables')).match(/RF_SPAWN_TABLES_OK visits=(\d+)/)?.[1]):0;
+            assert.equal(visits,mode==='guard'?5:0);
+            let currentTable;
+            const tablePhases=[];
             const status=async policy=>{
                 const out=await batch('regionforge status');
                 const enabled=mode==='auto' && policy==='auto';
                 assert(out.includes('localCaps='+enabled+' '),out.slice(-2500));
                 assert(out.includes('capHealthy=true '),'local cap mismatch');
+                assert(out.includes('spawnTables='+(tables&&policy==='auto')+' '));
+                assert(out.includes('tableHealthy=true '));
+                const {tableVerified,tableReused,tableNonempty}=nums(out);
+                for(const n of [tableVerified,tableReused,tableNonempty])assert(Number.isSafeInteger(n)&&n>=0);
+                assert(tableVerified<=128&&tableNonempty<=tableReused);
+                if(!tables)assert.equal(tableVerified+tableReused+tableNonempty,0);
+                currentTable={verified:tableVerified,reused:tableReused,nonempty:tableNonempty};
                 const {capVerified,capAllowed,capDenied,capWorker}=nums(out);
                 for(const n of [capVerified,capAllowed,capDenied,capWorker])assert(Number.isSafeInteger(n)&&n>=0);
                 assert(capWorker<=capAllowed+capDenied);
@@ -85,7 +98,13 @@ await session(async({port,batch,delay,until})=>{
             const phase=async(policy,change)=>{
                 await batch('regionforge '+policy);
                 const before=await status(policy);
+                const gate=currentTable;
                 await change();
+                if(policy==='auto'&&tables&&tablePhases.length===0)
+                    await until('regionforge status',raw=>{
+                        const n=nums(raw);
+                        return n.tableVerified===128&&n.tableNonempty>0;
+                    },22000);
                 const active=mode==='auto' && policy==='auto';
                 if(active)await until('regionforge status',s=>{
                     const x=nums(s);
@@ -97,6 +116,11 @@ await session(async({port,batch,delay,until})=>{
                     assert.equal(after.verified,128);
                     assert(after.allowed>before.allowed+128 && after.denied>=before.denied);
                 }else assert.deepEqual(after,before);
+                if(tables&&policy==='auto'){
+                    assert.equal(currentTable.verified,128);
+                    assert(currentTable.nonempty>0&&currentTable.reused>=gate.reused);
+                }else assert.deepEqual(currentTable,gate);
+                tablePhases.push({policy,before:gate,after:currentTable});
                 phases.push({policy,before,after});
             };
             for(let i=0;i<4;i++)await teleport(i,(i<3?8+i*2:-504)+' -51 '+(i<3?8:-248));
@@ -127,7 +151,7 @@ await session(async({port,batch,delay,until})=>{
             await batch('gamerule doMobSpawning false');
             assert.deepEqual(errors,[]);
             if(mode!=='auto')assert.deepEqual(phases[0].before,{verified:0,allowed:0,denied:0,worker:0});
-            return {phases,overworld,nether,serial,spawned:true,reconnected:1,errors:errors.length};
+            return {phases,overworld,nether,serial,visits,noTables,tablePhases,spawned:true,reconnected:1,errors:errors.length};
         }
         await teleport(0,'8.0 106 8.0');
         await teleport(1,'135.9999 106 8.0');
