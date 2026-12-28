@@ -17,7 +17,9 @@ import java.util.List;
 
 /** Only the final rebuild, after the event and its cancellation branch.
  * A changed list always takes the factory path. No RNG call or cache. */
-@Mixin(value=ForgeEventFactory.class,remap=false)
+// Yield to mandatory redirects (including ModernFix) on this exact call.
+// require=0 permits our optional redirect to be skipped when another mod owns it.
+@Mixin(value=ForgeEventFactory.class,remap=false,priority=900)
 abstract class SpawnTableMixin {
     @Redirect(method="getPotentialSpawns",require=0,at=@At(value="INVOKE",
             target="Lnet/minecraft/util/random/WeightedRandomList;m_146328_(Ljava/util/List;)Lnet/minecraft/util/random/WeightedRandomList;"))

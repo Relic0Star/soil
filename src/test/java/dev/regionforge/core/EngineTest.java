@@ -49,6 +49,7 @@ public final class EngineTest {
         assertions += new ChunkDeltaTest().run();
         assertions += new BlockPagesTest().run();
         assertions += new PageRetentionTest().run();
+        assertions += new ExpandedPageTest().run();
         System.out.println("PASS bounded second chance for hot pages, rotating readers, saturated pool and FIFO control");
         System.out.println("PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation");
         System.out.println("PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges");

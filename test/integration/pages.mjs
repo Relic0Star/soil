@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {lab,nums} from './lab.mjs';
 const [dir,profile,mode='auto',...flags]=process.argv.slice(2);
 const pressure=flags.includes('--pressure'),fifo=flags.includes('--fifo');
-assert.deepEqual(flags,pressure?fifo?['--pressure','--fifo']:['--pressure']:[]);
+const expanded=flags.includes('--expanded'),limit=expanded?2048:512;
+assert.deepEqual(flags,pressure?['--pressure',...(fifo?['--fifo']:expanded?['--expanded']:[])]:[]);
 if(pressure)assert.equal(mode,'auto');
 assert.ok(['guard','disabled','baseline','auto'].includes(mode));
 const {session,save,results}=lab(dir,profile,mode,'pages');
@@ -26,12 +27,14 @@ await session(async({batch,until})=>{
         if(mode==='baseline')return [0,0,0];
         const out=await batch('regionforge status'),s=nums(out);
         assert.ok(out.includes('blockPages='+enabled),'unexpected page policy');
+        assert.equal(s.blockPageLimit,limit);
+        assert.ok(out.includes('blockPageExpanded='+(enabled&&expanded)));
         assert.ok(out.includes('blockPageProtected='+(enabled&&!fifo)),'unexpected retention policy');
         assert.ok(Number.isSafeInteger(s.blockPageSaved)&&s.blockPageSaved>=0);
         if(fifo||mode!=='auto')assert.equal(s.blockPageSaved,0);
         const values=[s.blockPageCreated,s.blockPageLive,s.blockPageReused];
         assert.ok(values.every(x=>Number.isSafeInteger(x)&&x>=0));
-        assert.ok(values[0]>=values[1]&&values[1]>=values[2]&&values[1]<=512);
+        assert.ok(values[0]>=values[1]&&values[1]>=values[2]&&values[1]<=limit);
         if(!enabled)assert.deepEqual(values.slice(1),[0,0]);
         return values;
     };
@@ -67,10 +70,14 @@ await session(async({batch,until})=>{
             scanned+=sweep.length;
         }
         const end=await counter();
-        load={scanned,fifo,start,end};
+        load={scanned,fifo,limit,start,end};
         console.log('pressure',JSON.stringify(load));
-        assert.ok(end[0]-start[0]>=512&&end[1]>start[1]);
-        if(fifo)assert.equal(end[2],0);else assert.ok(end[2]>start[2]);
+        assert.ok(end[0]-start[0]>=512&&end[3]<=limit);
+        if(expanded)assert.ok(end[3]>512,'large cache never exceeded the normal bound');
+        else {
+            assert.ok(end[1]>start[1]);
+            if(fifo)assert.equal(end[2],0);else assert.ok(end[2]>start[2]);
+        }
         await batch(['forceload remove '+corner,'regionforge safe','regionforge auto']);
     }
     const phases=[];

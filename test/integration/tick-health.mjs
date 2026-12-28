@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 
 const metrics=['window','samples','gaps','tps','intervalMs','intervalP95','intervalMax','intervalOver100',
-   'workMs','workP95','workMax','workOver51'];
+   'workMs','workP95','workMax','workOver52'];
 export function verifyHealth(rows,minimum=1){
    assert.deepEqual(rows.map(x=>x.window),[100,1200]);
    for(const row of rows) {
       assert.deepEqual(Object.keys(row),metrics);
       for(const key of metrics)assert.ok(Number.isFinite(row[key])&&row[key]>=0,key);
-      for(const key of ['samples','gaps','intervalOver100','workOver51'])assert.ok(Number.isSafeInteger(row[key]),key);
+      for(const key of ['samples','gaps','intervalOver100','workOver52'])assert.ok(Number.isSafeInteger(row[key]),key);
       assert.ok(row.samples>=Math.min(row.window,minimum)&&row.samples<=row.window);
       assert.equal(row.gaps,0);
-      assert.ok(row.intervalOver100<=row.samples && row.workOver51<=row.samples);
+      assert.ok(row.intervalOver100<=row.samples && row.workOver52<=row.samples);
       assert.ok(row.intervalMs>0 && row.tps<=20 && row.tps>0);
       assert.ok(row.workMs<=row.intervalMs && row.workP95<=row.intervalP95 && row.workMax<=row.intervalMax);
       for(const key of ['work','interval']){
@@ -22,7 +22,7 @@ export function verifyHealth(rows,minimum=1){
    return rows;
 }
 export function parseHealth(text,minimum=1){
-   const rows=[...text.matchAll(/\bhealth window=\d+[^\r\n]*?workOver51=\d+/g)].map(x=>{
+   const rows=[...text.matchAll(/\bhealth window=\d+[^\r\n]*?workOver52=\d+/g)].map(x=>{
       const pairs=[...x[0].matchAll(/\b([a-zA-Z0-9]+)=([0-9.]+)(?=\s|$)/g)];
       assert.equal(pairs.length,metrics.length);
       return Object.fromEntries(pairs.map(([,k,n])=>[k,Number(n)]));

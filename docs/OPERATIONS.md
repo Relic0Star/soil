@@ -1,4 +1,4 @@
-# RegionForge 0.5.1 运维说明
+# RegionForge 0.5.2 运维说明
 
 ## 第一次开服
 
@@ -110,6 +110,7 @@
 | `blockEntityClocks`、`blockJobs` | 是否接受绑定到方块实体的纯计算，以及未完成数量。它们不会把机器本身的更新移到工作线程 |
 | `blockJobCommits`、`blockJobRetired`、`blockJobRejected`、`blockJobErrors` | 回调完成、失效或取消、容量拒绝、异常次数。拆换机器时旧任务应失效 |
 | `blockPages`、`blockPageLive`、`blockPageReused` | 方块状态缓存开关、有效页数、有效页中有过命中的页数。后两项随淘汰、方块变动及模式切换减少 |
+| `blockPageLimit`、`blockPageExpanded` | 配置的页数上限与扩大容量是否正在生效。切换到 safe 或 off 时，旧页清空，上限仍表示配置值 |
 | `blockPageCreated`、`blockPageEvicted`、`blockPageLimited` | 累计建页、轮转淘汰有效页、当刻额度耗尽次数。频繁写入的区块段可能没有收益 |
 | `centerFirst`、`orderedTransfers`、`orderedChunks` | 落点优先是否生效、已重排的远距传送人次、访问目标区块的次数。实际发包还取决于区块可用性 |
 | `entityClocks`、`entityJobs` | 普通实体时钟的实际开关与尚未完成的任务数。仅统计模组显式提交给普通实体的工作 |
@@ -176,7 +177,8 @@
 | `independent-tasks` | true | 启用独立时钟和跨刻 API。不会让整个区块脱离服务器主循环 |
 | `entity-data-index` | true | 仅限自动模式和无第三方模组的专用服。原版在锁内查找成功后可索引低编号数据项。命中时校验访问器身份并读取实时值，存在写锁、条目缺失或访问器不符时回退。所有写入和网络同步仍由原版处理 |
 | `tracking-window` | true | 仅对只装 RegionForge、启用快速跟踪且至少有 64 个跟踪项的地图使用。保留现有观察者和所有玩家，实体越过 8 格缓冲边界时重建 |
-| `block-page-cache` | true | 仅限无额外模组的 auto 模式。主线程累计 512 次未缓存读取后可为原版方块调色板建页，每刻最多 16 页，总计最多 512 页，每页 4096 个引用。区块段内容写入或替换时整页失效 |
+| `expanded-block-cache` | false | 扩大方块缓存上限至 2,048 页。仅在方块缓存启用时生效，重启后应用 |
+| `block-page-cache` | true | 仅限无额外模组的 auto 模式。主线程累计 512 次未缓存读取后可为原版方块调色板建页，每刻最多 16 页，默认最多 512 页，每页 4096 个引用。区块段内容写入或替换时整页失效 |
 | `center-first-transfers` | true | 远距移动前后视野完全分离时，优先访问离目标最近的区块。保持区块集合、视距和原卸载流程。额外模组或 safe、off 关闭 |
 | `fast-packet-compression` | false | 在带宽充裕时可单独比较大包的传输时间与流量。额外模组或 safe、off 关闭 |
 | `small-section-queries` | true | 只装 RegionForge 时可直接查询至多 24 个区块段。额外模组或 safe、off 关闭 |
@@ -222,6 +224,8 @@
 
 ## 加模组与排错
 
+使用 ModernFix 5.29.0 时，如果日志提示 `@Redirect conflict. Skipping regionforge.mixins.json:SpawnTableMixin`，说明 Soil 让出了刷怪列表构建。请核对跳过的是 Soil 的可选注入，并确认服务端出现 `Done`。若出现 `InjectionError`、未能启动或跳过的是其他注入点，保留日志并继续排查。开发版 0.5.0 和 0.5.1 在此组合下存在启动冲突，请升级到 0.5.2 或更新版本。
+
 1. 先停服备份世界、配置与模组列表。在副本中装上目标模组与依赖，保留空的 `trusted-mods`，验证登录、装置、传送、保存和重启。
 2. `unreviewed-mods` 是正常保护。先检查日志列出的模组 ID。若要放开直接世界更新，需确认这些模组可处理不同区域、不同维度上的并发 Forge 回调。不要照抄测试服的名单，升级任何模组后重新验证。
 3. `command-blocks`、`scoreboard-teams`、`scoreboard-criteria` 会限制维度和直接世界回调。非 dummy 目标可能在更新中改写共享记分板。仅有计数器的机器处理和分离数据工作仍可运行。`profiling`、`profiling-or-lifecycle` 代表分析器或生命周期保护。
@@ -237,7 +241,7 @@
 
 - `tps` 为样本数除以两端的单调时钟时间，按 20 封顶。游戏内部每次 START 记录开刻时间，到下一次 START 才确认该样本。
 - `intervalMs`、`intervalP95`、`intervalMax` 分别为相邻两次开刻间隔的均值、95 分位数与最大值。包含两次开刻间的等待与排队。超过 100 毫秒的次数见 `intervalOver100`。
-- `workMs`、`workP95`、`workMax` 只计算本模组收到 Forge START 到 END 事件的时间。超过 50 毫秒的次数见 `workOver51`。测量边界与原版 JMX 略有差异，不能直接替换报告中的 JMX 列。
+- `workMs`、`workP95`、`workMax` 只计算本模组收到 Forge START 到 END 事件的时间。超过 50 毫秒的次数见 `workOver52`。测量边界与原版 JMX 略有差异，不能直接替换报告中的 JMX 列。
 - `gaps` 记录缺少 END、重复 END 或时钟异常的次数。遇到不连续数据时重新积累历史，避免拼接两段不连续数据。该命令在 safe 和 off 模式仍可使用。
 - 平均间隔高于 50 毫秒时，哪怕事件内 P95 较低，服务器也可能落后于目标。两种时长之差含有正常等待，无法单独给出具体瓶颈。请同时比对客户端反馈、CPU 采样、存档和垃圾回收时间线。
 
@@ -246,5 +250,6 @@
 在仅安装 RegionForge 的自动模式下，`block-page-cache=true` 允许缓存经常读取的方块状态。默认 `protect-hot-pages=true` 会给近期命中过的页面一次保留机会。淘汰游标提前 96 个槽位清除旧的使用标记，只有随后再次命中的页才受保护。标记只改变淘汰次序，读取内容仍受原有失效机制保护。
 
 - `regionforge status` 中的 `blockPageProtected` 表示当前策略是否生效，`blockPageSaved` 是自开服以来跳过淘汰的次数。不能把它当作命中率。
-- 最高保留 512 页。每次留用或新建都占一个探测名额，每刻最多 16 个名额。连续留用 12 次后，下一次探测允许换入新页。用完名额会继续按原版解码。
+- 默认最多保留 512 页。可设置 `expanded-block-cache=true` 后重启，以 2,048 页做对照。使用压缩对象指针时，满载的引用数组从约 8 MiB 增至约 32 MiB。未压缩时约为 16 MiB 和 64 MiB，另有数组头、管理对象及尚未回收的旧页。该开关不会预先分配所有页面。
+- 页面上限与每刻额度分开计算。每次留用或新建都占一个探测名额，每刻最多 16 个名额。连续留用 12 次后，下一次探测允许换入新页。用完名额会继续按原版解码。
 - 如果需要对照，单独把 `protect-hot-pages` 改为 `false` 并重启。该设置保留缓存，按原次序淘汰。停用缓存、切到 safe 或 off、加入额外模组时，两种缓存策略一同停用。

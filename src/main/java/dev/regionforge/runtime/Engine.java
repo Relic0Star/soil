@@ -124,7 +124,7 @@ public final class Engine implements AutoCloseable {
         // optimization separate from the operator's world-parallelism allowlist.
         var vanillaIds = Set.of("minecraft", "forge", "regionforge");
         vanillaTracking = ModList.get().getMods().stream().allMatch(m -> vanillaIds.contains(m.getModId()));
-        blockPages = new BlockPages(server.getRunningThread(),settings.enabled() && vanillaTracking && settings.blockPages(), settings.retainPages());
+        blockPages = new BlockPages(server.getRunningThread(),settings.enabled() && vanillaTracking && settings.blockPages(), settings.retainPages(), settings.expandedPages());
         permitTracking = settings.fastTracking();
         permitDataIndex = settings.entityDataIndex();
         permitGoalFilter = settings.goalPlayerFilter();

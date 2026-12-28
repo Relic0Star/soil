@@ -12,6 +12,7 @@ import java.util.Arrays;
  */
 public final class BlockPages {
     public static final int SIZE = 4096, CAPACITY = 512, WARMUP = 512, BUDGET = 16;
+    public static final int EXPANDED_CAPACITY = 2048;
     // Clear a reference 96 slots before choosing a victim. At full pressure
     // a page must get a hit in the last six ticks, not just after admission.
     // Even if every page stays hot, new palettes can enter within 13 probes.
@@ -37,7 +38,7 @@ public final class BlockPages {
     }
 
     private final Thread owner;
-    private final Page[] recent = new Page[CAPACITY];
+    private final Page[] recent;
     private final boolean retention;
     private int cursor, remaining, skips;
     private long created, evicted, limited, saved;
@@ -47,8 +48,12 @@ public final class BlockPages {
         this(owner, enabled, false);
     }
     public BlockPages(Thread owner, boolean enabled, boolean retention) {
+        this(owner,enabled,retention,false);
+    }
+    public BlockPages(Thread owner, boolean enabled, boolean retention, boolean expanded) {
         this.owner = java.util.Objects.requireNonNull(owner);
         this.retention = retention;
+        this.recent = new Page[expanded ? EXPANDED_CAPACITY : CAPACITY];
         setEnabled(enabled);
     }
     public boolean ownerEnabled() { return active && Thread.currentThread()==owner; }
@@ -76,10 +81,10 @@ public final class BlockPages {
         while (remaining>0) {
             remaining--;
             int slot=cursor;
-            cursor=(slot+1)%CAPACITY;
+            cursor=(slot+1)%recent.length;
             var old=recent[slot];
             if (retention) {
-                var ahead=recent[(slot+LOOKAHEAD)%CAPACITY];
+                var ahead=recent[(slot+LOOKAHEAD)%recent.length];
                 if (ahead!=null && ahead.usage==1) ahead.usage=2;
                 if (old!=null && old.cells()!=null && old.usage==1 && skips<MAX_SKIPS) {
                     skips++;
@@ -100,7 +105,8 @@ public final class BlockPages {
         if (Thread.currentThread()!=owner) throw new IllegalStateException("block page owner");
         int live=0, reused=0;
         for (Page p:recent) if(p!=null && p.cells()!=null) { live++; if(p.usage!=0) reused++; }
-        return "blockPages="+active+" blockPageCreated="+created+" blockPageLive="+live+" blockPageReused="+reused
+        return "blockPages="+active+" blockPageLimit="+recent.length
+                +" blockPageExpanded="+(active&&recent.length==EXPANDED_CAPACITY)+" blockPageCreated="+created+" blockPageLive="+live+" blockPageReused="+reused
                 +" blockPageEvicted="+evicted+" blockPageLimited="+limited
                 +" blockPageProtected="+(active && retention)+" blockPageSaved="+saved;
     }

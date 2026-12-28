@@ -27,6 +27,7 @@ PASS 9,219 section histograms, first occurrence order and exact fallback
 PASS 819 packed sections, padding, exact lookup after collisions and 10000 concurrent probes
 PASS cancellation without owner polling, shutdown inside a wave, finite simulations, pause and resume, persistent 20 Hz region residents, alternating blockers, bounded turn expiry, ABA migration, lifecycle, 12,000 moves and 5,000 campfires
 PASS 7,128 translated watch windows, both signs, 33 radii, all nine moves, exact order
+PASS expanded page bounds, 1024-section working set, fixed budget and retirement
 PASS bounded second chance for hot pages, rotating readers, saturated pool and FIFO control
 PASS block page eviction, publication, late fill, owner-only admission and immediate invalidation
 PASS 120,000 small query boxes, signed boundaries, sparse sections, order and excessive ranges
@@ -38,4 +39,4 @@ PASS 30,720 tracking windows, repeated lookahead, direct next, range exits, view
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
 PASS UTF-8 configuration, BOM, corrupt files and retained original policy
-PASS 16643198 assertions
+PASS 16672552 assertions
