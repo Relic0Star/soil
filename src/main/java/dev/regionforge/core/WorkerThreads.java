@@ -12,15 +12,23 @@ final class WorkerThreads implements ThreadFactory {
     private final ThreadGroup group;
     private final ClassLoader loader = Thread.currentThread().getContextClassLoader();
     private final LongUnaryOperator read;
+    private final boolean scoped;
     private final Set<Thread> live = new HashSet<>();
     private long retired;
     private int serial;
     private boolean lost;
 
     WorkerThreads(String prefix, ThreadGroup group) {
-        this(prefix, group, CpuUsage::threadNanos);
+        this(prefix, group, CpuUsage::threadNanos, false);
     }
     WorkerThreads(String prefix, ThreadGroup group, LongUnaryOperator read) {
+        this(prefix, group, read, false);
+    }
+    static WorkerThreads forBarrier(String prefix, ThreadGroup group) {
+        return new WorkerThreads(prefix, group, CpuUsage::threadNanos, true);
+    }
+    private WorkerThreads(String prefix, ThreadGroup group, LongUnaryOperator read, boolean scoped) {
+        this.scoped = scoped;
         this.prefix = prefix;
         this.group = group;
         this.read = read;
@@ -28,12 +36,14 @@ final class WorkerThreads implements ThreadFactory {
 
     @Override public synchronized Thread newThread(Runnable job) {
         Objects.requireNonNull(job);
-        var thread = new Thread(group, () -> {
+        Runnable tracked = () -> {
             var self = Thread.currentThread();
             synchronized (this) { live.add(self); }
             try { job.run(); }
             finally { retire(self); }
-        }, prefix + "-" + ++serial);
+        };
+        String name = prefix + "-" + ++serial;
+        var thread = scoped ? WorkerScope.newThread(group, tracked, name) : new Thread(group, tracked, name);
         thread.setDaemon(true);
         thread.setContextClassLoader(loader);
         return thread;

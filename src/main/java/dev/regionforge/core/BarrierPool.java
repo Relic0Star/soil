@@ -29,7 +29,7 @@ public final class BarrierPool implements AutoCloseable {
     public BarrierPool(String name, int width, ThreadGroup group) {
         if (width < 1 || width > 64) throw new IllegalArgumentException("Invalid worker count");
         this.width = width;
-        threads = new WorkerThreads(name, group);
+        threads = WorkerThreads.forBarrier(name, group);
         executor = new ThreadPoolExecutor(width, width, 30, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(4 * width), threads, new ThreadPoolExecutor.AbortPolicy());
         executor.allowCoreThreadTimeOut(true);

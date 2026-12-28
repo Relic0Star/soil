@@ -42,4 +42,4 @@ PASS tracking range, exact boundary, viewer masks and conservative fallback
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
 PASS UTF-8 configuration, BOM, corrupt files and retained original policy
-PASS 16804379 assertions
+PASS 16804458 assertions

@@ -22,7 +22,7 @@ final class TickHealthTest {
         }
         var w=h.window(1200);
         ok(w.gaps()==0 && w.samples()==1200 && Math.abs(w.tps()-1000.0/60)<1e-9);
-        ok(w.intervalMs()==60 && w.workP95()==40 && w.workMax()==51 && w.over55()==60 && w.over100()==0);
+        ok(w.intervalMs()==60 && w.workP95()==40 && w.workMax()==51 && w.over56()==60 && w.over100()==0);
         ok(w.describe().contains("tps=16.67") && w.describe().contains("workP95=40.00"));
         for (int i=0;i<100;i++) {
             h.end(t+50*MS);
@@ -30,9 +30,9 @@ final class TickHealthTest {
             h.start(t);
         }
         w=h.window(100);
-        ok(w.samples()==100 && w.workMs()==50 && w.over55()==0 && w.over100()==1);
+        ok(w.samples()==100 && w.workMs()==50 && w.over56()==0 && w.over100()==1);
         ok(w.intervalMax()==150 && w.intervalP95()==50 && w.intervalMs()==51.5);
-        ok(h.window(1200).over55()==55 && h.window(1200).over100()==1);
+        ok(h.window(1200).over56()==55 && h.window(1200).over100()==1);
         h.start(t+MS);
         ok(h.window(100).samples()==0 && h.window(100).gaps()==1);
         h.end(t+9*MS); h.end(t+10*MS); h.start(t+11*MS);
@@ -62,7 +62,7 @@ final class TickHealthTest {
             ok(x.samples()==n && x.gaps()==0);
             ok(x.intervalP95()==a[(int)Math.ceil(n*.95)-1] && x.workP95()==b[(int)Math.ceil(n*.95)-1]);
             ok(x.intervalMax()==a[n-1] && x.workMax()==b[n-1]);
-            ok(x.over100()==Arrays.stream(a).filter(v->v>100).count() && x.over55()==Arrays.stream(b).filter(v->v>50).count());
+            ok(x.over100()==Arrays.stream(a).filter(v->v>100).count() && x.over56()==Arrays.stream(b).filter(v->v>50).count());
         }
         return checks;
     }

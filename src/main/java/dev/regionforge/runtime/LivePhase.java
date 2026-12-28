@@ -27,8 +27,9 @@ import java.util.function.*;
  * for a worker holding the owner's read lease. World effects run exclusively
  * on the calling level thread. That thread cannot advance until all leases end. */
 public final class LivePhase {
-    private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
-    private static final AtomicInteger ACTIVE = new AtomicInteger();
+    // The barrier creates workers with a local lease slot. Its inline and
+    // overflow jobs on the coordinator use OwnerGate's local branch.
+    private static final WorkerScope<Scope> CURRENT = new WorkerScope<>();
     private final Engine engine;
     private final ServerLevel level;
     private final String name;
@@ -83,7 +84,7 @@ public final class LivePhase {
     long grass() { return grass.sum(); }
 
     public static Scope scope() {
-        return ACTIVE.get() == 0 ? null : CURRENT.get();
+        return CURRENT.current();
     }
 
     public final class Scope {
@@ -180,19 +181,17 @@ public final class LivePhase {
         long seed = level.getSeed() ^ (level.getGameTime() * 0x9e3779b97f4a7c15L) ^ batches
                 ^ ((long) dimension.hashCode() << 32) ^ name.hashCode();
         access.regionforge$setRandom(new ScopedRandom(random));
-        ACTIVE.incrementAndGet();
         try {
             gate.run(engine.regions, lanes, group -> {
                 long key = RegionPlan.pack(group.cellX(), group.cellZ());
                 var scope = new Scope(seed ^ Long.rotateLeft(key * 0xd6e8feb86659fd93L, 21));
-                CURRENT.set(scope);
                 long begin = System.nanoTime();
-                peak.accumulateAndGet(active.incrementAndGet(), Math::max);
+                int readers = active.incrementAndGet();
                 try {
-                    scope.chunks.readAll(group.items(), visitor);
+                    peak.accumulateAndGet(readers, Math::max);
+                    CURRENT.run(scope, () -> scope.chunks.readAll(group.items(), visitor));
                 } finally {
                     active.decrementAndGet();
-                    CURRENT.remove();
                     engine.recordChunkLookups(scope.chunks.hits(), scope.chunks.misses());
                     engine.activity.record(dimension, name, cellSize, group.cellX(), group.cellZ(),
                             group.items().size(), System.nanoTime() - begin);
@@ -200,7 +199,6 @@ public final class LivePhase {
             }, group -> group.items().forEach(visitor));
         } finally {
             access.regionforge$setRandom(random);
-            ACTIVE.decrementAndGet();
         }
         batches++;
     }
@@ -209,7 +207,7 @@ public final class LivePhase {
      * LegacyRandomSource across workers. The owner keeps its original stream. */
     private record ScopedRandom(RandomSource original) implements RandomSource {
         private RandomSource source() {
-            Scope s = CURRENT.get();
+            Scope s = CURRENT.current();
             return s == null ? original : s.random;
         }
         public RandomSource fork() { return source().fork(); }
