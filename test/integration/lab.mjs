@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 export const nums = s => Object.fromEntries(Array.from(s.matchAll(/\b(\w+)=(-?\d+(?:\.\d+)?)(?=\s|$|,)/g),m=>[m[1],Number(m[2])]));
-export function lab(folder, profile, mode, prefix='live', {clients=false}={}) {
+export function lab(folder, profile, mode, prefix='live', {clients=false,monsters=false}={}) {
     const root=fs.realpathSync(folder), file=p=>path.join(root,p);
     if(!/^[a-z0-9-]+$/.test(profile)||!/^[-a-z0-9]+$/.test(prefix))throw Error('Unsafe world name');
     const world='rf-'+prefix+'-'+profile;
@@ -40,7 +40,7 @@ export function lab(folder, profile, mode, prefix='live', {clients=false}={}) {
                 socket.listen(0,'127.0.0.1',()=>{const p=socket.address().port;socket.close(()=>resolve(p))});
             });
             const local=props.replace('server-port=0','server-port='+port)
-                .replace('spawn-monsters=false','spawn-monsters='+(prefix==='goals'))
+                .replace('spawn-monsters=false','spawn-monsters='+(prefix==='goals'||monsters))
                 .replace('online-mode=true','online-mode=false')
                 .replace('enforce-secure-profile=true','enforce-secure-profile=false');
             assert.match(local,/^server-ip=127\.0\.0\.1$/m);
@@ -101,7 +101,7 @@ export function lab(folder, profile, mode, prefix='live', {clients=false}={}) {
             const list=await batch(['forge mods','gamerule doMobSpawning false','gamerule doWeatherCycle false',
                 'gamerule randomTickSpeed 0','gamerule maxEntityCramming 0','gamerule doFireTick false','gamerule doDaylightCycle false']);
             assert.match(list,/forge \(47\.4\.32\)/);
-            if(mode!=='baseline')assert.match(list,/regionforge \(0\.4\.8\)/);
+            if(mode!=='baseline')assert.match(list,/regionforge \(0\.4\.9\)/);
             record=await fn({batch,until,wait,send,text:()=>output,delay,n,port});
             await batch('save-all flush');
         } finally {

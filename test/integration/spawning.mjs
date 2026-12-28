@@ -7,7 +7,8 @@ import {lab,nums} from './lab.mjs';
 const mc=createRequire(import.meta.url)('minecraft-protocol');
 const [dir,profile,mode='auto']=process.argv.slice(2);
 assert.ok(['auto','guard','disabled'].includes(mode));
-const {session,save}=lab(dir,profile,mode,'spawning',{clients:true});
+const caps=process.argv.includes('--caps');
+const {session,save}=lab(dir,profile,mode,'spawning',{clients:true,monsters:caps});
 await session(async({port,batch,delay,until})=>{
     const clients=[],errors=[],rounds=[];
     let stopping=false;
@@ -67,6 +68,67 @@ await session(async({port,batch,delay,until})=>{
     };
     try{
         for(let i=0;i<4;i++)await connect(i);
+        if(caps){
+            const phases=[];
+            const serial=process.argv.includes('--serial');
+            const status=async policy=>{
+                const out=await batch('regionforge status');
+                const enabled=mode==='auto' && policy==='auto';
+                assert(out.includes('localCaps='+enabled+' '),out.slice(-2500));
+                assert(out.includes('capHealthy=true '),'local cap mismatch');
+                const {capVerified,capAllowed,capDenied,capWorker}=nums(out);
+                for(const n of [capVerified,capAllowed,capDenied,capWorker])assert(Number.isSafeInteger(n)&&n>=0);
+                assert(capWorker<=capAllowed+capDenied);
+                if(serial||mode!=='auto')assert.equal(capWorker,0);
+                return {verified:capVerified,allowed:capAllowed,denied:capDenied,worker:capWorker};
+            };
+            const phase=async(policy,change)=>{
+                await batch('regionforge '+policy);
+                const before=await status(policy);
+                await change();
+                const active=mode==='auto' && policy==='auto';
+                if(active)await until('regionforge status',s=>{
+                    const x=nums(s);
+                    return x.capVerified===128 && x.capAllowed>before.allowed+128;
+                },18000);
+                await delay(650);
+                const after=await status(policy);
+                if(active){
+                    assert.equal(after.verified,128);
+                    assert(after.allowed>before.allowed+128 && after.denied>=before.denied);
+                }else assert.deepEqual(after,before);
+                phases.push({policy,before,after});
+            };
+            for(let i=0;i<4;i++)await teleport(i,(i<3?8+i*2:-504)+' -51 '+(i<3?8:-248));
+            await batch(['difficulty normal','time set midnight','gamerule doMobSpawning true']);
+            await phase('auto',async()=>{
+                await until('execute if entity @e[type=!minecraft:player] run say RF_SPAWNED',
+                    s=>s.includes('[Server] RF_SPAWNED'),22000);
+            });
+            const overworld=await status('auto');
+            assert.equal(overworld.worker,0);
+            await teleport(3,'4 70 4','the_nether');
+            if(mode==='auto'&&!serial)await until('regionforge status',s=>nums(s).capWorker>=128,18000);
+            else await delay(600);
+            const nether=await status('auto');
+            if(mode==='auto'&&!serial)assert(nether.worker>=128);
+            await teleport(3,'-504 -51 -248');
+            await phase('safe',()=>batch('gamemode spectator RFSpawn2'));
+            await phase('off',()=>teleport(1,'-500 -51 -248'));
+            await phase('auto',async()=>{
+                await batch('gamemode creative RFSpawn2');
+                const c=clients[1];
+                c.retiring=true;c.bot.end('reconnect');
+                await wait(()=>c.closed);
+                await until('execute unless entity @a[name=RFSpawn1] run say RF_GONE',s=>s.includes('[Server] RF_GONE'));
+                await connect(1);
+                await teleport(1,'14 -51 8');
+            });
+            await batch('gamerule doMobSpawning false');
+            assert.deepEqual(errors,[]);
+            if(mode!=='auto')assert.deepEqual(phases[0].before,{verified:0,allowed:0,denied:0,worker:0});
+            return {phases,overworld,nether,serial,spawned:true,reconnected:1,errors:errors.length};
+        }
         await teleport(0,'8.0 106 8.0');
         await teleport(1,'135.9999 106 8.0');
         await teleport(2,'9.0 197 8.0');

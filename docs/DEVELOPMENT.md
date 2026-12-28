@@ -1,4 +1,4 @@
-# 构建和复现 0.4.8
+# 构建和复现 0.4.9
 
 > 当前开发版仅发布定向验证结果。离线检查和打包需要先跑完本版的整套集成测试并收集摘要。核心测试、模组构建和单个用例不依赖这一步。
 
@@ -20,7 +20,7 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.4.8-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.4.8.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.4.9-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.4.9.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -53,6 +53,8 @@ $profiles = [ordered]@{
   "v2-nofluid" = "nofluid"
   "v2-nowalk" = "nowalk"
   "v2-nospawn" = "nospawn"
+"v2-nocap" = "nocap"
+"v2-capsserial" = "capsserial"
   "v2-noview" = "noview"
   "v2-immediate" = "immediate"
   "packet-on" = "packets"
@@ -83,7 +85,7 @@ foreach ($name in $profiles.Keys) {
 
 ## 执行回归
 
-套件共 126 组。对照用例修改配置前会在已标记测试目录中保存原始字节及两份摘要。若中断后仍有 `.test-policy.pending.json`，请先确认该测试服已经停止，再运行 `node tools/RestoreTestPolicy.mjs <该测试目录>`。当前内容不匹配时保留备份并拒绝覆盖。启动前还会核验玩家名单文件的格式，损坏时应从已知良好的测试备份恢复。工具不会自动清空名单。
+套件共 130 组。对照用例修改配置前会在已标记测试目录中保存原始字节及两份摘要。若中断后仍有 `.test-policy.pending.json`，请先确认该测试服已经停止，再运行 `node tools/RestoreTestPolicy.mjs <该测试目录>`。当前内容不匹配时保留备份并拒绝覆盖。启动前还会核验玩家名单文件的格式，损坏时应从已知良好的测试备份恢复。工具不会自动清空名单。
 
 若子进程遭信号中止、启动失败、JVM 无法分配本机内存或返回 Windows 异常状态，套件停止启动下一组并保留通过记录。先归档未完成用例的测试世界、日志和残留结果，再用同一前缀继续。续跑核对构建、探针、用例参数和结果摘要。普通断言失败仍会运行其余用例。用 `node tools/CheckSuite.mjs` 可在 build 下用模拟子进程验证中断和续跑，不启动游戏。`modes` 和 `modes-create` 通过任务结束回调再次执行 `regionforge auto`，核对关闭期间仍可查看状态、嵌套切换失败、旧任务不写回，并确认恢复后新任务各自只提交一次。另用测试模组让主线程暂缓轮询，取消已进入第一步的任务，并确认同一个桶上的对照任务仍能推进四步。
 
@@ -134,22 +136,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r48
-node tools/Results.mjs --collect .work r48
+node test/integration/suite.mjs .work r49
+node tools/Results.mjs --collect .work r49
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r48/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r49/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r48 flight=verify4
+node tools/Results.mjs --collect .work r49 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r48` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r49` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -241,6 +243,9 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 
 ## 实现边界
 
+- `caps`、`caps-serial`、`caps-off`、`caps-guard` 在四个真实协议连接下开启夜间自然刷怪，检查正常刷怪、切换 safe 和 off、旁观、跨维度移动和重新登录。并行维度测试要求玩家进入下界后观察到至少 128 次工作线程查询。关闭维度并行后，相同场景的工作线程查询数须为零。只在 auto 模式且无额外模组时启用索引遍历。测试同时核对真实刷怪、128 次原版校验、前后两次 auto 命中以及停用期间计数冻结。`CapScanTest` 用独立迭代器逐次比较 49,152 个允许或拒绝的决定及其访问顺序。
+- `LocalCapMixin` 位于全局数量检查之后，只在对应维度的所属线程读取原版当前刷怪轮次中已生成的 Guava 不可变列表。调用已有的玩家计数规则，不提高生物上限，也不缓存刷怪决定。缺少缓存、列表类型不匹配、维度归属不匹配或第三方模组存在时调用原方法。
+
 - `BarrierPool` 记录本线程在当前线程池中的角色。工作线程、协调线程或独占回调内部再次同步调用同一个池时，就地按序处理嵌套任务。首次异常会保留到批次结束，已接收的后续任务仍按序执行一次，其他异常可从 getSuppressed() 读取。其他线程池仍独立调度。禁止在自己的活动批次里关闭线程池。`CoordinatorTest` 占满两个工作线程，分别检查协调回调、两种独占回调模式、异常传播及后续复用。
 - `RegionPlan` 只把哈希值用于选择表槽。命中后仍核对完整有符号坐标。合并时按单元数选择代表，累加任务数和 64 位权重。封存时重新查找最终根节点，按输入顺序填充各组，再按权重稳定排序。`RegionPackingTest` 对 605 组输入使用独立集合模型逐项核对，包含迟到的连接单元、边界整数与相同权重。
 
@@ -276,8 +281,8 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 ## 打包和核验
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.4.8
-java tools/CheckRelease.java dist-v0.4.8
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.4.9
+java tools/CheckRelease.java dist-v0.4.9
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。

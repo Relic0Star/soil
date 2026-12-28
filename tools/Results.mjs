@@ -9,13 +9,13 @@ import {cases} from '../test/integration/cases.mjs';
 import {reportModel} from './report-model.mjs';
 import {validationData} from './validation-data.mjs';
 import {verifyHealth} from '../test/integration/tick-health.mjs';
-const output='docs/results/v0.4.8', mod='regionforge-1.20.1-0.4.8.jar';
+const output='docs/results/v0.4.9', mod='regionforge-1.20.1-0.4.9.jar';
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const encode=o=>JSON.stringify(o,null,2)+'\n';
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hash=p=>digest(fs.readFileSync(p));
 const report='docs/BENCHMARK.html', indexFile=path.join(output,'index.json');
-const [action='--check',work='.work',prefix='r48',...override]=process.argv.slice(2);
+const [action='--check',work='.work',prefix='r49',...override]=process.argv.slice(2);
 assert.ok(['--collect','--partial','--check','--render'].includes(action),'Unknown report action');
 
 function validate(test,r,meta){
@@ -295,6 +295,32 @@ function validate(test,r,meta){
         assert.equal(r.runs.length,1);
         assert.equal(first.errors,0);
         assert.equal(r.mods.length,test.mode==='guard'?2:1);
+        if(test.args.includes('--caps')){
+            assert.equal(r.policy?.includes('local-mob-cap-scan=false')??false,test.mode==='disabled');
+            assert.equal(first.serial,test.args.includes('--serial'));
+            assert.equal(r.policy?.includes('parallel-dimensions=off')??false,first.serial);
+            assert(first.spawned&&first.reconnected===1);
+            assert.equal(first.overworld.worker,0);
+            if(active&&!first.serial)assert(first.nether.worker>=128);
+            else assert.equal(first.nether.worker,0);
+            assert(first.nether.worker<=first.nether.allowed+first.nether.denied);
+            assert.deepEqual(first.phases.map(p=>p.policy),['auto','safe','off','auto']);
+            let previous=0;
+            for(const {policy,before,after} of first.phases){
+                for(const {allowed,denied,verified,worker} of [before,after]){
+                    for(const v of [allowed,denied,verified,worker])assert(Number.isSafeInteger(v)&&v>=0);
+                    assert(verified<=128&&allowed>=previous&&worker<=allowed+denied);
+                    if(first.serial||!active)assert.equal(worker,0);
+                    previous=allowed;
+                }
+                if(active && policy==='auto'){
+                    assert.equal(after.verified,128);
+                    assert(after.allowed>before.allowed+128 && after.denied>=before.denied);
+                }else assert.deepEqual(after,before);
+                if(!active)assert.deepEqual(after,{verified:0,allowed:0,denied:0,worker:0});
+            }
+            break;
+        }
         assert.equal(r.policy?.includes('spawn-player-filter=false')??false,test.mode==='disabled');
         assert.ok(Number.isSafeInteger(first.builds));
         if(active)assert.ok(first.builds>=4);
@@ -596,7 +622,7 @@ function validate(test,r,meta){
             assert.equal(r.mods.length,test.mode==='guard'?2:1);
             for(const expected of ['adaptive-entity-batches='+configured,'workers='+n,'entity-ticks=true',
                 'parallel-dimensions=off','independent-tasks=false','block-page-cache=false','owner-batching=true',
-                'spawn-player-filter=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false','movement-block-search=false','dry-section-filter=false','section-palette-counts=false','skip-stored-heightmaps=false','prepare-section-counts=false'])
+                'spawn-player-filter=false','local-mob-cap-scan=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false','movement-block-search=false','dry-section-filter=false','section-palette-counts=false','skip-stored-heightmaps=false','prepare-section-counts=false'])
                 assert.ok(r.policy.includes(expected));
             assert.deepEqual(first.phases.map(p=>p.policy),active?['auto','safe','off','auto']:['auto']);
             for(const p of first.phases){
@@ -643,7 +669,7 @@ function validate(test,r,meta){
             'parallel-chunk-reads=false','parallel-random-ticks=false','parallel-scheduled-callbacks=false',
             'fast-tracking=false','tracking-window=false','entity-data-index=false','goal-player-filter=false',
             'small-section-queries=false','center-first-transfers=false','fast-packet-compression=false','block-page-cache=false',
-            'spawn-player-filter=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false','movement-block-search=false','dry-section-filter=false','section-palette-counts=false','skip-stored-heightmaps=false','prepare-section-counts=false'])assert.ok(r.policy.includes(option));
+            'spawn-player-filter=false','local-mob-cap-scan=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false','movement-block-search=false','dry-section-filter=false','section-palette-counts=false','skip-stored-heightmaps=false','prepare-section-counts=false'])assert.ok(r.policy.includes(option));
         break;
     }
     case 'isolation':
@@ -773,7 +799,7 @@ if(action==='--collect'||action==='--partial'){
     const revisions=Object.fromEntries(override.map(x=>x.split('=')));
     const planned=cases(prefix);
     for(const k of Object.keys(revisions))assert.ok(planned.some(t=>t.id===k),k);
-    meta={version:'0.4.8',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
+    meta={version:'0.4.9',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
         probeSha256:hash('build/regionforgeprobe.jar'),setupSha256:hash('build/regionforge-setup.jar'),cases:[]};
     for(const ref of planned){
         const version=revisions[ref.id]??prefix;
@@ -809,7 +835,7 @@ if(action==='--collect'||action==='--partial'){
     fs.writeFileSync(indexFile,encode(meta));
 }else{
     meta=json(indexFile);
-    assert.equal(meta.version,'0.4.8');
+    assert.equal(meta.version,'0.4.9');
     assert.deepEqual(meta.cases.map(t=>t.id),cases().map(t=>t.id));
     for(const test of meta.cases){
         const file=path.join(output,test.id+'.json');
