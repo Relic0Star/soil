@@ -1,4 +1,4 @@
-# 构建和复现 0.5.2
+# 构建和复现 0.5.3
 
 > 当前开发版仅发布定向验证结果。离线检查和打包需要先跑完本版的整套集成测试并收集摘要。核心测试、模组构建和单个用例不依赖这一步。
 
@@ -20,7 +20,7 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.2-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.2.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.3-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.3.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -140,22 +140,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r52
-node tools/Results.mjs --collect .work r52
+node test/integration/suite.mjs .work r53
+node tools/Results.mjs --collect .work r53
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r52/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r53/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r52 flight=verify4
+node tools/Results.mjs --collect .work r53 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r52` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r53` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -229,6 +229,28 @@ java -XX:ActiveProcessorCount=2 -Xms192m -Xmx256m -cp build/test-classes tools/M
 | diagonal | 48656.1 | 19981.9 | 135344 | 36552 |
 | random | 42657.6 | 27445.9 | 138064 | 49288 |
 
+## 复测普通任务队列
+
+在两份源码中各执行 `java tools/Build.java - test`，为两个版本分别生成 `build/test-classes`。把同一份 [MeasureMailbox.java](../tools/MeasureMailbox.java) 放进两个版本的 `tools/`，在两个目录中分别执行以下命令。
+
+```sh
+javac -proc:none -encoding UTF-8 -cp build/test-classes -d build/test-classes tools/MeasureMailbox.java
+java -XX:ActiveProcessorCount=2 -Xms160m -Xmx160m -cp build/test-classes MeasureMailbox
+```
+
+两版各启动 8 个新 JVM，每对交替先后顺序。每个 JVM 运行两遍 6 种场景，取第二遍。每种场景预热 5 轮，再取 15 轮的中位数。下表展示 8 个 JVM 的中位数。末列统计 0.5.3 每批耗时更低的配对数。具体数值、顺序、输入指纹和源码摘要保存在[原始记录](results/mailbox-052-053.json)中。
+
+| 场景 | 0.5.2 ns/批 | 0.5.3 ns/批 | 0.5.2 字节/批 | 0.5.3 字节/批 | 耗时更低 |
+|---|---:|---:|---:|---:|---:|
+| 单任务，允许并行 | 501.7 | 73.9 | 1136 | 208 | 8 / 8 |
+| 16 个任务，指定串行 | 2357.5 | 579.5 | 5984 | 1672 | 8 / 8 |
+| 128 个任务，指定串行 | 11857.1 | 4531.6 | 45496 | 12872 | 8 / 8 |
+| 32 个任务，一个工作线程 | 3063.7 | 1149.2 | 11400 | 3272 | 8 / 8 |
+| 32 个任务在同一单元 | 1899.8 | 1260.7 | 5424 | 3272 | 8 / 8 |
+| 16 个分区任务，两个工作线程 | 14421 | 14521 | 6288 | 5664 | 2 / 8 |
+
+计时包含入队、取快照、调度、计算、提交和完成通知。任务复用固定坐标，每批验证写入次序和结果，不加载世界。分配量只统计处理批次的线程。同一单元的场景会触发相邻单元检查，分散到不同区域的场景仍要构建区域计划。并行场景包含线程唤醒和等待开销，机器负载会影响结果。此处数据不能预测实服 TPS。
+
 ## 复测时钟分配量
 
 先运行 `java tools/Build.java - test` 编译核心测试类。使用支持按线程统计分配量的 64 位 JDK 17，在源码根目录执行以下命令。
@@ -290,8 +312,8 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 ## 打包和核验
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.2
-java tools/CheckRelease.java dist-v0.5.2
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.3
+java tools/CheckRelease.java dist-v0.5.3
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。

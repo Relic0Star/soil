@@ -32,7 +32,7 @@ public final class RegionMailbox<D> implements AutoCloseable {
     private static final class Entry<D> {
         final Handle handle = new Handle();
         final Work<D> work;
-        boolean loaded;
+        Location<D> target;
         Throwable failure;
         Entry(Work<D> work) { this.work = work; }
         void compute() {
@@ -47,6 +47,7 @@ public final class RegionMailbox<D> implements AutoCloseable {
     private final int capacity, budget, cellChunks;
     private final BarrierPool pool;
     private volatile boolean closed;
+    private boolean draining; // guarded by queue, even across synchronous completion callbacks
     private final LongAdder committed = new LongAdder(), skipped = new LongAdder();
     private final LongAdder rejected = new LongAdder(), failed = new LongAdder(), groups = new LongAdder();
 
@@ -108,31 +109,21 @@ public final class RegionMailbox<D> implements AutoCloseable {
     public void drain(boolean parallel) {
         List<Entry<D>> wave;
         synchronized (queue) {
-            if (queue.isEmpty() || closed) return;
+            if (queue.isEmpty() || closed || draining) return;
             int count = Math.min(budget, queue.size());
             wave = new ArrayList<>(count);
             for (int i = 0; i < count; i++) wave.add(queue.removeFirst());
+            draining = true;
         }
         try {
-            var plans = new LinkedHashMap<D, RegionPlan<Entry<D>>>();
-            for (var entry : wave) {
-                if (!entry.handle.open()) continue;
-                Location<D> target;
-                try { target = entry.work.capture(); }
-                catch (RuntimeException | AssertionError | LinkageError ex) { entry.failure = ex; continue; }
-                if (target == null) continue;
-                entry.loaded = true;
-                plans.computeIfAbsent(target.dimension(), k -> new RegionPlan<>(cellChunks))
-                        .add(target.chunkX(), target.chunkZ(), 1, entry);
-            }
-            var regions = new ArrayList<RegionPlan.Group<Entry<D>>>();
-            for (var plan : plans.values()) regions.addAll(plan.seal());
-            if (parallel && pool.width() > 1 && regions.size() > 1) {
-                regions.sort(Comparator.<RegionPlan.Group<Entry<D>>>comparingLong(RegionPlan.Group::weight).reversed());
-                groups.add(regions.size());
-                pool.run(regions, group -> group.items().forEach(Entry::compute));
-            } else {
-                for (var entry : wave) if (entry.loaded) entry.compute();
+            capture(wave);
+            if (!closed) {
+                var regions = parallel && wave.size() > 1 && pool.width() > 1
+                        ? plan(wave) : List.<RegionPlan.Group<Entry<D>>>of();
+                if (!closed && regions.size() > 1) {
+                    groups.add(regions.size());
+                    pool.run(regions, group -> compute(group.items()));
+                } else compute(wave);
             }
             for (var entry : wave) finish(entry);
         } catch (RuntimeException | Error fatal) {
@@ -142,7 +133,74 @@ public final class RegionMailbox<D> implements AutoCloseable {
                 entry.handle.future.completeExceptionally(fatal);
             }
             throw fatal;
+        } finally {
+            List<Entry<D>> rest;
+            synchronized (queue) {
+                draining = false;
+                rest = closed ? detachPending() : List.of();
+            }
+            for (var entry : rest) entry.handle.reject(Outcome.STOPPED);
         }
+    }
+    private void capture(List<Entry<D>> wave) {
+        for (var entry : wave) {
+            if (closed) break;
+            if (!entry.handle.open()) continue;
+            try {
+                var target = entry.work.capture();
+                if (entry.handle.open()) entry.target = target;
+            } catch (RuntimeException | AssertionError | LinkageError ex) { entry.failure = ex; }
+        }
+    }
+    private void compute(List<Entry<D>> entries) {
+        for (var entry : entries) {
+            if (closed) break;
+            if (entry.target != null) entry.compute();
+        }
+    }
+
+    // Any cell touching the first occupied cell shares its owner, including
+    // diagonal neighbors. Only a different dimension or a more distant cell
+    // can require another lane. Use long differences at signed boundaries.
+    private List<RegionPlan.Group<Entry<D>>> plan(List<Entry<D>> wave) {
+        Location<D> first = null;
+        int cx = 0, cz = 0;
+        for (var entry : wave) {
+            var pos = entry.target;
+            if (pos == null) continue;
+            int x = Math.floorDiv(pos.chunkX(), cellChunks);
+            int z = Math.floorDiv(pos.chunkZ(), cellChunks);
+            if (first == null) {
+                first = pos;
+                cx = x;
+                cz = z;
+            } else if (!Objects.equals(first.dimension(), pos.dimension())
+                    || Math.abs((long)x - cx) > 1 || Math.abs((long)z - cz) > 1) {
+                return group(wave, first.dimension());
+            }
+        }
+        return List.of();
+    }
+
+    private List<RegionPlan.Group<Entry<D>>> group(List<Entry<D>> wave, D dimension) {
+        var primary = new RegionPlan<Entry<D>>(cellChunks);
+        LinkedHashMap<D, RegionPlan<Entry<D>>> others = null;
+        for (var entry : wave) {
+            var pos = entry.target;
+            if (pos == null) continue;
+            var region = primary;
+            if (!Objects.equals(dimension, pos.dimension())) {
+                if (others == null) others = new LinkedHashMap<>();
+                region = others.computeIfAbsent(pos.dimension(), k -> new RegionPlan<>(cellChunks));
+            }
+            region.add(pos.chunkX(), pos.chunkZ(), 1, entry);
+        }
+        // seal() already returns the groups in descending weight order.
+        if (others == null) return primary.seal();
+        var regions = new ArrayList<>(primary.seal());
+        for (var other : others.values()) regions.addAll(other.seal());
+        regions.sort(Comparator.<RegionPlan.Group<Entry<D>>>comparingLong(RegionPlan.Group::weight).reversed());
+        return regions;
     }
     private void finish(Entry<D> entry) {
         var ticket = entry.handle;
@@ -154,7 +212,7 @@ public final class RegionMailbox<D> implements AutoCloseable {
                 failed.increment();
                 ticket.future.completeExceptionally(entry.failure);
                 return;
-            } else if (!entry.loaded) outcome = Outcome.UNLOADED;
+            } else if (entry.target == null) outcome = Outcome.UNLOADED;
             else outcome = entry.work.commit() ? Outcome.COMMITTED : Outcome.STALE;
         } catch (RuntimeException | AssertionError | LinkageError ex) {
             failed.increment();
@@ -170,13 +228,22 @@ public final class RegionMailbox<D> implements AutoCloseable {
         return "modPending=" + pending() + " modGroups=" + groups.sum() + " modCommitted=" + committed.sum()
                 + " modSkipped=" + skipped.sum() + " modRejected=" + rejected.sum() + " modErrors=" + failed.sum();
     }
+    // The queue lock is held only while taking ownership of the remaining entries.
+    private List<Entry<D>> detachPending() {
+        if (queue.isEmpty()) return List.of();
+        var rest = new ArrayList<>(queue);
+        queue.clear();
+        return rest;
+    }
     @Override public void close() {
         List<Entry<D>> rest;
         synchronized (queue) {
             if (closed) return;
             closed = true;
-            rest = new ArrayList<>(queue);
-            queue.clear();
+            // A worker may close its own mailbox. The draining owner will finish
+            // the wave and any queued callbacks after the workers have joined.
+            if (draining) return;
+            rest = detachPending();
         }
         for (var entry : rest) entry.handle.reject(Outcome.STOPPED);
     }
