@@ -38,6 +38,16 @@ public final class TrackingFrame {
     }
     public Validity validity() { return token; }
     public int size() { return count; }
+    public enum Update { CHECK, REMOVE, ABSENT }
+
+    /** Only distance beyond the view limit can exclude a whole passenger stack. */
+    public static Update update(double dx, double dz, double limit, long history, Object connection) {
+        double distance = dx * dx + dz * dz;
+        if (connection == null || !(limit > 0.0) || !Double.isFinite(distance)
+                || distance <= limit * limit) return Update.CHECK;
+        // A stale bit or a hash collision can only request an extra removal check.
+        return history == -1L || mightSee(history, connection) ? Update.REMOVE : Update.ABSENT;
+    }
     public static long mask(Object observer) {
         int hash = System.identityHashCode(Objects.requireNonNull(observer));
         return (1L << hash) | (1L << (hash >>> 6));

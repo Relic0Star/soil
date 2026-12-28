@@ -62,6 +62,7 @@ public final class EngineTest {
         assertions += new DataIndexTest().run();
         System.out.println("PASS original entity data entries, writer fallback, publication and per-entity isolation");
         assertions += new TrackingFrameTest().run();
+        assertions += new TrackingRangeTest().run();
         assertions += new CompatibilityTest().run();
         settings();
         settingsFiles();

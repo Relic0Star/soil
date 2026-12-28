@@ -1,4 +1,4 @@
-# 构建和复现 0.5.3
+# 构建和复现 0.5.4
 
 > 当前开发版仅发布定向验证结果。离线检查和打包需要先跑完本版的整套集成测试并收集摘要。核心测试、模组构建和单个用例不依赖这一步。
 
@@ -20,7 +20,7 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.3-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.3.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.4-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.4.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -140,22 +140,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r53
-node tools/Results.mjs --collect .work r53
+node test/integration/suite.mjs .work r54
+node tools/Results.mjs --collect .work r54
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r53/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r54/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r53 flight=verify4
+node tools/Results.mjs --collect .work r54 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r53` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r54` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -182,6 +182,8 @@ node test/integration/audit.mjs .work/v2-main rf-crossover-inspect6 crossover
 `tools/Results.mjs --collect` 要求完整结果及相符的构建摘要。它会重新扫描所有熔炉压力测试存档，逐台核对物品和进度。仅收录机器可读摘要，不收录整个控制台、世界、第三方二进制或个人目录。`--check` 可以仅用源码包内的结果重算并核验离线图表和验证记录的测量表。测量说明见 [VALIDATION.md](VALIDATION.md)。
 
 ## 独立的实体跟踪回归
+
+0.5.4 移除了每次进入单个玩家跟踪更新时都需要的可取消回调。四个调用点先做保守的水平视距检查。位掩码只用于确认该玩家尚未配对，哈希碰撞会交给原有代码复查。水平距离恰好等于视距、缺少连接或位置数据异常时都进入原逻辑。视距检查关闭或有其他模组时直接执行原方法。调用点的注入为可选，遇到优先级更高的改写时让出。
 
 每次使用带有测试标记的新目录或全新的测试编号。关服后先备份配置。空 Forge 和默认自动模式可直接运行下面两条命令。
 
@@ -312,8 +314,8 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 ## 打包和核验
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.3
-java tools/CheckRelease.java dist-v0.5.3
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.4
+java tools/CheckRelease.java dist-v0.5.4
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。

@@ -36,6 +36,7 @@
     "LookPlayerMixin",
     "HostilePlayerMixin",
     "TrackingRangeMixin",
+    "TrackingCallMixin",
     "TrackingWindowMixin",
     "SpawnCandidateMixin",
     "LocalCapAccess",

@@ -1,8 +1,8 @@
-# Soil · RegionForge 0.5.3 开发版
+# Soil · RegionForge 0.5.4 开发版
 
 > 当前分支为 `develop`。下载已通过完整本地回归的空服包、Forge 模组和源码，请前往 [v0.3.9 下载页](https://github.com/Relic0Star/soil/releases/tag/v0.3.9)。模组 ID 保留 `regionforge`。
 
-普通任务在关闭队列时停止派发剩余工作，回调中的新任务进入后续批次。串行和单任务批次跳过了多余的区域分组。详见[测试进度和限制](docs/VALIDATION.md)。
+玩家移动和实体跟踪时，视距判断移到四个调用点，省去每次更新的可取消回调。详见[测试进度和限制](docs/VALIDATION.md)。
 
 面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，随包只装 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
@@ -16,13 +16,13 @@
 
 ## 开服
 
-1. 把 `RegionForge-1.20.1-0.5.3-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
+1. 把 `RegionForge-1.20.1-0.5.4-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
 3. Windows 双击 `start.bat`。Linux 使用 `sh start.sh`。脚本需要 64 位 Java 17，可用 `JAVA17_HOME` 指定。默认堆内存为 1 至 4 GiB，可在 `user_jvm_args.txt` 调整。
 4. 控制台出现 `Done` 后，用 Java 版 1.20.1 连接 `127.0.0.1:25565`。首次开服生成普通地形生存世界，默认只接受本机连接并保留正版验证。
 5. 在控制台输入 `regionforge health` 和 `regionforge cpu` 查看运行情况。关服用 `stop`，等所有维度保存完毕。
 
-已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.5.3.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
+已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.5.4.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
 
 ## 怎样确认真的在并行
 
@@ -69,6 +69,8 @@
 - 项目代码采用 MIT 许可。Minecraft、Forge 和第三方模组各自的许可独立适用。
 
 ## 版本变化与单项开关
+
+**0.5.4 调整实体可见性检查。** 玩家移动、开始跟踪新实体、收到区块和批量更新的四个调用点共用同一套视距判断。进入视距时沿用原有的乘客范围和配对逻辑。已配对的玩家移出范围后，仍会执行原有的移除流程。
 
 **0.5.3 修复普通任务队列的关服与回调重入问题。** 新提交的普通任务会排到后续批次。关服时停止派发剩余工作，等正在运行的计算结束，再处理尚未提交的结果。串行和单任务批次跳过区域分组，保留原来的快照、计算和提交顺序。
 

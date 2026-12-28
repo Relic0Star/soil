@@ -18,7 +18,7 @@ assert.ok(fs.existsSync(file('.regionforge-test-only')));
 assert.match(fs.readFileSync(file('eula.txt'),'utf8'),/^eula=true\s*$/mi);
 const mods=fs.readdirSync(file('mods')).filter(f=>f.endsWith('.jar'));
 if(mode==='baseline')assert.equal(mods.length,0);
-else assert.ok(mods.some(x=>/^regionforge-1\.20\.1-0\.5\.3\.jar$/.test(x)));
+else assert.ok(mods.some(x=>/^regionforge-1\.20\.1-0\.5\.4\.jar$/.test(x)));
 const world='rf-tracking-'+tag;
 assert.ok(!fs.existsSync(file(world)));
 const host='127.0.0.1';
