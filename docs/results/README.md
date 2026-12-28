@@ -1,5 +1,5 @@
 # 回归数据
 
-当前开发版的部分结果见 [0.4.7 跨区块查找](development-0.4.7.json) 和 [核心测试](core.txt)。历次记录包括 [0.4.6 任务隔离和追踪](development-0.4.6.json)、[0.4.5 计划刻与缓存](development-0.4.5.json)、[0.4.4 加载对照](development-0.4.4.json) 和 [0.3.7 完整结果](v0.3.7/index.json)。旧版图表、tracking 和 reads-disabled 属于 v0.3.7 的完整验证。
+当前开发版的部分结果见 [0.4.8 嵌套调度与区域规划](development-0.4.8.json) 和 [核心测试](core.txt)。历次记录包括 [0.4.7 跨区块查找](development-0.4.7.json)、[0.4.6 任务隔离和追踪](development-0.4.6.json)、[0.4.5 计划刻与缓存](development-0.4.5.json)、[0.4.4 加载对照](development-0.4.4.json) 和 [0.3.7 完整结果](v0.3.7/index.json)。旧版图表、tracking 和 reads-disabled 属于 v0.3.7 的完整验证。
 
 复现当前版请按照[开发说明](../DEVELOPMENT.md)在隔离目录运行测试并收集整套数据。

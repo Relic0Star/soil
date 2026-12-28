@@ -18,7 +18,7 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
     private static final Pattern MOD_ID = Pattern.compile("[a-z][a-z0-9_]{1,63}");
     private static final Set<String> BUILT_INS = Set.of("minecraft", "forge", "regionforge");
     public static final String DEFAULTS = """
-            # RegionForge 0.4.7 / Forge 1.20.1. Restart after changing this file.
+            # RegionForge 0.4.8 / Forge 1.20.1. Restart after changing this file.
             # 0 = choose from CPU count. 1 disables parallel region preparation.
             enabled=true
             workers=0

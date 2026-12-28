@@ -1,4 +1,4 @@
-# RegionForge 0.4.7 运维说明
+# RegionForge 0.4.8 运维说明
 
 ## 第一次开服
 

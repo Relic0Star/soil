@@ -18,6 +18,8 @@ PASS 60,000 path neighborhoods, 274,625 section positions and parallel startup c
 PASS 50,000 swept boxes, cursor order, padding, vertical travel, negative coordinates
 PASS 100,000 supporting-block footprints, negative edges, padding and non-finite boxes
 PASS 80,000 collision borders, signed seams, corners, padded exterior and disabled fallback
+PASS nested coordinator and exclusive owner callbacks, full pool, failure and reuse
+PASS 605 weighted topologies, stable seeds, late bridges, immutable order and signed extremes
 PASS 100,000 fluid volumes, exclusive bounds, negative chunks and vertical section edges
 PASS 9,219 section histograms, first occurrence order and exact fallback
 PASS 819 packed sections, padding, exact lookup after collisions and 10000 concurrent probes
@@ -34,4 +36,4 @@ PASS 30,720 tracking windows, repeated lookahead, direct next, range exits, view
 PASS eight feature gates, explicit overrides, binary profile, stale/missing/extra mods and invalid rules
 PASS configuration and exact mod trust policy
 PASS UTF-8 configuration, BOM, corrupt files and retained original policy
-PASS 16524083 assertions
+PASS 16528378 assertions

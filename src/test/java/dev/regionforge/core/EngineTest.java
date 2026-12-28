@@ -35,6 +35,8 @@ public final class EngineTest {
         assertions += new WalkSectionTest().run();
         assertions += new SupportBoxTest().run();
         assertions += new BorderCollisionTest().run();
+        assertions += new CoordinatorTest().run();
+        assertions += new RegionPackingTest().run();
         assertions += new DryVolumeTest().run();
         assertions += new PaletteCountsTest().run();
         assertions += new PackedSectionTest().run();

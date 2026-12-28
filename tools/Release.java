@@ -14,7 +14,7 @@ import java.util.zip.*;
  * from a vanilla Forge install, never with that server's settings or saves.
  */
 class Release {
-    static final String VERSION = "1.20.1-0.4.7";
+    static final String VERSION = "1.20.1-0.4.8";
     static final String MOD = "regionforge-" + VERSION + ".jar";
     static final String NAME = "RegionForge-1.20.1";
     static final String SETUP = "regionforge-setup.jar";

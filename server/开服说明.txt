@@ -1,4 +1,4 @@
-RegionForge 0.4.7  ·  Minecraft Java 1.20.1  ·  Forge 47.4.32
+RegionForge 0.4.8  ·  Minecraft Java 1.20.1  ·  Forge 47.4.32
 
 首次开服
 1. 阅读 https://aka.ms/MinecraftEULA 。如果同意，把同目录 eula.txt 里的 eula=false 改为 eula=true。

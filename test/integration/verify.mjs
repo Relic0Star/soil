@@ -130,7 +130,7 @@ async function session(restart) {
             'gamerule doTileDrops false','gamerule doFireTick false','gamerule sendCommandFeedback true',
             ...(['safe','off'].includes(mode)?['regionforge '+mode]:[])]);
         assert.match(info,/forge \(47\.4\.32\)/);
-        if(mode!=='baseline')assert.match(info,/regionforge \(0\.4\.7\)/);
+        if(mode!=='baseline')assert.match(info,/regionforge \(0\.4\.8\)/);
         if(modded) {
             for(const id of ['farmersdelight','clumps','ferritecore','jade','modernfix','waystones','balm'])assert.ok(info.includes(' : '+id+' ('),id+' was not loaded');
             if(mode.startsWith('create'))assert.ok(info.includes(' : create ('),'Create missing');

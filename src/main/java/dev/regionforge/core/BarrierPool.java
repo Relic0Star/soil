@@ -17,7 +17,11 @@ public final class BarrierPool implements AutoCloseable {
     private final WorkerThreads threads;
     public long cpuNanos() { return threads.cpuNanos(); }
     private final int width;
-    private final ThreadLocal<Boolean> inside = new ThreadLocal<>();
+    // A coordinator may run exclusive effects while every worker is waiting
+    // for that same thread. Keep this role local to one pool, so unrelated
+    // pools retain their own parallelism. Inline overflow restores its caller.
+    private enum Role { COORDINATOR, WORKER }
+    private final ThreadLocal<Role> inside = new ThreadLocal<>();
     private final LongAdder batches = new LongAdder(), tasks = new LongAdder(), nanos = new LongAdder(), failures = new LongAdder();
     private final AtomicInteger peak = new AtomicInteger();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -32,7 +36,7 @@ public final class BarrierPool implements AutoCloseable {
     }
 
     public int width() { return width; }
-    public boolean inWorker() { return inside.get() == Boolean.TRUE; }
+    public boolean inWorker() { return inside.get() == Role.WORKER; }
 
     public <T> void run(List<T> jobs, Consumer<? super T> work) {
         run(jobs, work, () -> {});
@@ -52,11 +56,26 @@ public final class BarrierPool implements AutoCloseable {
     private <T> void run(List<T> jobs, Consumer<? super T> work, Runnable coordinator, Runnable service) {
         if (closed.get()) throw new RejectedExecutionException("Pool closed");
         if (jobs.isEmpty()) { coordinator.run(); return; }
-        if (inWorker()) {
-            coordinator.run();
-            jobs.forEach(work); // A recursive submit must not wait on itself.
+        if (inside.get() != null) {
+            // Match the outer barrier: a failure in the coordinator or in
+            // one lane must not abandon the other accepted jobs. Only the
+            // outer dispatch charges a failed batch to the pool statistics.
+            var error = new AtomicReference<Throwable>();
+            try { coordinator.run(); }
+            catch (Throwable t) { record(error, t); }
+            for (T job : jobs) {
+                try { work.accept(job); }
+                catch (Throwable t) { record(error, t); }
+            }
+            if (error.get() != null) rethrow(error.get());
             return;
         }
+        inside.set(Role.COORDINATOR);
+        try { dispatch(jobs, work, coordinator, service); }
+        finally { inside.remove(); }
+    }
+
+    private <T> void dispatch(List<T> jobs, Consumer<? super T> work, Runnable coordinator, Runnable service) {
         final long start = System.nanoTime();
         final Thread owner = Thread.currentThread();
         final int lanes = Math.min(width, jobs.size());
@@ -68,7 +87,7 @@ public final class BarrierPool implements AutoCloseable {
         for (int lane = 0; lane < lanes; lane++) {
             final int first = lane;
             Runnable runner = () -> {
-                inside.set(true);
+                inside.set(Role.WORKER);
                 try {
                     for (int i = first; i < jobs.size(); i = cursor.getAndIncrement()) {
                         int current = active.incrementAndGet();
@@ -83,7 +102,8 @@ public final class BarrierPool implements AutoCloseable {
                         }
                     }
                 } finally {
-                    inside.remove();
+                    if (Thread.currentThread() == owner) inside.set(Role.COORDINATOR);
+                    else inside.remove();
                     done.countDown();
                     if (service != null && done.getCount() == 0) LockSupport.unpark(owner);
                 }
@@ -125,11 +145,13 @@ public final class BarrierPool implements AutoCloseable {
         if (interrupted) Thread.currentThread().interrupt();
         if (error.get() != null) {
             failures.increment();
-            Throwable t = error.get();
-            if (t instanceof Error e) throw e;
-            if (t instanceof RuntimeException re) throw re;
-            throw new CompletionException(t);
+            rethrow(error.get());
         }
+    }
+    private static void rethrow(Throwable t) {
+        if (t instanceof Error e) throw e;
+        if (t instanceof RuntimeException re) throw re;
+        throw new CompletionException(t);
     }
     private static void record(AtomicReference<Throwable> holder, Throwable t) {
         if (!holder.compareAndSet(null, t) && holder.get() != t) holder.get().addSuppressed(t);
@@ -139,7 +161,7 @@ public final class BarrierPool implements AutoCloseable {
     }
 
     @Override public void close() {
-        if (inWorker()) throw new IllegalStateException("Cannot join worker pool from its own worker");
+        if (inside.get() != null) throw new IllegalStateException("Cannot join a pool from its own active barrier");
         if (!closed.compareAndSet(false, true)) return;
         executor.shutdown();
         boolean interrupted = false;
