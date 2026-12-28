@@ -1,0 +1,77 @@
+package dev.soil.api;
+
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Shared 1.20.1 server API. Use the API JAR as compileOnly, never shade it.
+ * An endpoint belongs to one plugin enable cycle or one mod server session.
+ * Both sides are trusted server code. Channels are routing, not a sandbox.
+ */
+public final class Soil {
+    public static final int API_VERSION=1;
+    public static final int MAX_BYTES=65_536;
+    public enum Decision { ALLOW, DENY, UNSET }
+    @FunctionalInterface public interface Handler {
+        /** Runs on the server thread. sender is "mod:modid" or "plugin:lowercase-name". */
+        byte[] handle(String sender,byte[] data) throws Exception;
+    }
+    @FunctionalInterface public interface AsyncHandler {
+        /** Starts on the server thread and returns immediately. A worker may finish the reply.
+         * The reply is copied at completion. Never mutate it after publication. */
+        CompletionStage<byte[]> handle(String sender,byte[] data) throws Exception;
+    }
+    @FunctionalInterface public interface Subscription extends AutoCloseable {
+        @Override void close();
+    }
+    public interface Endpoint {
+        String address();
+        /** Registers address() + "/" + channel. Server thread only. */
+        Subscription listen(String channel,Handler handler);
+        /** For delayed replies, such as independent region jobs. Only request() may target these routes.
+         * Replies return on a later server tick. Allow at most 30 seconds for the handler stage. */
+        Subscription listenAsync(String channel,AsyncHandler handler);
+        /** Invoke an endpoint immediately. Server thread only. No same-channel recursion. */
+        byte[] call(String destination,byte[] data) throws Exception;
+        /** From any thread. Completes on a later server tick. Never block the server on a future. */
+        CompletableFuture<byte[]> request(String destination,byte[] data);
+        /** Effective online player permission, including registered Forge boolean nodes and plugin permissions.
+         * Server thread only. Offline players return false. */
+        boolean hasPermission(UUID player,String node);
+        /** From any thread. Resolves against the online player and current permission state at execution.
+         * Uses the bounded request queue. Never wait for this future on the server thread. */
+        CompletableFuture<Boolean> hasPermissionAsync(UUID player,String node);
+        /** Explicit attachment or provider decision, independent of Bukkit's operator defaults. Server thread only. */
+        Decision explicitPermission(UUID player,String node);
+        /** Register an explicit permission source. DENY wins, UNSET defers to other sources.
+         * Only called on the server thread. Never call hasPermission recursively from a provider. */
+        Subscription permissions(PermissionSource source);
+    }
+    @FunctionalInterface public interface PermissionSource {
+        Decision check(UUID player,String node);
+    }
+    /** Implemented once by the bridge runtime. */
+    public interface Connector {
+        Endpoint plugin(Object instance);
+        Endpoint mod(String modId);
+    }
+    private static final AtomicReference<Connector> ACTIVE=new AtomicReference<>();
+    private Soil() {}
+    public static boolean available() { return ACTIVE.get()!=null; }
+    public static Endpoint plugin(Object instance) { return active().plugin(Objects.requireNonNull(instance)); }
+    public static Endpoint mod(String modId) { return active().mod(Objects.requireNonNull(modId)); }
+    private static Connector active() {
+        var value=ACTIVE.get();
+        if (value==null) throw new IllegalStateException("Soil plugin bridge is not active");
+        return value;
+    }
+    /** Runtime bootstrap only. A second server cannot replace the active connector. */
+    public static Subscription attach(Connector connector) {
+        Objects.requireNonNull(connector);
+        if (!ACTIVE.compareAndSet(null,connector)) throw new IllegalStateException("Soil bridge is already active");
+        return ()->ACTIVE.compareAndSet(connector,null);
+    }
+}

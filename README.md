@@ -4,6 +4,8 @@
 
 并行任务的临时状态只对执行该任务的工作线程可见。详见[测试进度和限制](docs/VALIDATION.md)。
 
+**可选插件兼容层 0.1.0** 支持部分 Bukkit、Spigot 和 Paper 插件。可用 LuckPerms 管理已接入的 Forge 布尔权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件实测](plugin-bridge/VALIDATION.md)。空服核心默认不安装兼容层。
+
 面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，随包只装 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
 同一主世界中，距离足够远的区域可以同时执行原版实体更新、作物生长、水流、掉落方块、部分红石和漏斗搬运。世界写入有明确的线程归属。玩家、任意第三方模组和全部区块没有各自独立的主循环。

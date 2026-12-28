@@ -1,0 +1,481 @@
+package dev.soil.runtime;
+
+import com.destroystokyo.paper.event.server.*;
+import dev.soil.contract.Bridge;
+import dev.soil.api.Soil.Decision;
+import io.papermc.paper.plugin.configuration.PluginMeta;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.*;
+import org.bukkit.*;
+import org.bukkit.command.PluginCommandYamlParser;
+import org.bukkit.entity.Player;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.block.*;
+import org.bukkit.event.player.*;
+import org.bukkit.event.server.*;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.permissions.Permission;
+import org.bukkit.plugin.*;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.messaging.StandardMessenger;
+import net.kyori.adventure.text.Component;
+
+/** Single instance per dedicated server. Public only at the class loader boundary. */
+public final class PluginRuntime extends Events implements Bridge {
+    private static final class Entry {
+        final ExtensionLoader loader;
+        final Descriptor info;
+        final List<Permission> permissions=new ArrayList<>();
+        JavaPlugin plugin;
+        boolean loaded,failed,disabling;
+        Entry(ExtensionLoader loader) { this.loader=loader;this.info=loader.description; }
+    }
+    private final List<Entry> entries=new ArrayList<>();
+    private final Map<String,Set<Entry>> declaredBy=new TreeMap<>();
+    private final Map<String,Entry> byName=new ConcurrentHashMap<>();
+    private final List<String> failures=new ArrayList<>();
+    PluginCommands commands;
+    final SimpleServicesManager services=new SimpleServicesManager();
+    final StandardMessenger messenger=new StandardMessenger();
+    final Scheduler scheduler=new Scheduler();
+    final Interconnect bus=new Interconnect(this);
+    private final Set<String> queries=new HashSet<>();
+    Host host;
+    GameApi api;
+    private boolean initialized,online;
+    private volatile boolean closed;
+    private final ChatEvents chat=new ChatEvents(this);
+    boolean dirty=true;
+    private long tickStart;
+    @Override boolean primary() { return host!=null && host.primary(); }
+    private void reject(String name,String reason) {
+        String message=name+": "+reason.replaceAll("[\\p{Cntrl}]+"," ");
+        failures.add(message);
+        PluginAccess.LOG.warning("Skipped "+message);
+    }
+    @Override public void start(Host server) throws Exception {
+        if (initialized || closed) throw new IllegalStateException("Runtime already started");
+        host=Objects.requireNonNull(server);
+        owner();
+        initialized=true;
+        Path dir=host.root().resolve("plugins");
+        Files.createDirectories(dir);
+        if (!Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS)) throw new IllegalArgumentException("Invalid plugins folder");
+        api=new GameApi(this);
+        Bukkit.setServer(api.server);
+        api.initialize();
+        bus.open();
+        Map<String,ExtensionLoader> imports=new LinkedHashMap<>();
+        for (var d:PluginGraph.resolve(dir,this::reject)) {
+            try {
+                var loader=new ExtensionLoader(d,api.server,dir.resolve(d.name()));
+                var e=new Entry(loader);
+                entries.add(e);
+                byName.put(d.key(),e);
+                imports.put(d.key(),loader);
+                for (var alias:d.aliases()) { byName.put(alias,e);imports.put(alias,loader); }
+            } catch (Throwable t) {
+                PluginAccess.fatal(t);
+                reject(d.name(),PluginAccess.root(t).toString());
+            }
+        }
+        for (var e:entries) e.loader.link(imports);
+        for (var e:entries) {
+            try {
+                dependencies(e,false);
+                e.plugin=PluginAccess.call(e.loader,e.loader::create);
+                PluginAccess.call(e.plugin,()->{ e.plugin.onLoad();return null; });
+                e.loaded=true;
+            } catch (Throwable t) { failed(e,"load",t); }
+        }
+        for (var e:entries) if (e.loaded && !e.failed) {
+            for (var p:e.info.meta().getPermissions()) declare(e,p.getName());
+            var declarations=e.info.meta().getCommands();
+            if (declarations!=null) for (var options:declarations.values()) {
+                if (options!=null && options.get("permission") instanceof String permission)
+                    for (var item:permission.split(";")) declare(e,item.trim());
+            }
+        }
+        for (var e:entries) if (e.info.early()) enable(e);
+        invalidateDependents();
+    }
+    private void declare(Entry e,String name) {
+        if (!name.isBlank()) declaredBy.computeIfAbsent(Descriptor.key(name),key->new LinkedHashSet<>()).add(e);
+    }
+    private void dependencies(Entry e,boolean enabling) {
+        for (String name:e.info.required()) {
+            var dep=byName.get(name);
+            if (dep==null || dep.failed || (e.info.after().contains(name) &&
+                    (!dep.loaded || (enabling && !dep.plugin.isEnabled()))))
+                throw new IllegalStateException("Dependency unavailable: "+name);
+        }
+    }
+    private void invalidateDependents() {
+        boolean changed;
+        do {
+            changed=false;
+            for (var e:entries) if (!e.failed && e.loaded) {
+                for (String target:e.info.required()) {
+                    var dep=byName.get(target);
+                    if (dep!=null && !dep.failed) continue;
+                    failed(e,"dependency",new IllegalStateException("Dependency failed: "+target));
+                    changed=true;
+                    break;
+                }
+            }
+        } while (changed);
+    }
+    @Override public void ready() {
+        owner();
+        if (closed || online) return;
+        for(var e:entries) if (!e.info.early()) enable(e);
+        invalidateDependents();
+        for (var world:api.worlds()) callEvent(new WorldLoadEvent(world));
+        online=true;
+        callEvent(new ServerLoadEvent(ServerLoadEvent.LoadType.STARTUP));
+        syncCommands();
+        PluginAccess.LOG.info(status().get(0));
+    }
+    private void failed(Entry e,String phase,Throwable t) {
+        PluginAccess.error(e.info.name()+" "+phase,t);
+        e.failed=true;
+        reject(e.info.name(),phase+" failed: "+PluginAccess.root(t));
+        disable(e);
+    }
+    private void enable(Entry e) {
+        if (e.failed || !e.loaded || e.plugin.isEnabled() || e.disabling || closed) return;
+        JavaPlugin p=e.plugin;
+        try {
+            dependencies(e,true);
+            PluginAccess.call(p,()->{
+                for (var permission:p.getDescription().getPermissions()) {
+                    addPermission(permission);
+                    e.permissions.add(permission);
+                }
+                commands.registerAll(p.getName(),PluginCommandYamlParser.parse(p));
+                e.loader.executors.open();
+                scheduler.enable(p);
+                p.setEnabled(true);
+                return null;
+            });
+            if (!p.isEnabled()) { failed(e,"enable",new IllegalStateException("Plugin disabled itself"));return; }
+            callEvent(new PluginEnableEvent(p));
+            PluginAccess.LOG.info("Enabled "+p.getDescription().getFullName());
+        } catch (Throwable t) { failed(e,"enable",t); }
+    }
+    private void cleanup(Plugin p,String phase,Runnable action) {
+        try { action.run(); }
+        catch(Throwable t) { PluginAccess.error(p.getName()+" cleanup "+phase,t); }
+    }
+    private void disable(Entry e) {
+        JavaPlugin p=e.plugin;
+        if (p==null || e.disabling) return;
+        e.disabling=true;
+        try {
+            scheduler.disable(p);
+            if (p.isEnabled()) {
+                callEvent(new PluginDisableEvent(p));
+                try { PluginAccess.call(p,()->{p.setEnabled(false);return null;}); }
+                catch(Throwable t) { PluginAccess.error(p.getName()+" disable",t); }
+            }
+            cleanup(p,"executor services",e.loader.executors::stop);
+            cleanup(p,"channels",()->bus.disable(p));
+            cleanup(p,"listeners",()->HandlerList.unregisterAll(p));
+            cleanup(p,"commands",()->commands.remove(p));
+            cleanup(p,"help",()->api.help.remove(p));
+            cleanup(p,"services",()->services.unregisterAll(p));
+            cleanup(p,"channels",()->{
+                messenger.unregisterIncomingPluginChannel(p);
+                messenger.unregisterOutgoingPluginChannel(p);
+            });
+            cleanup(p,"attachments",()->api.detach(p));
+            for (var permission:e.permissions) cleanup(p,permission.getName(),()->removePermission(permission));
+            e.permissions.clear();
+        } finally { e.disabling=false; }
+    }
+    private Entry entry(Plugin p) {
+        Entry e=byName.get(Descriptor.key(p.getName()));
+        if (e==null || e.plugin!=p) throw new IllegalArgumentException("Unmanaged plugin");
+        return e;
+    }
+    public void enablePlugin(Plugin p) { owner();enable(entry(p)); }
+    public void disablePlugin(Plugin p) {
+        owner();
+        Set<Entry> affected=new HashSet<>();
+        affected.add(entry(p));
+        boolean changed;
+        do {
+            changed=false;
+            for (var e:entries) {
+                if (affected.contains(e) || e.plugin==null || !e.plugin.isEnabled()) continue;
+                if (e.info.required().stream().map(byName::get).anyMatch(affected::contains)) changed|=affected.add(e);
+            }
+        } while(changed);
+        for (int i=entries.size()-1;i>=0;--i) if (affected.contains(entries.get(i))) disable(entries.get(i));
+    }
+    public void disablePlugins() {
+        owner();
+        for (int i=entries.size()-1;i>=0;--i) disable(entries.get(i));
+    }
+    public Plugin getPlugin(String name) {
+        var e=byName.get(Descriptor.key(name));
+        return e==null || e.failed ? null : e.plugin;
+    }
+    public Plugin[] getPlugins() {
+        return entries.stream().filter(e->!e.failed && e.plugin!=null).map(e->e.plugin).toArray(Plugin[]::new);
+    }
+    public boolean isPluginEnabled(Plugin p) { return p!=null && p.isEnabled() && getPlugin(p.getName())==p; }
+    public boolean isPluginEnabled(String name) { return isPluginEnabled(getPlugin(name)); }
+    public boolean isTransitiveDependency(PluginMeta plugin,PluginMeta dependency) {
+        var queue=new ArrayDeque<String>();
+        var seen=new HashSet<String>();
+        queue.add(Descriptor.key(plugin.getName()));
+        var wanted=byName.get(Descriptor.key(dependency.getName()));
+        if (wanted==null) return false;
+        while (!queue.isEmpty()) {
+            var key=queue.remove();
+            if (!seen.add(key)) continue;
+            var e=byName.get(key);
+            if (e==null) continue;
+            for(var name:e.info.imports()) {
+                if (byName.get(name)==wanted) return true;
+                queue.add(name);
+            }
+        }
+        return false;
+    }
+    @Override public void tick(boolean start) {
+        owner();
+        if (!online || closed) return;
+        if (start) {
+            tickStart=System.nanoTime();
+            // Close the request batch before any plugin work for this tick.
+            int pending=bus.beginTick();
+            scheduler.heartbeat();
+            bus.drain(pending);
+            api.flush();
+            if (listening(ServerTickStartEvent.getHandlerList())) callEvent(new ServerTickStartEvent(host.tick()));
+        } else {
+            if (listening(ServerTickEndEvent.getHandlerList())) {
+                long elapsed=System.nanoTime()-tickStart;
+                callEvent(new ServerTickEndEvent(host.tick(),elapsed/1_000_000d,50_000_000L-elapsed));
+            }
+            syncCommands();
+        }
+    }
+    private void syncCommands() { if (dirty) { dirty=false; host.commands(labels()); } }
+    @Override public Set<String> labels() { return commands.labels(); }
+    @Override public List<String> status() {
+        var good=entries.stream().filter(e->!e.failed && e.plugin!=null && e.plugin.isEnabled())
+                .map(e->e.info.name()+" "+e.info.meta().getVersion()).toList();
+        var result=new ArrayList<String>();
+        result.add("Soil plugins "+RuntimeInfo.VERSION+" | enabled="+good.size()+" failed="+failures.size()+
+                (good.isEmpty()?"":" | "+String.join(", ",good)));
+        result.addAll(failures);
+        return List.copyOf(result);
+    }
+    List<String> diagnostics(String[] args) {
+        owner();
+        if (args.length==0) return status();
+        if (args.length==1 && args[0].equalsIgnoreCase("channels")) return bus.status();
+        if (args.length==3 && args[0].equalsIgnoreCase("permission") &&
+                args[1].matches("[A-Za-z0-9_]{1,16}") && args[2].matches("[A-Za-z0-9_*.:/-]{1,256}")) {
+            var player=Bukkit.getPlayerExact(args[1]);
+            if (player==null) return List.of("Player is offline: "+args[1]);
+            var name=Descriptor.key(args[2]);
+            var key=host.permissionName(name);
+            var id=player.getUniqueId();
+            return List.of("Soil permission "+player.getName()+" "+name+" effective="+player.hasPermission(name)+
+                    " explicit="+explicitPermission(id,key)+" forge="+host.forgePermission(id,key),
+                    "  plugin="+key+" target="+host.permissionTarget(key)+" handler="+host.permissionHandler());
+        }
+        return List.of("Usage: /soilplugins [channels | permission <online player> <node>]");
+    }
+    @Override public boolean allowed(UUID id,boolean admin,String label) {
+        if (!primary() || closed || (id==null && !admin)) return false;
+        var sender=id==null ? api.console() : api.player(id);
+        return sender!=null && commands.allowed(sender,label);
+    }
+    @Override public boolean command(Sender source,String label,String[] args) {
+        owner();
+        if (closed || (source.player()==null && !source.admin())) return false;
+        var sender=api.sender(source);
+        return sender!=null && commands.execute(sender,label,args);
+    }
+    @Override public List<String> complete(Sender source,String label,String[] args) {
+        owner();
+        if (closed || (source.player()==null && !source.admin())) return List.of();
+        var sender=api.sender(source);
+        return sender==null ? List.of() : commands.complete(sender,label,args,null);
+    }
+    @Override public Set<String> declaredPermissions() {
+        owner();
+        var names=new TreeSet<String>();
+        declaredBy.forEach((name,owners)->{
+            if (owners.stream().anyMatch(e->e.loaded && !e.failed)) names.add(name);
+        });
+        return Collections.unmodifiableSet(names);
+    }
+    @Override public boolean pluginPermission(UUID id,String node) {
+        owner();
+        if (closed) return false;
+        String key=Descriptor.key(node);
+        var owners=declaredBy.get(key);
+        if (owners!=null) for (var entry:owners) {
+            if (!entry.disabling && !entry.failed && entry.plugin.isEnabled()) return api.pluginPermission(id,key);
+        }
+        return false;
+    }
+    @Override public Decision explicitPermission(UUID id,String node) {
+        owner();
+        Objects.requireNonNull(id);
+        String key=host.permissionName(Descriptor.key(node));
+        String query=id+"/"+key;
+        if (!queries.add(query)) return Decision.DENY;
+        try {
+            // Both spellings represent the same capability. Denying either spelling
+            // must win even if the other one is allowed by an inherited group.
+            var decision=singlePermission(id,key);
+            if (decision==Decision.DENY) return decision;
+            var nativeName=host.mappedPermission(key);
+            if (nativeName==null) return decision;
+            var mapped=singlePermission(id,nativeName);
+            return mapped==Decision.UNSET ? decision : mapped;
+        } finally { queries.remove(query); }
+    }
+    private Decision singlePermission(UUID id,String key) {
+        var local=api.attachment(id,key);
+        if (local==Decision.DENY) return local;
+        var provider=bus.explicit(id,key);
+        return provider==Decision.UNSET ? local : provider;
+    }
+    @Override public String preLogin(UUID id,String name,java.net.InetAddress address) {
+        if (!listening(AsyncPlayerPreLoginEvent.getHandlerList())) return null;
+        var event=new AsyncPlayerPreLoginEvent(name,address,id,Profiles.create(id,name));
+        callEvent(event);
+        return event.getLoginResult()==AsyncPlayerPreLoginEvent.Result.ALLOWED ? null : Messages.json(event.kickMessage());
+    }
+    @Override public String login(UUID id,java.net.InetAddress address) {
+        owner();
+        var player=api.player(id);
+        if (player==null) return Messages.json(Component.text("No player session"));
+        var event=new PlayerLoginEvent(player,"",address);
+        callEvent(event);
+        if (event.getResult()==PlayerLoginEvent.Result.ALLOWED) return null;
+        api.retire(id);
+        return Messages.json(event.kickMessage());
+    }
+    @Override public void joined(UUID id) {
+        owner();
+        Player player=api.player(id);
+        if (player==null) return;
+        var event=new PlayerJoinEvent(player,(Component)null);
+        callEvent(event);
+        if (event.joinMessage()!=null) api.broadcast(event.joinMessage(),null);
+    }
+    @Override public void quit(UUID id) {
+        owner();
+        Player player=api.current(id);
+        if (player==null) return;
+        try {
+            var event=new PlayerQuitEvent(player,(Component)null);
+            callEvent(event);
+            if (event.quitMessage()!=null) api.broadcast(event.quitMessage(),id);
+        } finally { api.retire(id); }
+    }
+    @Override public void changedWorld(UUID id,String from) {
+        owner();
+        Player player=api.player(id);
+        World old=api.world(from);
+        if (player!=null && old!=null) callEvent(new PlayerChangedWorldEvent(player,old));
+    }
+    @Override public void respawn(UUID id) {
+        owner();
+        Player player=api.player(id);
+        if (player==null) return;
+        var origin=player.getLocation();
+        var event=new PlayerRespawnEvent(player,origin.clone(),false,false,PlayerRespawnEvent.RespawnReason.DEATH);
+        callEvent(event);
+        if (!origin.equals(event.getRespawnLocation())) player.teleport(event.getRespawnLocation());
+    }
+    @Override public boolean gameMode(UUID id,String mode) {
+        owner();
+        if (!listening(PlayerGameModeChangeEvent.getHandlerList())) return false;
+        var player=api.current(id);
+        if (player==null) return false;
+        var event=new PlayerGameModeChangeEvent(player,GameMode.valueOf(mode.toUpperCase(Locale.ROOT)));
+        callEvent(event);
+        return event.isCancelled();
+    }
+    @Override public boolean interestedInPlace() { return listening(BlockPlaceEvent.getHandlerList()); }
+    @Override public boolean place(Placement change) {
+        owner();
+        if (!interestedInPlace()) return false;
+        Player player=api.player(change.player());
+        if (player==null) return false;
+        var previous=change.replaced().stream().map(api::snapshot).toList();
+        var clicked=api.block(change.against());
+        var stack=api.stack(change.stack());
+        var slot=change.offHand() ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND;
+        if (stack==null) stack=new ItemStack(Material.AIR);
+        var event=previous.size()==1 ?
+                new BlockPlaceEvent(previous.get(0).getBlock(),previous.get(0),clicked,stack,player,true,slot) :
+                new BlockMultiPlaceEvent(previous,clicked,stack,player,true,slot);
+        callEvent(event);
+        return event.isCancelled() || !event.canBuild();
+    }
+    @Override public BreakResult breaking(UUID id,Position pos,int experience) {
+        owner();
+        if (!listening(BlockBreakEvent.getHandlerList())) return new BreakResult(false,experience);
+        var player=api.player(id);
+        if (player==null) return new BreakResult(false,experience);
+        var event=new BlockBreakEvent(api.block(pos),player);
+        event.setExpToDrop(experience);
+        callEvent(event);
+        return new BreakResult(event.isCancelled(),Math.max(0,event.getExpToDrop()));
+    }
+    @Override public Chat chat(UUID id,String raw,String decorated) {
+        if (closed) return new Chat(true,null);
+        return chat.process(id,raw,decorated);
+    }
+    @Override public Chat commandLine(UUID id,String line) {
+        owner();
+        if (!listening(PlayerCommandPreprocessEvent.getHandlerList())) return new Chat(false,line);
+        var player=api.player(id);
+        if (player==null) return new Chat(true,line);
+        var event=new PlayerCommandPreprocessEvent(player,"/"+line);
+        callEvent(event);
+        var text=event.getMessage();
+        if (event.isCancelled() || text==null || !text.startsWith("/") || text.length()<2) return new Chat(true,line);
+        return new Chat(false,text.substring(1));
+    }
+    @Override public void close() {
+        if (closed) return;
+        if (host!=null) owner();
+        closed=true;
+        if (api!=null) api.stopping();
+        try {
+            if (online) {
+                for (var world:api.worlds()) callEvent(new WorldUnloadEvent(world));
+            }
+            if (initialized) disablePlugins();
+        } finally {
+            bus.close();
+            scheduler.close();
+            if (api!=null) api.clear();
+            for (int i=entries.size()-1;i>=0;--i) {
+                var e=entries.get(i);
+                try { e.loader.close(); }
+                catch(Exception t) { PluginAccess.error("Closing "+e.info.name(),t); }
+            }
+            declaredBy.clear();
+            entries.clear();
+            byName.clear();
+            online=false;
+        }
+    }
+}

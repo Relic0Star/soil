@@ -1,0 +1,62 @@
+# 构建与复测
+
+请在完整仓库根目录执行。使用 64 位 JDK 17、Node.js 20 或更高版本和 npm。首次获取依赖需要 HTTPS 连接。下例使用 PowerShell，Linux 可用 `sh plugin-bridge/build.sh /绝对路径/Forge` 构建兼容层。
+
+## 构建及快速检查
+
+```powershell
+$forge = 'D:/Forge-1.20.1'
+java tools/Build.java - setup
+java tools/Build.java $forge build
+.\plugin-bridge\build.ps1 -Forge $forge
+node plugin-bridge/test/installer.mjs
+npm ci --prefix test/integration --ignore-scripts
+```
+
+只生成安装器时可以直接构建桥接模块。若存在 `build/regionforge-1.20.1-0.5.6-dev.jar`，构建时会额外生成区域往返测试模组。`-Target fixtures` 只编译插件材料，`-Target test` 再执行 JVM 测试，默认 `build` 还生成重映射后的运行文件和安装器。每次完整构建都要检查退出码与日志末尾的安装器摘要。构建缓存目录为 `plugin-bridge/downloads/`，输出位于 `plugin-bridge/build/`。
+
+- `BridgeTest` 使用真实 API 类和隔离运行环境，包含故意在启用时抛错的测试插件，验证单个插件的失败能够回滚。
+- `ScheduleTest` 检查服务端线程、任务顺序、取消、玩家重新登录、异步回调和停用后的行为。
+- `LifecycleTest` 检查依赖冲突、Paper bootstrap、加载器可见范围、线程池和元数据清理。
+- `InterconnectTest` 检查来源地址、复制、队列、延迟回复、超时、撤权和端点失效。
+- `test/installer.mjs` 在构建目录内创建临时安装布局，验证运行库、幂等安装、冲突处理与原文件保留。
+
+## 实服测试
+
+```powershell
+node plugin-bridge/test/prepare.mjs $forge .work/soil-regional regional
+```
+
+准备脚本会调用主项目的安装校验、创建新的回环地址测试服、安装桥接层和对应测试材料，并保留 `eula=false`。只有阅读并同意 [Minecraft EULA](https://aka.ms/MinecraftEULA) 后，才在准备运行的这份测试副本内确认。不要复制正式服的配置、用户或存档。不要把测试材料放入对外开放的服务器。
+
+```powershell
+node plugin-bridge/test/integration.mjs .work/soil-regional regional first
+```
+
+每次使用不同的运行名。测试脚本要求隔离标记和回环地址，临时使用随机端口、离线测试身份和合成世界。测试退出时恢复原来的 `server.properties`、存档权限配置、映射和 OP 列表。世界、玩家数据和插件数据保留以验证重启和再次登录。运行被操作系统强行终止时应废弃这份测试副本。测试结果在隔离目录的 `test-results/`，不要原样公开服务端日志和玩家信息。
+
+| 准备组合 | 运行模式 | 重点 |
+| --- | --- | --- |
+| `default` | `default` | Forge 原有默认权限处理器 |
+| `bridge` | `bridge` | `soilplugins:bridge`、声明节点、显式授权、撤权和映射 |
+| `external` | `external` | 额外 Forge 模组提供的独立测试处理器，验证原选择得到保留 |
+| `regional` | `regional` | 一次请求触发两条独立区域时钟，记录并发、主线程进刻与结果返回。最少两条区域工作线程 |
+| `common` | `common` | Vault、PlaceholderAPI、Player 扩展和进退服插件。换运行名再测一次以验证回访 |
+| `luckperms` | `luckperms` | 以上插件加 LuckPerms，核对原名和别名的双向允许与拒绝 |
+| `guard` | `luckperms` | 以上插件加 Clumps、FerriteCore、Jade 和 ModernFix |
+| `worldedit` | `worldedit` | 加载指定 WorldEdit 适配器，修改、撤销、检查 NBT 和掉落物 |
+| `extras` | `extras` | 额外加入 EssentialsX。保留所有异常行，当前应以非零状态退出 |
+| `mixed` | `test/mixed.mjs` | 需模组客户端的服务端组合。仅测试两轮独立启动、存档和重启，不模拟客户端登录 |
+
+例如使用 8 个真实模组和 5 个常用插件验证存档。准备后同样要在该副本内确认 EULA。
+
+```powershell
+node plugin-bridge/test/prepare.mjs $forge .work/soil-mixed mixed
+node plugin-bridge/test/mixed.mjs .work/soil-mixed first
+```
+
+选择第三方插件组合时，准备脚本只获取 [固定清单](test/plugins.json) 中该组合所需的文件。默认使用 curl 通过 HTTPS 下载，也可将现成插件缓存目录作为 `prepare.mjs` 第四个参数传入，文件名与摘要须完全一致。模组由主项目的 [prepare.mjs](../test/integration/prepare.mjs) 管理。脚本不下载服务端游戏本体，也不将测试插件打入安装器。
+
+## 结果判读
+
+检查进程退出码、`reason`、`errors`、`bad` 和正常保存标记。即使游戏正常退出，未通过的测试断言或第三方插件报错也会令联测失败。用例中的里程碑数量包含等待条件和显式记录的断言，不等同于 API 覆盖率。`regional` 中的同步点仅用于观测工作线程重叠，不代表真实负载性能。`guard` 和 `mixed` 均保持第三方模组审查限制。

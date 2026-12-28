@@ -1,0 +1,79 @@
+# Soil Plugin Bridge 0.1.0
+
+适用于 **Minecraft 1.20.1、Forge 47.4.32、JDK 17 专用服**。从空 Forge 安装开始。模组照常放在 `mods/`，兼容的 Bukkit、Spigot 和 Paper 插件放在 `plugins/`。此模块可选，默认不修改原版服务端文件、Forge 权限处理器或 RegionForge 的并行审查策略。
+
+**实验版，请在空服或存档副本验证后使用。** 现有实现覆盖一部分插件 API，仍有不支持的方法。不要仅凭启动成功判断领地、权限、经济、反作弊或物品保护是否生效。
+
+- [权限和双向通信](INTEROP.md)介绍配置、调用示例、线程和失效规则。
+- [实测记录](VALIDATION.md)按版本列出已验证功能、失败和限制。
+- [构建和复测](TESTING.md)说明独立测试服、客户端回归和重启验证。
+- [第三方依赖](NOTICE.md)列出来源、安装范围和版本锁定方式。
+
+## 安装
+
+1. 准备 [Forge 1.20.1-47.4.32](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 的全新专用服，或按照[核心构建步骤](../docs/DEVELOPMENT.md)准备 Soil 开发服。先停服。升级时备份世界、配置、`mods/`、`plugins/` 和 `soil-libs/`。
+2. 在源码根目录使用完整的 JDK 17 生成安装器。Windows 下可执行以下命令。
+
+```powershell
+.\plugin-bridge\build.ps1 -Forge "D:/Forge-1.20.1"
+java -jar plugin-bridge/build/soil-plugins-installer.jar "D:/Forge-1.20.1"
+```
+
+在 Linux 上替换为自己的绝对路径。
+
+```sh
+sh plugin-bridge/build.sh /srv/minecraft
+java -jar plugin-bridge/build/soil-plugins-installer.jar /srv/minecraft
+```
+
+已有安装器时只需执行第二条命令。默认通过 HTTPS 获取锁定的运行依赖。离线目标可在服务端目录参数后再指定一份完整的 `plugin-bridge/downloads` 缓存。安装器会检查文件名和 SHA-256，遇到不一致的已有文件会中止。重新安装同一版可以补回缺失文件。升级前把旧版桥接模组和旧 `soil-libs/` 移到备份目录，勿将新旧版本混放。
+
+3. 检查目录结构。`plugins/` 下直接放插件 JAR。不要把同一插件的 Forge 版和 Bukkit 版同时装入，也不要把 Bukkit API、开发包或任何 `test-*.jar` 装入正式服。
+
+```text
+mods/
+  regionforge-1.20.1-0.5.6.jar     使用 Soil 区域调度时安装
+  soil-plugins-1.20.1-0.1.0.jar    桥接模组
+soil-libs/                          安装器管理的运行库
+plugins/                            服主自行选择的可信插件
+config/
+  soil-permissions.properties       可选的一对一权限映射
+```
+
+4. 按原来的 Forge 或 Soil 方式启动。首次启动仍由服主阅读并接受 [Minecraft EULA](https://aka.ms/MinecraftEULA)。客户端不需要安装桥接模块，其他 Forge 模组的客户端要求照旧。测试脚本使用的离线模式只用于回环地址上的一次性副本。
+5. 从服务端控制台执行 `soilplugins` 查看启用和失败的插件。玩家需要 `soil.plugins` 权限。执行 `soilplugins channels` 可查看端点、通道和队列，执行 `soilplugins permission 玩家名 权限节点` 可检查当前在线玩家的权限来源。确认依赖和权限后再开放用户访问。插件和模组的增删都需要完整重启。
+
+## 选择权限行为
+
+不改设置时保留当前 Forge 处理器。Bukkit 可以查询注册过的无动态上下文布尔节点。插件描述文件里声明的合格权限会以 `soilplugins.bukkit.` 前缀注册到 Forge。若希望 LuckPerms、Bukkit 附件等还能控制普通模组已有的布尔权限，需要在停服后为该存档选择 `soilplugins:bridge`。请先看[冲突处理和配置示例](INTEROP.md)。一个存档同时只能选择一个 Forge 权限处理器。
+
+## 可选的 WorldEdit 支持
+
+只为验证过的 [WorldEdit Bukkit 7.2.20](https://modrinth.com/plugin/worldedit/version/DfjpjdP5) 提供实验适配器。安装器不会安装 WorldEdit。将该版原始插件放入 `plugins/`，在服务端 `user_jvm_args.txt` 中另起一行加入以下开关，随后重启。
+
+```text
+-Dworldedit.bukkit.adapter=dev.soil.worldedit.SoilAdapter
+```
+
+检查日志是否出现 `Using dev.soil.worldedit.SoilAdapter as the Bukkit adapter`。只有插件名称、显式开关和原文件摘要全部匹配时，桥接层才向这个插件提供适配器。禁止在缺少适配器时绕过 WorldEdit 自己的编辑保护。
+
+已验证加载范围内的原版方块编辑和带物品箱子的撤销。不要用它编辑含模组方块、Forge 能力数据、复杂实体或未加载区块的选区。被拒绝的单个方块不会把之前成功编辑的其他方块一起回滚。跨服粘贴、实体复制、客户端假方块与自定义生物群系没有通过验证。
+
+## 兼容范围
+
+| 部分 | 运行行为 |
+| --- | --- |
+| 加载和依赖 | 支持常见 `plugin.yml`、部分 `paper-plugin.yml`、启动顺序、显式类路径依赖和基础 Paper bootstrap。拒绝自定义加载器、自动远程库解析和超出版本范围的插件。没有旧版材料字节码转换 |
+| 命令和事件 | 包括权限检查、别名、补全、玩家命令改写和取消、登录前检查、进入退出、游戏模式、插件发起的传送，以及部分方块放置与破坏事件。没有覆盖所有原版、模组和插件操作 |
+| 聊天 | Bukkit 与 Paper 可以改写消息内容或取消。原消息仍由 Minecraft 处理过滤和投递。Forge 事件未提供签名，Paper 侧拿到系统消息视图。遇到自定义收件人或渲染器时阻止投递并记录提示 |
+| 世界和物品 | 支持部分世界、区块、方块状态和在线玩家背包接口。无对应 Bukkit 材料的模组内容交给 Forge，不能依靠 Bukkit 事件完整保护。单个物品的原有 NBT 在支持的修改中保留 |
+| 服务和权限 | 覆盖服务注册、部分 Vault 对接、Bukkit 权限附件和已测试版本的 LuckPerms。Forge 布尔权限可以映射，整数和动态上下文由原处理器或原节点逻辑计算 |
+| API 边界 | 没有完整 CraftBukkit、NMS 或 Paper 实现。依赖特定内部字段、协议、世界生成、GUI、跨版本反射或私有服务端补丁的插件可能失败 |
+
+同步任务及 Paper 的全局、区域、实体调度回调都在 Forge 服务端线程执行。后台插件任务有独立工作池。需要区域并行时，让模组提交只处理脱离世界的数据的 [RegionScheduler 任务](../docs/API.md)，再通过[异步回复](INTEROP.md)交还结果。不要将实时世界对象传给工作线程。添加模组可能触发 `dimensions=unreviewed-mods` 等保护，执行 `regionforge compat` 检查。不要为提升显示的并发数批量信任未知模组。
+
+## 运行维护
+
+插件和模组都是拥有服务端进程权限的可信 Java 代码。类加载器隔离和端点名称不能阻止恶意插件。默认在加载未签名插件时跟踪常见 `Executors` 和 `Timer` 工厂创建的资源，停用时尝试回收，磁盘插件 JAR 保持原样。需要排查冲突时可设置 `-Dsoil.plugins.unmanagedExecutors=true`，这会让插件自行承担相关线程的退出。自建线程、签名包和不受支持的线程池仍由插件负责。
+
+撤回兼容层前，先停服并把曾改成 `soilplugins:bridge` 的存档权限配置恢复为此前的处理器。备份后移出 `mods/soil-plugins-*.jar`、`soil-libs/` 和依赖桥接 API 的模组。移除可选 JVM 开关，保留插件数据备份。原服务器和安装器都不会自动恢复世界数据。

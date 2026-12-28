@@ -1,0 +1,226 @@
+package dev.soil.runtime;
+
+import dev.soil.api.Soil;
+import dev.soil.api.Soil.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.bukkit.Bukkit;
+import org.bukkit.permissions.PermissionAttachment;
+import org.bukkit.plugin.Plugin;
+
+final class InterconnectTest {
+    private static void fails(Class<? extends Throwable> expected,Callable<?> call) {
+        try { call.call(); }
+        catch (Throwable t) {
+            if (expected.isInstance(t)) return;
+            throw new AssertionError("Unexpected exception",t);
+        }
+        throw new AssertionError("Expected "+expected.getName());
+    }
+    public static void main(String[] args) throws Exception {
+        Path out=Path.of(args[0]),dir=Files.createTempDirectory(out,"interop-");
+        Files.createDirectory(dir.resolve("plugins"));
+        Files.copy(out.resolve("test-bukkit.jar"),dir.resolve("plugins/bukkit.jar"));
+        var host=new BridgeTest(dir) {
+            @Override public boolean loadedMod(String name) { return name.equals("soilcheck"); }
+            @Override public String permissionName(String node) { return node.equals("check.native") ? "check.alias" : node; }
+            @Override public String mappedPermission(String key) { return key.equals("check.alias") ? "check.native" : null; }
+            @Override public Decision forgePermission(UUID player,String node) {
+                return switch(node) {
+                    case "check.allowed" -> Decision.ALLOW;
+                    case "check.forbidden" -> Decision.DENY;
+                    default -> Decision.UNSET;
+                };
+            }
+        };
+        var bridge=new PluginRuntime();
+        try {
+            host.require(!Soil.available(),"no early binding");
+            bridge.start(host);
+            bridge.ready();
+            var plugin=bridge.getPlugin("SoilWelcome");
+            var player=Bukkit.getPlayer(host.user);
+            var port=Soil.plugin(plugin);
+            var mod=Soil.mod("soilcheck");
+            host.require(port==Soil.plugin(plugin) && port.address().equals("plugin:soilwelcome"),"endpoint identity");
+            fails(IllegalArgumentException.class,()->Soil.mod("unknown"));
+            fails(IllegalStateException.class,()->Soil.plugin(new Object()));
+            var received=new AtomicInteger();
+            var sub=mod.listen("echo",(sender,data)->{
+                host.require(sender.equals(port.address()) && host.primary(),"verified origin and owner");
+                received.incrementAndGet();
+                data[0]++;
+                return data;
+            });
+            byte[] source={7};
+            host.require(port.call("mod:soilcheck/echo",source)[0]==8 && source[0]==7,"copied payload");
+            var route=port.listen("reply",(sender,data)->{
+                host.require(sender.equals("mod:soilcheck"),"reply sender");
+                return new byte[]{11};
+            });
+            host.require(mod.call("plugin:soilwelcome/reply",source)[0]==11,"reverse call");
+            Handler same=(sender,data)->data;
+            var old=port.listen("again",same);
+            old.close();
+            var replacement=port.listen("again",same);
+            old.close();
+            host.require(mod.call("plugin:soilwelcome/again",source)[0]==7,"stale close retains new binding");
+            var nested=new AtomicReference<CompletableFuture<byte[]>>();
+            port.listen("batch",(sender,data)->{
+                replacement.close();
+                nested.set(port.request("mod:soilcheck/echo",source));
+                return data;
+            });
+            var first=mod.request("plugin:soilwelcome/batch",source);
+            var removed=mod.request("plugin:soilwelcome/again",source);
+            host.cycle(bridge);
+            host.require(first.isDone() && removed.isCancelled() && !nested.get().isDone(),"defer nested requests after cancellation");
+            host.cycle(bridge);
+            host.require(nested.get().join()[0]==8,"next tick delivery");
+            fails(IllegalArgumentException.class,()->port.call("mod:soilcheck/echo",new byte[Soil.MAX_BYTES+1]));
+            fails(IllegalArgumentException.class,()->mod.listen("???",(s,data)->data));
+            fails(IllegalStateException.class,()->mod.listen("echo",(s,data)->data));
+            fails(NoSuchElementException.class,()->mod.call("plugin:soilwelcome/missing",source));
+            mod.listen("loop",(s,data)->mod.call("mod:soilcheck/loop",data));
+            fails(IllegalStateException.class,()->port.call("mod:soilcheck/loop",source));
+            var later=CompletableFuture.supplyAsync(()->port.request("mod:soilcheck/echo",source)).get(2,TimeUnit.SECONDS);
+            source[0]=80;
+            host.require(received.get()==2 && !later.isDone(),"async deferral");
+            host.cycle(bridge);
+            host.require(later.get(1,TimeUnit.SECONDS)[0]==8,"snapshot at submission");
+            var worker=new CompletableFuture<byte[]>();
+            var async=mod.listenAsync("delayed",(origin,data)->{
+                host.require(host.primary() && origin.equals(port.address()),"owner starts async responder");
+                return worker;
+            });
+            fails(IllegalStateException.class,()->port.call("mod:soilcheck/delayed",source));
+            var deferred=port.request("mod:soilcheck/delayed",source);
+            var ownerDelivery=deferred.thenApply(reply->host.primary() &&
+                    Thread.currentThread().getContextClassLoader()==plugin.getClass().getClassLoader());
+            host.cycle(bridge);
+            host.require(!deferred.isDone(),"async handler nonblocking");
+            byte[] answer={27};
+            CompletableFuture.runAsync(()->worker.complete(answer)).get(4,TimeUnit.SECONDS);
+            answer[0]=99;
+            host.require(!deferred.isDone(),"reply waits for owner");
+            host.cycle(bridge);
+            host.require(ownerDelivery.get(1,TimeUnit.SECONDS) && deferred.join()[0]==27,"owned delivery and copied reply");
+            async.close();
+            var never=new CompletableFuture<byte[]>();
+            var orphan=mod.listenAsync("delayed",(s,v)->never);
+            var pendingStage=port.request("mod:soilcheck/delayed",source);
+            host.cycle(bridge);
+            orphan.close();
+            never.complete(source);
+            host.cycle(bridge);
+            host.require(pendingStage.isCancelled(),"closing listener cancels a delayed reply");
+            var slow=new CompletableFuture<byte[]>();
+            var timed=mod.listenAsync("slow",(s,v)->slow);
+            var expired=port.request("mod:soilcheck/slow",source);
+            host.cycle(bridge);
+            bridge.bus.drain(bridge.bus.beginTick(System.nanoTime()+TimeUnit.SECONDS.toNanos(31)));
+            host.require(expired.isCompletedExceptionally() && expired.handle((v,t)->t instanceof TimeoutException).join(),
+                    "timed out and released");
+            slow.complete(source);
+            host.require(expired.isCompletedExceptionally(),"late response cannot resurrect a timeout");
+            timed.close();
+            mod.listenAsync("oversize",(s,v)->CompletableFuture.completedFuture(new byte[Soil.MAX_BYTES+1]));
+            mod.listenAsync("failed",(s,v)->CompletableFuture.failedFuture(new IllegalArgumentException("fixture")));
+            var large=port.request("mod:soilcheck/oversize",source);
+            var wrong=port.request("mod:soilcheck/failed",source);
+            for(int i=0;i<5;i++) host.cycle(bridge);
+            host.require(large.isCompletedExceptionally() && wrong.isCompletedExceptionally(),"oversized and failed replies");
+            var pending=mod.request("plugin:soilwelcome/reply",new byte[0]);
+            route.close();
+            host.require(pending.isCancelled(),"unsubscribed request");
+            port.listen("reply",(sender,data)->data);
+            route.close();
+            host.require(mod.call("plugin:soilwelcome/reply",source)[0]==80,"stale registration");
+            host.require(port.hasPermission(host.user,"check.allowed") && !port.hasPermission(host.user,"check.forbidden"),"Forge delegation");
+            host.require(port.explicitPermission(host.user,"soil.welcome")==Decision.UNSET,"defaults are not explicit grants");
+            PermissionAttachment attachment=player.addAttachment(plugin);
+            attachment.setPermission("check.allowed",false);
+            attachment.setPermission("check.forbidden",true);
+            attachment.setPermission("custom.test",true);
+            attachment.setPermission("check.native",true);
+            host.require(mod.hasPermission(host.user,"check.alias") && mod.hasPermission(host.user,"check.native"),"native grant visible under alias");
+            attachment.setPermission("check.alias",false);
+            host.require(!player.hasPermission("check.native") && !player.hasPermission("check.alias"),"alias denies native grant");
+            attachment.setPermission("check.native",false);
+            attachment.setPermission("check.alias",true);
+            host.require(mod.explicitPermission(host.user,"check.native")==Decision.DENY &&
+                    mod.explicitPermission(host.user,"check.alias")==Decision.DENY,"native denial wins on both sides");
+            host.require(!player.hasPermission("check.allowed") && !player.hasPermission("check.forbidden"),"no bypass");
+            host.require(mod.explicitPermission(host.user,"custom.test")==Decision.ALLOW && mod.hasPermission(host.user,"custom.test"),"attachment grant");
+            var workerCheck=CompletableFuture.supplyAsync(()->port.hasPermissionAsync(host.user,"custom.test")).get(2,TimeUnit.SECONDS);
+            host.require(!workerCheck.isDone(),"defer async permission until server tick");
+            var sourceA=mod.permissions((uuid,key)->key.equals("custom.test") ? Decision.DENY : Decision.UNSET);
+            host.cycle(bridge);
+            host.require(!workerCheck.get(1,TimeUnit.SECONDS),"recheck grants when executed");
+            var workerGrant=port.hasPermissionAsync(host.user,"check.allowed");
+            var sourceB=port.permissions((uuid,key)->key.equals("custom.test") ? Decision.ALLOW : Decision.UNSET);
+            host.require(!mod.hasPermission(host.user,"custom.test"),"deny takes precedence");
+            sourceA.close();
+            host.require(mod.hasPermission(host.user,"custom.test"),"remove provider");
+            sourceB.close();
+            attachment.remove();
+            host.cycle(bridge);
+            host.require(workerGrant.get(1,TimeUnit.SECONDS),"resolve Forge permission on owner");
+            host.require(!mod.hasPermission(host.user,"custom.test") && player.hasPermission("check.allowed"),"remove attachment");
+            var recursive=mod.permissions((uuid,key)->key.equals("custom.loop") ? mod.explicitPermission(uuid,key) : Decision.UNSET);
+            host.require(!mod.hasPermission(host.user,"custom.loop"),"recursive lookup fails closed");
+            recursive.close();
+            var delayed=new AtomicReference<CompletableFuture<Boolean>>();
+            Bukkit.getScheduler().runTask(plugin,()->{
+                delayed.set(port.hasPermissionAsync(host.user,"check.allowed"));
+            });
+            host.cycle(bridge);
+            host.require(delayed.get()!=null && !delayed.get().isDone(),"scheduler cannot bypass the request tick boundary");
+            host.cycle(bridge);
+            host.require(delayed.get().get(1,TimeUnit.SECONDS),"queued by scheduler, delivered next tick");
+            host.require(bridge.declaredPermissions().contains("soil.welcome") && bridge.pluginPermission(host.user,"soil.welcome"),"declared and enabled");
+            var persistent=mod.permissions((id,name)->name.equals("soil.welcome") ? Decision.ALLOW : Decision.UNSET);
+            player.addAttachment(plugin,"custom.leak",true);
+            var requests=new ArrayList<CompletableFuture<byte[]>>();
+            for(int i=0;i<1024;i++) requests.add(port.request("mod:soilcheck/echo",new byte[1]));
+            host.require(port.request("mod:soilcheck/echo",source).isCompletedExceptionally(),"count limit");
+            host.require(mod.hasPermissionAsync(host.user,"custom.test").isCompletedExceptionally(),"permission shares bounded queue");
+            sub.close();
+            host.require(requests.stream().allMatch(Future::isCancelled),"cancel pending queue");
+            mod.listen("echo",(sender,data)->data);
+            requests.clear();
+            var retired=port.hasPermissionAsync(host.user,"custom.leak");
+            for(int i=0;i<64;i++) {
+                int n=65536-(i==0 ? "custom.leak".length()*2 : 0);
+                requests.add(port.request("mod:soilcheck/echo",new byte[n]));
+            }
+            host.require(port.request("mod:soilcheck/echo",source).isCompletedExceptionally(),"byte limit");
+            host.require(port.hasPermissionAsync(host.user,"custom.leak").isCompletedExceptionally(),"async checks share byte budget");
+            var beforeStop=mod.request("plugin:soilwelcome/reply",new byte[0]);
+            bridge.disablePlugin(plugin);
+            host.require(beforeStop.isCancelled() && requests.stream().allMatch(Future::isCancelled),"disable cancels both directions");
+            host.require(retired.isCancelled() && !bridge.pluginPermission(host.user,"soil.welcome"),"disabled owner blocks exported grant");
+            persistent.close();
+            host.require(!mod.hasPermission(host.user,"custom.leak"),"disable revokes permission");
+            fails(IllegalStateException.class,()->port.listen("late",(sender,data)->data));
+            fails(NoSuchElementException.class,()->mod.call("plugin:soilwelcome/reply",source));
+            mod.listenAsync("held",(s,v)->new CompletableFuture<>());
+            List<CompletableFuture<byte[]>> held=new ArrayList<>();
+            for (int i=0;i<64;i++) held.add(mod.request("mod:soilcheck/held",new byte[0]));
+            for (int i=0;i<20;i++) host.cycle(bridge);
+            host.require(held.stream().noneMatch(Future::isDone) &&
+                    mod.request("mod:soilcheck/echo",source).isCompletedExceptionally(),"reserve space for outstanding replies");
+            held.get(0).cancel(false);
+            host.cycle(bridge);
+            var shutdownCheck=mod.hasPermissionAsync(host.user,"custom.test");
+            bridge.close();
+            host.require(shutdownCheck.isCancelled() && held.stream().allMatch(Future::isCancelled),"shutdown cancels pending permission and stages");
+            host.require(!Soil.available(),"unbound");
+            fails(IllegalStateException.class,()->Soil.mod("soilcheck"));
+            host.require(mod.request("plugin:soilwelcome/reply",source).isCompletedExceptionally(),"no old port");
+        } finally { bridge.close(); }
+        System.out.println("PASS "+host.checks+" interop and permission checks plus expected rejections");
+    }
+}

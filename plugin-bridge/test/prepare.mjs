@@ -1,0 +1,78 @@
+// Creates a new, loopback-only test installation. Never sets eula=true.
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+import crypto from 'node:crypto';
+import assert from 'node:assert/strict';
+
+const [base,output,mode='bridge',cachePath]=process.argv.slice(2);
+assert.ok(base&&output&&['bridge','default','external','regional','common','luckperms','worldedit','extras','guard','mixed'].includes(mode),
+    'node plugin-bridge/test/prepare.mjs <Forge> <new folder> <profile> [plugin jar cache]');
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const moduleRoot=path.join(root,'plugin-bridge');
+const artifacts=path.join(moduleRoot,'build');
+const test=path.resolve(output);
+assert.ok(!fs.existsSync(test),'New directory required');
+const modeMods=mode==='mixed'?'create':mode==='guard'?'utility-extra':'auto';
+const cache=cachePath?fs.realpathSync(cachePath):null;
+const manifest=JSON.parse(fs.readFileSync(new URL('plugins.json',import.meta.url),'utf8'));
+function run(cmd,args) {
+    const r=spawnSync(cmd,args,{cwd:root,stdio:'inherit',windowsHide:true});
+    if (r.error) throw r.error;
+    assert.equal(r.status,0,cmd+' failed');
+}
+function pluginFile(name) {
+    if (/^worldedit-bukkit-/.test(name)) return ['worldedit','extras','mixed'].includes(mode);
+    if (/^EssentialsX-/.test(name)) return mode==='extras';
+    if (/^LuckPerms-/.test(name)) return ['guard','luckperms','mixed'].includes(mode);
+    return ['common','guard','luckperms','mixed'].includes(mode);
+}
+const selections=manifest.filter(e=>pluginFile(e.name));
+function verify(filename,expected) {
+    assert.ok(fs.lstatSync(filename).isFile());
+    const sha=crypto.createHash('sha256').update(fs.readFileSync(filename)).digest('hex');
+    assert.equal(sha,expected,'Test plugin checksum mismatch: '+path.basename(filename));
+}
+const selected=[];
+for(const e of selections) {
+    assert.match(e.name,/^[A-Za-z0-9._+-]+\.jar$/);
+    assert.equal(new URL(e.url).protocol,'https:');
+    const pathToJar=path.join(cache||path.join(moduleRoot,'downloads'),e.name);
+    if (!cache && !fs.existsSync(pathToJar)) {
+        const temp=pathToJar+'.'+crypto.randomUUID()+'.pending';
+        try {
+            run(process.platform==='win32'?'curl.exe':'curl',['--fail','--silent','--show-error','--location','--proto','=https',
+                '--max-time','150','--retry','2','-A','SoilCompatibilityTest/0.1 (https://github.com/Relic0Star/soil)',
+                '--output',temp,e.url]);
+            verify(temp,e.sha256);
+            fs.copyFileSync(temp,pathToJar,fs.constants.COPYFILE_EXCL);
+        } finally {
+            if (fs.existsSync(temp)) fs.unlinkSync(temp);
+        }
+    }
+    verify(pathToJar,e.sha256);
+    selected.push([e.name,pathToJar]);
+}
+const mods=['test-soilcheck.jar'];
+if (mode==='regional') mods.push('test-region-roundtrip.jar');
+for (const jar of mods) assert.ok(fs.existsSync(path.join(artifacts,jar)),'Build the test mod first: '+jar);
+run(process.execPath,['test/integration/prepare.mjs',fs.realpathSync(base),test,modeMods]);
+assert.equal(fs.readFileSync(path.join(test,'.regionforge-test-only'),'utf8').trim(),'Disposable test server.');
+assert.match(fs.readFileSync(path.join(test,'eula.txt'),'utf8'),/^eula=false\s*$/m);
+const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
+run(java,['-jar',path.join(artifacts,'soil-plugins-installer.jar'),test,path.join(moduleRoot,'downloads')]);
+for (const name of mods) fs.copyFileSync(path.join(artifacts,name),path.join(test,'mods',name),fs.constants.COPYFILE_EXCL);
+for (const kind of ['bukkit','spigot','paper','interop']) {
+    const name='test-'+kind+'.jar';
+    fs.copyFileSync(path.join(artifacts,name),path.join(test,'plugins',name),fs.constants.COPYFILE_EXCL);
+}
+for (const [name,source] of selected) {
+    const dest=path.join(test,'plugins',name.startsWith('Expansion-')?'PlaceholderAPI/expansions':'');
+    fs.mkdirSync(dest,{recursive:true});
+    fs.copyFileSync(source,path.join(dest,name),fs.constants.COPYFILE_EXCL);
+}
+if (mode==='regional' || mode==='guard') {
+    fs.writeFileSync(path.join(test,'config/regionforge.properties'),'workers=4\ntrusted-mods=\ncompatibility-profile=strict\n');
+}
+console.log('Prepared',mode,'with eula=false. Start only after accepting the Minecraft EULA in this test copy.');

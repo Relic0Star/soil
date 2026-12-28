@@ -1,0 +1,37 @@
+[
+  {
+    "name": "PlaceholderAPI-2.11.6.jar",
+    "url": "https://cdn.modrinth.com/data/lKEzGugV/versions/vkuwyUC6/PlaceholderAPI-2.11.6.jar",
+    "sha256": "bfea0f235da9e9d576577215acb50c74bb8122e03dcd988315b61145c7b61727"
+  },
+  {
+    "name": "Vault.jar",
+    "url": "https://github.com/MilkBowl/Vault/releases/download/1.7.3/Vault.jar",
+    "sha256": "a6b5ed97f43a5cf5bbaf00a7c8cd23c5afc9bd003f849875af8b36e6cf77d01d"
+  },
+  {
+    "name": "customjoinandquitmessages-1.8.0-b0.jar",
+    "url": "https://cdn.modrinth.com/data/1ywOweL3/versions/vbNsnPWx/customjoinandquitmessages-1.8.0-b0.jar",
+    "sha256": "72cf8948bcc9d413628dc640d1a2f1f8ce7558e644a5004f11f7d346e907ce37"
+  },
+  {
+    "name": "LuckPerms-Bukkit-5.5.103.jar",
+    "url": "https://download.luckperms.net/1690/bukkit/loader/LuckPerms-Bukkit-5.5.103.jar",
+    "sha256": "57c1607207fce73c420e43d724606f4611369a409ac10430488ed93bffb08471"
+  },
+  {
+    "name": "Expansion-Player-2.0.9.jar",
+    "url": "https://dl.placeholderapi.com/PAPI-Expansion-Player_R5xV754.jar",
+    "sha256": "a35574bbbe9ce8868821154371fd754e66402a3828c7453b8ce32bc536e8ac6c"
+  },
+  {
+    "name": "EssentialsX-2.20.1.jar",
+    "url": "https://github.com/EssentialsX/Essentials/releases/download/2.20.1/EssentialsX-2.20.1.jar",
+    "sha256": "802ea30bda460ca4597e818925816933c123b08d8126a814fac28d03a61bf542"
+  },
+  {
+    "name": "worldedit-bukkit-7.2.20.jar",
+    "url": "https://cdn.modrinth.com/data/1u6JkXh5/versions/DfjpjdP5/worldedit-bukkit-7.2.20.jar",
+    "sha256": "9638d0b618a7d0171fc9ad5b5716a22ddd251d49c04c411b0d5488081914efb2"
+  }
+]

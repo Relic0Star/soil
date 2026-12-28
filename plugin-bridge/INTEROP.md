@@ -1,0 +1,130 @@
+# Forge 权限、插件权限与双向调用
+
+支持 Forge 47.4.32 和桥接 API v1。先[安装兼容层](README.md)，再按需要选择权限处理器。通信和读取原有 Forge 节点无需更换处理器。
+
+## 服主如何接通权限
+
+### 1. 确认实际需求
+
+| 想做的事 | 做法 |
+| --- | --- |
+| 插件读取模组布尔权限 | 在服务端线程调用 `player.hasPermission("examplemod.build")`。模组必须向 Forge 注册这个无动态参数的布尔节点 |
+| 模组读取插件权限 | 用 `Soil.mod("examplemod").hasPermission(playerId, "myplugin.build")`。声明在插件描述文件里的合格节点也会注册为 `soilplugins.bukkit.myplugin.build` |
+| 使用插件权限控制模组已有的 Forge 布尔节点 | 将需要的存档切换到 `soilplugins:bridge`，再用 LuckPerms、Bukkit 附件或 Soil 权限源设置节点 |
+| 已有 Forge 权限处理器必须保留 | 不改该存档设置。插件侧可读取它的结果，Forge 原生调用仍按它的策略处理。没有把两个 Forge 处理器自动串联 |
+| 插件和模组已有两个不同名字 | 按下面的映射文件将两端名称绑定。映射不会创建缺失的原生节点 |
+
+### 2. 为该存档选择处理器
+
+先停服并备份。默认世界文件为 `world/serverconfig/forge-server.toml`，其他存档按 `level-name` 换目录。在已存在的 `[server]` 段里修改该项，不要重复创建同名表。
+
+```toml
+[server]
+permissionHandler = "soilplugins:bridge"
+```
+
+重启后查找 `Active Forge permission handler soilplugins:bridge`。安装器不会写入这个文件。回退时恢复备份中的处理器 ID，例如 Forge 原生的 `forge:default_handler`，然后再卸载桥接层。
+
+### 3. 配置可选别名
+
+停服后新建 UTF-8 文件 `config/soil-permissions.properties`。左侧为插件名下的节点，右侧为已注册的 Forge 节点。示例文件如下。
+
+```properties
+# 示例名称，请按实际插件和模组替换
+myplugin.build=examplemod.build
+myplugin.machine.use=examplemod.machine.activate
+```
+
+每行一对。两边同名时省略整行。名称用小写字母、数字、点、下划线或短横线，至少两个非空段，最长 192 个字符。桥接保留 `bukkit.*`、`soilplugins.*` 和 `soil.plugins`。文件上限为 256 KiB。重复、反向、链式或覆盖真实节点的别名会阻止初始化。目标不存在、不是布尔类型或需要动态上下文时，别名会拒绝访问并输出警告。没有为 `*` 自行实现额外授权，通配和组继承由所用权限插件解释。
+
+### 4. 验收授权与撤权
+
+使用在线的非 OP 账号执行一次允许、一次拒绝、一次撤销。下面的示例假设安装了 LuckPerms，且上面的 `examplemod.build` 真实存在。控制台命令不用前导斜杠。
+
+```text
+lp user TestPlayer permission set myplugin.build true
+soilplugins permission TestPlayer examplemod.build
+lp user TestPlayer permission set examplemod.build false
+soilplugins permission TestPlayer myplugin.build
+lp user TestPlayer permission unset examplemod.build
+lp user TestPlayer permission unset myplugin.build
+soilplugins permission TestPlayer myplugin.build
+```
+
+诊断输出中的 `effective` 是插件侧最终值，`explicit` 是附件、权限插件委托或显式权限源返回的三态结果，`forge` 是当前 Forge 处理器的结果。`target` 显示命中的原生节点，`handler` 是活动处理器。撤销授权会回到现有策略和节点默认值，未必为 `false`。不同上下文、组继承和 OP 身份都可能影响结果。
+
+## 权限判定细节
+
+- 在 Soil 的显式查询中，任一来源拒绝都优先于允许。若有映射，两边名称都参与查询。`UNSET` 表示该来源没有决定。权限源抛错或递归查询同一节点时拒绝。
+- 插件侧先检查显式拒绝。命中 Forge 节点时以选定 Forge 处理器的结果为准。没有 Forge 节点时才使用剩余显式允许或 Bukkit 默认权限。未切换处理器时，插件的一条允许不会覆盖 Forge 的拒绝。
+- `soilplugins:bridge` 只用显式决定替代普通无上下文布尔节点的默认值。没有显式决定、带动态上下文的节点、整数等其他类型均由 Forge 的默认节点逻辑计算。仅调用 `hasPermissions(n)`、自建白名单或自建权限系统的模组没有经过 Forge PermissionAPI，桥接层不能自动接管。
+- 导出节点来自启动时读取到的权限声明和命令的权限字段。运行时动态新增的插件权限请直接用 `Endpoint.hasPermission` 查询。插件已停用或玩家不在线时，桥接导出节点拒绝。其他 Forge 处理器可以自行解释注册节点。
+- 在线玩家的同步判定只在服务端线程进行。后台工作请调用 `hasPermissionAsync`，它在处理时重新检查在线状态和当前权限。离线原生查询不加载 LuckPerms 用户或构造伪玩家。异步直接调 Bukkit 权限接口只有有限的已发布数据，涉及原生节点或自定义权限源时会保守拒绝。不要据此缓存授权。
+
+## 开发者接入
+
+构建产物 `soil-plugin-api-1.20.1-0.1.0.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
+
+```groovy
+dependencies {
+    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.0.jar')
+}
+```
+
+### 模组接收，插件调用
+
+以下片段放在 Forge 事件总线上的模组实例中。`examplemod` 必须是实际加载的模组 ID。这里用 UTF-8 文本演示，生产协议应校验长度、版本和字段，并在执行有副作用的操作前重新判断玩家权限。
+
+```java
+@SubscribeEvent
+public void starting(ServerStartingEvent event) {
+    Soil.Endpoint port = Soil.mod("examplemod");
+    port.listen("hello", (sender, payload) -> {
+        if (!sender.equals("plugin:myplugin")) throw new SecurityException("Unexpected sender");
+        String name = new String(payload, StandardCharsets.UTF_8);
+        return ("Hello " + name).getBytes(StandardCharsets.UTF_8);
+    });
+}
+```
+
+下面的 `JavaPlugin` 在 `onEnable` 建立端点，另开一个通道供模组回调。`onEnable` 可能早于另一个端点完成注册。跨端调用可以等到服务器加载完成后再发起，或者由调用方处理通道尚未注册的失败。
+
+```java
+private Soil.Endpoint port;
+
+@Override public void onEnable() {
+    port = Soil.plugin(this);
+    port.listen("version", (sender, input) -> "v1".getBytes(StandardCharsets.UTF_8));
+}
+
+// 在命令或服务器启动完成后的任务中调用
+void hello() {
+    port.request("mod:examplemod/hello", "Soil".getBytes(StandardCharsets.UTF_8))
+        .whenComplete((reply, error) -> {
+            if (error != null) getLogger().warning(error.toString());
+            else getLogger().info(new String(reply, StandardCharsets.UTF_8));
+        });
+}
+```
+
+模组持有本次启动的 `port` 时，可以反向调用 `port.request("plugin:myplugin/version", new byte[0])`。监听返回可关闭的 `Soil.Subscription`，可在服务端线程提前解除。停用插件或停服后旧端点失效，重新启用要取得新端点。
+
+### 让模组返回区域计算结果
+
+`listenAsync` 在服务端线程启动处理，返回 `CompletionStage<byte[]>`。可以用 [RegionScheduler.submitIndependent](../docs/API.md) 取快照、在区域工作线程处理脱离世界的数据，再由服务端线程验证目标并提交结果。计算函数不能持有 Bukkit 玩家、Forge 世界或可变容器。调用方统一使用 `request`。禁止在游戏线程等待 `get()` 或 `join()`。
+
+完整可编译的配对代码包括 [插件](test/interop/Interaction.java)、[Forge 模组](test-mod/src/check/mod/ModWitness.java)、[两区域往返验证](test-region/src/check/region/RegionRoundTrip.java)和[公共接口](contract/dev/soil/api/Soil.java)。区域验证特意使用有时限的同步点来证明重叠，生产计算函数不要等待其他区域或主线程。
+
+### 调用边界与故障处理
+
+| 操作 | 语义 |
+| --- | --- |
+| `listen` 和 `call` | 仅服务端线程。同步调用返回复制后的字节。重复注册、同一通道递归和超过 16 层的调用被拒绝 |
+| `listenAsync` | 只允许 `request` 调用。处理器应迅速返回，异步结果最多等待 30 秒。超时在服务端刻检查，迟到回复不再交付 |
+| `request` 和 `hasPermissionAsync` | 任意线程提交，已接纳的操作在后续服务端刻执行。未注册、关闭或超限时可返回已经失败的 future，参数错误会直接抛异常。不要假设所有失败回调都在主线程 |
+| `permissions` | 在服务端线程注册三态权限源。仅返回 `ALLOW`、`DENY` 或 `UNSET`，避免递归调用权限 API。关闭订阅即移除 |
+| 容量 | 单条请求或回复最多 65,536 字节。待处理总数上限 1,024，队列预算 4 MiB。每个等待中的异步回复预留 64 KiB，最多 64 个 |
+| 调度 | 每刻最多处理 64 项，项目间检查 2 毫秒预算。无法抢占执行中的慢回调。回复在后续服务端刻交付 |
+| 失效 | 停用插件、关闭通道或停服会取消相关待处理结果。已由对方提交到其他执行器或区域调度器的工作不会自动撤销，接收方应管理其生命周期并在提交前重新验证 |
+
+消息只在同一服务端进程内传递。通道路径使用 `mod:模组id/通道` 或 `plugin:小写插件名/通道`，通道由小写字母、数字、点、下划线、短横线和斜杠构成，最长 96 个字符。请求和回复都复制字节。此 API 不使用 Java 反序列化，也不开放网络监听。`sender` 便于路由和检查约定，不能作为不可信代码的身份凭证。对手工上报的玩家 UUID、金额和目标坐标仍需业务校验。

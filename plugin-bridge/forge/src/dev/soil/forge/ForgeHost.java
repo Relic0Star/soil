@@ -1,0 +1,492 @@
+package dev.soil.forge;
+
+import dev.soil.api.Soil.Decision;
+import dev.soil.contract.Bridge;
+import dev.soil.contract.Bridge.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.util.datafix.fixes.References;
+import com.mojang.serialization.Dynamic;
+import com.mojang.datafixers.DSL;
+import java.nio.file.*;
+import java.util.*;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.*;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraftforge.fml.ModList;
+
+final class ForgeHost implements Bridge.Host {
+    final MinecraftServer server;
+    private final Path root;
+    private final Consumer<Set<String>> registration;
+    private final ForgePermissions permissions;
+    private final Map<UUID,Boolean> priorLogins=new HashMap<>();
+    ForgeHost(MinecraftServer server,Path root,ForgePermissions permissions,Consumer<Set<String>> registration) {
+        this.server=server;
+        this.root=root;
+        this.registration=registration;
+        this.permissions=permissions;
+    }
+    public boolean primary() { return server.isSameThread(); }
+    private void owner() {
+        if (!primary()) throw new IllegalStateException("Off-thread access to a Forge game object");
+    }
+    public Path root() { return root; }
+    public boolean loadedMod(String id) { return ModList.get().isLoaded(id); }
+    public Decision forgePermission(UUID player,String node) { owner();return permissions.resolve(player,node); }
+    public boolean forgeNode(String node) { return permissions.defined(node); }
+    public String permissionTarget(String node) { owner();return permissions.target(node); }
+    public String permissionHandler() { owner();return permissions.handler(); }
+    public String permissionName(String node) { return permissions.canonical(node); }
+    public String mappedPermission(String key) { owner();return permissions.mapped(key); }
+    public ServerInfo info() {
+        owner();
+        var list=server.getPlayerList();
+        return new ServerInfo(server.getMotd(),server.getLocalIp(),server.getPort(),list==null ? 0 : server.getMaxPlayers(),
+                list==null ? 0 : list.getViewDistance(),list==null ? 0 : list.getSimulationDistance(),
+                server.usesAuthentication(),server.isHardcore(),server.getDefaultGameType().getName());
+    }
+    public List<UUID> online() {
+        owner();
+        var list=server.getPlayerList();
+        return list==null ? List.of() : list.getPlayers().stream().map(ServerPlayer::getUUID).toList();
+    }
+    ServerPlayer find(UUID id) {
+        owner();
+        var list=server.getPlayerList();
+        return list==null ? null : list.getPlayer(id);
+    }
+    private ServerPlayer player(UUID id) { return Objects.requireNonNull(find(id),"Player offline"); }
+    public User user(UUID id) {
+        var p=find(id);
+        if (p==null) return null;
+        var position=new Position(key(p.serverLevel()),p.getX(),p.getY(),p.getZ(),p.getYRot(),p.getXRot());
+        return new User(id,p.getGameProfile().getName(),server.getPlayerList().isOp(p.getGameProfile()),position,
+                p.latency,p.experienceLevel,p.getHealth(),p.getFoodData().getFoodLevel(),
+                p.gameMode.getGameModeForPlayer().getName(),p.getIpAddress());
+    }
+    public String language(UUID id) { return player(id).getLanguage(); }
+    void login(UUID id) {
+        owner();
+        priorLogins.put(id,Files.isRegularFile(server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(id+".dat")));
+    }
+    void logout(UUID id) { owner();priorLogins.remove(id); }
+    public boolean playedBefore(UUID id) { owner();return priorLogins.getOrDefault(id,false); }
+    static String key(ServerLevel level) { return level.dimension().location().toString(); }
+    static Position at(ServerLevel level,BlockPos pos) {
+        return new Position(key(level),pos.getX(),pos.getY(),pos.getZ(),0,0);
+    }
+    private ServerLevel level(String key) {
+        owner();
+        var id=ResourceKey.create(Registries.DIMENSION,Objects.requireNonNull(ResourceLocation.tryParse(key),"Invalid dimension"));
+        return Objects.requireNonNull(server.getLevel(id),"World not loaded: "+key);
+    }
+    private String name(String key) {
+        String base=server.getWorldPath(LevelResource.ROOT).normalize().getFileName().toString();
+        return switch(key) {
+            case "minecraft:overworld" -> base;
+            case "minecraft:the_nether" -> base+"_nether";
+            case "minecraft:the_end" -> base+"_the_end";
+            default -> key;
+        };
+    }
+    public List<Level> levels() {
+        owner();
+        var result=new ArrayList<Level>();
+        for (ServerLevel level:server.getAllLevels()) {
+            var key=key(level);
+            UUID id=UUID.nameUUIDFromBytes((name("minecraft:overworld")+"/"+key+"/"+level.getSeed()).getBytes(StandardCharsets.UTF_8));
+            var spawn=level.getSharedSpawnPos();
+            result.add(new Level(key,name(key),id,level.getGameTime(),level.getDayTime(),level.getSeed(),
+                    level.getMinBuildHeight(),level.getMaxBuildHeight(),
+                    new Position(key,spawn.getX(),spawn.getY(),spawn.getZ(),level.getSharedSpawnAngle(),0),
+                    level.getDifficulty().getKey()));
+        }
+        return result;
+    }
+    public Map<String,String> registry(String path) {
+        owner();
+        var result=new HashMap<String,String>();
+        if (path.equals("worldgen/structure")) {
+            var structures=server.registryAccess().registryOrThrow(Registries.STRUCTURE);
+            for (var entry:structures.entrySet()) {
+                var type=BuiltInRegistries.STRUCTURE_TYPE.getKey(entry.getValue().type());
+                result.put(entry.getKey().location().toString(),type==null ? "" : type.toString());
+            }
+        } else {
+            Registry<?> registry=switch(path) {
+                case "instrument" -> server.registryAccess().registryOrThrow(Registries.INSTRUMENT);
+                case "game_event" -> BuiltInRegistries.GAME_EVENT;
+                case "worldgen/structure_type" -> BuiltInRegistries.STRUCTURE_TYPE;
+                case "trim_material" -> server.registryAccess().registryOrThrow(Registries.TRIM_MATERIAL);
+                case "trim_pattern" -> server.registryAccess().registryOrThrow(Registries.TRIM_PATTERN);
+                default -> throw new IllegalArgumentException("Unknown registry "+path);
+            };
+            for (var key:registry.keySet()) result.put(key.toString(),"");
+        }
+        return result;
+    }
+    public Map<String,Set<String>> tags(String registry) {
+        owner();
+        Registry<?> entries=switch(registry) {
+            case "blocks" -> BuiltInRegistries.BLOCK;
+            case "items" -> BuiltInRegistries.ITEM;
+            case "fluids" -> BuiltInRegistries.FLUID;
+            case "entity_types" -> BuiltInRegistries.ENTITY_TYPE;
+            case "game_events" -> BuiltInRegistries.GAME_EVENT;
+            default -> throw new IllegalArgumentException("Unknown tag registry "+registry);
+        };
+        Map<String,Set<String>> result=new LinkedHashMap<>();
+        entries.getTags().forEach(pair->{
+            var members=new TreeSet<String>();
+            for (var holder:pair.getSecond()) holder.unwrapKey().ifPresent(key->members.add(key.location().toString()));
+            result.put(pair.getFirst().location().toString(),Set.copyOf(members));
+        });
+        return Map.copyOf(result);
+    }
+    public int tick() { return server.getTickCount(); }
+    public long[] tickTimes() { return server.tickTimes.clone(); }
+    private static Component text(String json) { return Objects.requireNonNull(Component.Serializer.fromJson(json)); }
+    public void message(UUID id,String json,boolean overlay) {
+        var p=find(id);
+        if (p!=null) p.sendSystemMessage(text(json),overlay);
+    }
+    public void console(String line) { server.sendSystemMessage(Component.literal(line)); }
+    public void kick(UUID id,String json) { player(id).connection.disconnect(text(json)); }
+    public void teleport(UUID id,Position p) {
+        var world=level(p.world());
+        if (!Double.isFinite(p.x()) || !Double.isFinite(p.y()) || !Double.isFinite(p.z()) ||
+                !Float.isFinite(p.yaw()) || !Float.isFinite(p.pitch()) ||
+                Math.abs(p.x())>=30_000_000 || Math.abs(p.z())>=30_000_000 || Math.abs(p.y())>20_000_000)
+            throw new IllegalArgumentException("Invalid teleport destination");
+        player(id).teleportTo(world,p.x(),p.y(),p.z(),p.yaw(),p.pitch());
+    }
+    public void gameMode(UUID id,String mode) {
+        player(id).setGameMode(Objects.requireNonNull(GameType.byName(mode,null),"Unknown game mode"));
+    }
+    public void health(UUID id,double value) {
+        var p=player(id);
+        if (!Double.isFinite(value) || value<0 || value>p.getMaxHealth()) throw new IllegalArgumentException("Invalid health");
+        p.setHealth((float)value);
+    }
+    public void food(UUID id,int value) {
+        if (value<0 || value>20) throw new IllegalArgumentException("Invalid food level");
+        player(id).getFoodData().setFoodLevel(value);
+    }
+    public Abilities abilities(UUID id) {
+        var a=player(id).getAbilities();
+        return new Abilities(a.mayfly,a.flying,a.getWalkingSpeed()*2,a.getFlyingSpeed()*2);
+    }
+    public void abilities(UUID id,Abilities next) {
+        var p=player(id);
+        if (!Float.isFinite(next.walkingSpeed()) || !Float.isFinite(next.flyingSpeed()) ||
+                Math.abs(next.walkingSpeed())>1 || Math.abs(next.flyingSpeed())>1 ||
+                (next.flying() && !next.flight())) throw new IllegalArgumentException("Invalid player abilities");
+        var a=p.getAbilities();
+        a.mayfly=next.flight();
+        a.flying=next.flying();
+        a.setFlyingSpeed(next.flyingSpeed()/2);
+        if (a.getWalkingSpeed()!=next.walkingSpeed()/2) {
+            a.setWalkingSpeed(next.walkingSpeed()/2);
+            var speed=p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            if (speed!=null) speed.setBaseValue(a.getWalkingSpeed());
+        }
+        p.onUpdateAbilities();
+    }
+    public Position bed(UUID id) {
+        var p=player(id);
+        var at=p.getRespawnPosition();
+        if (at==null || server.getLevel(p.getRespawnDimension())==null) return null;
+        return new Position(p.getRespawnDimension().location().toString(),at.getX(),at.getY(),at.getZ(),p.getRespawnAngle(),0);
+    }
+    public int selected(UUID id) { return player(id).getInventory().selected; }
+    public void selected(UUID id,int slot) {
+        if (slot<0 || slot>8) throw new IndexOutOfBoundsException("Hotbar slot "+slot);
+        var p=player(id);
+        p.getInventory().selected=slot;
+        p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(slot));
+    }
+    public StackData item(UUID id,int slot) {
+        return stackData(player(id).getInventory().getItem(Objects.checkIndex(slot,41)));
+    }
+    static StackData stackData(net.minecraft.world.item.ItemStack stack) {
+        if (stack.isEmpty()) return StackData.EMPTY;
+        return new StackData(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),stack.getCount(),
+                stack.hasTag() ? stack.getTag().toString() : "");
+    }
+    private static net.minecraft.world.item.ItemStack stack(StackData data) {
+        if (data.amount()<=0) return net.minecraft.world.item.ItemStack.EMPTY;
+        var key=Objects.requireNonNull(ResourceLocation.tryParse(data.key()));
+        if (!key.getNamespace().equals("minecraft")) throw new IllegalArgumentException("No native item adapter for "+key);
+        var item=BuiltInRegistries.ITEM.getOptional(key).orElseThrow(()->new IllegalArgumentException("Unknown item "+key));
+        var stack=new net.minecraft.world.item.ItemStack(item,data.amount());
+        if (data.amount()>stack.getMaxStackSize()) throw new IllegalArgumentException("Oversized stack "+key);
+        if (!data.tag().isEmpty()) {
+            if (data.tag().length()>1_048_576) throw new IllegalArgumentException("Item data too large");
+            try { stack.setTag(net.minecraft.nbt.TagParser.parseTag(data.tag())); }
+            catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new IllegalArgumentException("Invalid item data",e); }
+        }
+        return stack;
+    }
+    public void items(UUID id,Map<Integer,StackData> changes) {
+        var p=player(id);
+        var inv=p.getInventory();
+        // Validate every input before committing any slot. Never silently convert a modded stack to air.
+        var ready=new LinkedHashMap<Integer,net.minecraft.world.item.ItemStack>();
+        changes.forEach((slot,item)->ready.put(Objects.checkIndex(slot,41),stack(item)));
+        ready.forEach(inv::setItem);
+        inv.setChanged();
+        p.inventoryMenu.broadcastChanges();
+        if (p.containerMenu!=p.inventoryMenu) p.containerMenu.broadcastChanges();
+    }
+    public void inventorySync(UUID id) { player(id).containerMenu.sendAllDataToRemote(); }
+    private static net.minecraft.nbt.CompoundTag parse(String raw) {
+        if (raw.isEmpty()) return new net.minecraft.nbt.CompoundTag();
+        try { return net.minecraft.nbt.TagParser.parseTag(raw); }
+        catch(com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new IllegalArgumentException(e); }
+    }
+    public ItemDetails details(String raw) {
+        var tag=parse(raw);
+        var display=tag.getCompound("display");
+        var lore=new ArrayList<String>();
+        for (var line:display.getList("Lore",8)) lore.add(line.getAsString());
+        return new ItemDetails(display.contains("Name",8)?display.getString("Name"):null,lore,
+                tag.contains("CustomModelData")?tag.getInt("CustomModelData"):null,
+                tag.getInt("Damage"),tag.getBoolean("Unbreakable"),tag.getInt("HideFlags"));
+    }
+    public String applyDetails(String raw,ItemDetails meta) {
+        var tag=parse(raw);
+        var display=tag.getCompound("display");
+        if (meta.name()!=null) display.putString("Name",meta.name()); else display.remove("Name");
+        if (!meta.lore().isEmpty()) {
+            var lines=new net.minecraft.nbt.ListTag();
+            for (var line:meta.lore()) lines.add(net.minecraft.nbt.StringTag.valueOf(line));
+            display.put("Lore",lines);
+        } else display.remove("Lore");
+        if (display.isEmpty()) tag.remove("display");else tag.put("display",display);
+        if (meta.model()!=null) tag.putInt("CustomModelData",meta.model());else tag.remove("CustomModelData");
+        if (meta.damage()!=0) tag.putInt("Damage",meta.damage());else tag.remove("Damage");
+        if (meta.unbreakable()) tag.putBoolean("Unbreakable",true);else tag.remove("Unbreakable");
+        if (meta.flags()!=0) tag.putInt("HideFlags",meta.flags());else tag.remove("HideFlags");
+        return tag.isEmpty() ? "" : tag.toString();
+    }
+    public void experience(UUID id,int value,boolean levels) {
+        if (levels) player(id).giveExperienceLevels(value); else player(id).giveExperiencePoints(value);
+    }
+    public void time(String world,long ticks) { level(world).setDayTime(ticks); }
+    private static BlockPos pos(Position p) { return BlockPos.containing(p.x(),p.y(),p.z()); }
+    public boolean loaded(Position p) { return level(p.world()).hasChunkAt(pos(p)); }
+    public String block(Position p) {
+        var world=level(p.world());
+        if (!world.hasChunkAt(pos(p))) throw new IllegalStateException("Plugin read outside loaded chunks");
+        return BuiltInRegistries.BLOCK.getKey(world.getBlockState(pos(p)).getBlock()).toString();
+    }
+    private static net.minecraft.world.level.block.state.BlockState parseState(String text) {
+        if (text.length()>2048) throw new IllegalArgumentException("Block state too long");
+        try {
+            return net.minecraft.commands.arguments.blocks.BlockStateParser.parseForBlock(
+                    BuiltInRegistries.BLOCK.asLookup(),text,false).blockState();
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            throw new IllegalArgumentException("Invalid block data "+text,e);
+        }
+    }
+    static State describe(net.minecraft.world.level.block.state.BlockState state) {
+        return new State(net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(state),
+                state.getLightEmission(),state.canOcclude(),state.requiresCorrectToolForDrops(),state.isRandomlyTicking());
+    }
+    public State state(String key) { return describe(parseState(key)); }
+    public State blockState(Position p) {
+        var world=level(p.world());
+        if (!world.hasChunkAt(pos(p))) throw new IllegalStateException("Plugin read outside loaded chunks");
+        return describe(world.getBlockState(pos(p)));
+    }
+    public boolean setState(Position p,String state,boolean physics) {
+        var world=level(p.world());
+        var at=pos(p);
+        if (!world.hasChunkAt(at) || !world.isInWorldBounds(at)) return false;
+        var next=parseState(state);
+        return world.getBlockState(at)==next || world.setBlock(at,next,physics?3:2);
+    }
+    private static <T extends Comparable<T>> List<String> property(net.minecraft.world.level.block.state.properties.Property<T> prop) {
+        var result=new ArrayList<String>();
+        var kind=prop.getValueClass();
+        result.add(kind==Boolean.class ? "boolean" : kind==Integer.class ? "integer" :
+                kind==net.minecraft.core.Direction.class ? "direction" : "enum");
+        for(var value:prop.getPossibleValues()) result.add(prop.getName(value));
+        return List.copyOf(result);
+    }
+    public Map<String,List<String>> properties(String key) {
+        var state=parseState(key);
+        var result=new LinkedHashMap<String,List<String>>();
+        for(var p:state.getProperties()) result.put(p.getName(),property(p));
+        return result;
+    }
+    public int stateId(String state) { return net.minecraft.world.level.block.Block.getId(parseState(state)); }
+    private static byte[] binary(CompoundTag tag) {
+        if (tag==null) return null;
+        var output=new ByteArrayOutputStream();
+        try (var stream=new DataOutputStream(output)) { NbtIo.write(tag,stream); }
+        catch(IOException e) { throw new UncheckedIOException(e); }
+        if (output.size()>8*1024*1024) throw new IllegalArgumentException("Block entity exceeds 8 MiB");
+        return output.toByteArray();
+    }
+    private static CompoundTag compound(byte[] input) {
+        if (input==null) return null;
+        if (input.length>8*1024*1024) throw new IllegalArgumentException("Block entity exceeds 8 MiB");
+        try (var stream=new DataInputStream(new ByteArrayInputStream(input))) {
+            var tag=NbtIo.read(stream,new net.minecraft.nbt.NbtAccounter(16L*1024*1024));
+            if (stream.available()!=0) throw new IllegalArgumentException("Trailing block entity data");
+            return tag;
+        } catch(IOException e) { throw new UncheckedIOException(e); }
+    }
+    public byte[] binaryTag(String text) { return text==null || text.isEmpty() ? null : binary(parse(text)); }
+    public String textTag(byte[] binary) { return binary==null ? "" : compound(binary).toString(); }
+    private Tag convert(DSL.TypeReference type,Tag value,int version) {
+        int target=net.minecraft.SharedConstants.getCurrentVersion().getDataVersion().getVersion();
+        if (version<0 || version>target) throw new IllegalArgumentException("Unsupported source data version "+version);
+        return server.getFixerUpper().update(type,new Dynamic<>(NbtOps.INSTANCE,value),version,target).getValue();
+    }
+    public String fixKey(String type,String input,int version) {
+        if (input.length()>2048) throw new IllegalArgumentException("Invalid identifier");
+        if (type.equals("BLOCK_STATE")) {
+            int split=input.indexOf('[');
+            var block=new CompoundTag();
+            block.putString("Name",split<0 ? input : input.substring(0,split));
+            if (split>=0) {
+                if (!input.endsWith("]")) throw new IllegalArgumentException("Malformed block state "+input);
+                var props=new CompoundTag();
+                String fields=input.substring(split+1,input.length()-1);
+                if (!fields.isEmpty()) for (String field:fields.split(",",-1)) {
+                    String[] kv=field.split("=",-1);
+                    if (kv.length!=2 || kv[0].isEmpty() || kv[1].isEmpty() || props.contains(kv[0]))
+                        throw new IllegalArgumentException("Invalid property "+field);
+                    props.putString(kv[0],kv[1]);
+                }
+                block.put("Properties",props);
+            }
+            var fixed=(CompoundTag)convert(References.BLOCK_STATE,block,version);
+            var props=fixed.getCompound("Properties");
+            var suffix=new StringJoiner(",","[","]").setEmptyValue("");
+            for (String name:new TreeSet<>(props.getAllKeys())) suffix.add(name+"="+props.getString(name));
+            return fixed.getString("Name")+suffix;
+        }
+        return convert(switch(type) {
+            case "ITEM_TYPE" -> References.ITEM_NAME;
+            case "BIOME" -> References.BIOME;
+            default -> throw new IllegalArgumentException(type);
+        },StringTag.valueOf(input),version).getAsString();
+    }
+    public byte[] fixNbt(String type,byte[] input,int version) {
+        return binary((CompoundTag)convert(switch(type) {
+            case "CHUNK" -> References.CHUNK;
+            case "BLOCK_ENTITY" -> References.BLOCK_ENTITY;
+            case "ENTITY" -> References.ENTITY;
+            default -> throw new IllegalArgumentException(type);
+        },Objects.requireNonNull(compound(input)),version));
+    }
+    private static void editable(ServerLevel level,BlockPos at) {
+        if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) throw new IllegalStateException("Outside loaded world at "+at);
+        var key=BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock());
+        if (!key.getNamespace().equals("minecraft")) throw new UnsupportedOperationException("No lossless adapter for "+key);
+    }
+    public byte[] tile(Position p) {
+        var world=level(p.world());
+        var at=pos(p);
+        editable(world,at);
+        var entity=world.getBlockEntity(at);
+        return entity==null ? null : binary(entity.saveWithFullMetadata());
+    }
+    public boolean canPlace(Position p,String state) {
+        var world=level(p.world());
+        var at=pos(p);
+        editable(world,at);
+        return parseState(state).canSurvive(world,at);
+    }
+    public void updateBlock(Position p,boolean physics) {
+        var world=level(p.world());
+        var at=pos(p);
+        editable(world,at);
+        var current=world.getBlockState(at);
+        world.sendBlockUpdated(at,current,current,2);
+        if (physics) world.updateNeighborsAt(at,current.getBlock());
+    }
+    public boolean writeBlock(Position p,String state,byte[] data,boolean physics) {
+        var world=level(p.world());
+        var at=pos(p);
+        editable(world,at);
+        var next=parseState(state);
+        if (!BuiltInRegistries.BLOCK.getKey(next.getBlock()).getNamespace().equals("minecraft"))
+            throw new UnsupportedOperationException("No lossless adapter for "+state);
+        var old=world.getBlockState(at);
+        var previous=world.getBlockEntity(at);
+        if (old.hasBlockEntity() && previous==null) throw new IllegalStateException("Missing existing block entity");
+        var saved=previous==null ? null : previous.saveWithFullMetadata();
+        if (saved!=null) {
+            binary(saved); // Validate the same size bound required to undo the edit.
+            if (saved.contains("ForgeCaps") || saved.contains("ForgeData"))
+                throw new UnsupportedOperationException("Cannot preserve Forge capabilities at "+at);
+        }
+        var payload=compound(data);
+        if (payload!=null) {
+            if (!(next.getBlock() instanceof net.minecraft.world.level.block.EntityBlock provider))
+                throw new IllegalArgumentException("NBT supplied for an ordinary block");
+            var sample=provider.newBlockEntity(at,next);
+            if (sample==null || !Objects.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(sample.getType()).toString(),payload.getString("id")))
+                throw new IllegalArgumentException("Block entity type mismatch");
+            payload.putInt("x",at.getX());payload.putInt("y",at.getY());payload.putInt("z",at.getZ());
+            sample.load(payload.copy());
+        }
+        if (old==next && payload==null) return false;
+        try {
+            if (old.getBlock()!=next.getBlock() && previous instanceof net.minecraft.world.Clearable inventory)
+                inventory.clearContent();
+            if (old!=next && !world.setBlock(at,next,2)) throw new IllegalStateException("Block update refused at "+at);
+            if (payload!=null) {
+                var target=Objects.requireNonNull(world.getBlockEntity(at),"No block entity created at "+at);
+                target.load(payload);
+                target.setChanged();
+                world.sendBlockUpdated(at,old,next,2);
+            }
+        } catch (RuntimeException failure) {
+            if (world.getBlockState(at)!=old) world.setBlock(at,old,2);
+            if (saved!=null) {
+                var restore=Objects.requireNonNull(world.getBlockEntity(at),"Failed to restore "+at);
+                restore.load(saved);
+                restore.setChanged();
+                world.sendBlockUpdated(at,next,old,2);
+            }
+            throw failure;
+        }
+        if (physics) world.updateNeighborsAt(at,next.getBlock());
+        return true;
+    }
+    public boolean setBlock(Position p,String material,boolean physics) {
+        var world=level(p.world());
+        var at=pos(p);
+        if (!world.hasChunkAt(at) || !world.isInWorldBounds(at)) return false;
+        var key=Objects.requireNonNull(ResourceLocation.tryParse(material),"Invalid material");
+        var block=BuiltInRegistries.BLOCK.getOptional(key).orElseThrow(()->new IllegalArgumentException("Unknown block "+key));
+        return world.setBlock(at,block.defaultBlockState(),physics ? 3 : 2);
+    }
+    public boolean dispatch(UUID id,String command) {
+        owner();
+        var source=id==null ? server.createCommandSourceStack() : player(id).createCommandSourceStack();
+        return server.getCommands().performPrefixedCommand(source,command)>0;
+    }
+    public void updateCommands(UUID id) { owner();server.getCommands().sendCommands(player(id)); }
+    public void commands(Set<String> labels) { owner();registration.accept(labels); }
+}

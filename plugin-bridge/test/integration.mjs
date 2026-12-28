@@ -1,0 +1,393 @@
+// Only run against a disposable server from test/integration/prepare.mjs.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {setTimeout as delay} from 'node:timers/promises';
+import {followTeleports} from '../../test/integration/teleport.mjs';
+
+// Reuse the core test suite's locked client instead of requiring a global install.
+const mc=createRequire(new URL('../../test/integration/package.json',import.meta.url))('minecraft-protocol');
+const [dirArg,mode='bridge',run='test']=process.argv.slice(2);
+assert.ok(['bridge','default','external','regional','common','luckperms','worldedit','extras'].includes(mode));
+assert.match(run,/^[A-Za-z0-9_-]{1,64}$/);
+const dir=fs.realpathSync(dirArg);
+const file=name=>path.join(dir,name);
+const read=name=>fs.readFileSync(file(name),'utf8');
+assert.equal(read('.regionforge-test-only').trim(),'Disposable test server.');
+assert.match(read('eula.txt'),/^eula=true\s*$/m);
+assert.ok(fs.existsSync(file('mods/test-soilcheck.jar')));
+function inventory() {
+    const hashes={};
+    for (const folder of ['mods','plugins','plugins/PlaceholderAPI/expansions','soil-libs']) {
+        if (!fs.existsSync(file(folder))) continue;
+        for (const name of fs.readdirSync(file(folder)).filter(n=>n.endsWith('.jar')).sort()) {
+            const key=folder+'/'+name;
+            hashes[key]=crypto.createHash('sha256').update(fs.readFileSync(file(key))).digest('hex');
+        }
+    }
+    return hashes;
+}
+const installed=inventory();
+const original=read('server.properties');
+assert.match(original,/^server-ip=127\.0\.0\.1\r?$/m);
+assert.match(original,/^level-name=world\r?$/m);
+const config='world/serverconfig/forge-server.toml';
+const aliases='config/soil-permissions.properties';
+const oldFile=name=>fs.existsSync(file(name)) ? read(name) : undefined;
+const oldConfig=oldFile(config),oldAliases=oldFile(aliases),oldOps=oldFile('ops.json');
+// Offline UUID of the fixed, isolated protocol client used by this test.
+const returning=fs.existsSync(file('world/playerdata/5bdfd81d-9077-31af-9659-2b9583d43cf0.dat'));
+assert.ok(!oldOps||!JSON.parse(oldOps).some(o=>o.name?.toLowerCase()==='soiltester'),'test user must start without op');
+const restore=(name,contents)=>{
+    if (contents!==undefined) fs.writeFileSync(file(name),contents);
+    else if (fs.existsSync(file(name))) fs.unlinkSync(file(name));
+};
+const port=await new Promise((resolve,reject)=>{
+    const listener=net.createServer();
+    listener.once('error',reject);
+    listener.listen(0,'127.0.0.1',()=>{const n=listener.address().port;listener.close(()=>resolve(n))});
+});
+const props=fs.readFileSync(new URL('../../test/integration/server.properties',import.meta.url),'utf8')
+    .replace('server-port=0','server-port='+port).replace('online-mode=true','online-mode=false')
+    .replace('enforce-secure-profile=true','enforce-secure-profile=false');
+assert.match(props,/^server-ip=127\.0\.0\.1\r?$/m);
+fs.mkdirSync(file('test-results'),{recursive:true});
+const base='test-results/plugin-'+run;
+const logfd=fs.openSync(file(base+'.log'),'wx');
+const handler=mode==='default'?'forge:default_handler':mode==='external'?'soilcheck:external':'soilplugins:bridge';
+const mark=[];
+let child,bot,exit,closed=false,leaving=false,connection='',serverLog='',status,code=-1;
+const chat=[],errors=[],positions=[],tabs=[],playerChat=[];
+const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
+const say=command=>{assert.ok(!closed,'server exited');child.stdin.write(command+'\n')};
+async function until(fn,what,limit=15000) {
+    const end=Date.now()+limit;
+    while (!fn()) {
+        if (closed || errors.length || Date.now()>end) throw Error(what+': '+JSON.stringify({closed,errors,chat:chat.slice(-8),connection}));
+        await delay(35);
+    }
+    mark.push(what);
+}
+const see=(line,timeout)=>until(()=>serverLog.includes(line),line,timeout);
+const message=line=>until(()=>chat.some(c=>c.text.includes(line)),line);
+function plain(value) {
+    if (typeof value==='string') return value;
+    if (Array.isArray(value)) return value.map(plain).join('');
+    if (!value) return '';
+    return (value.text||value.translate||'')+plain(value.with)+plain(value.extra);
+}
+// Respect vanilla's shared chat/command spam budget. A short initial burst is
+// followed by at most one packet per 1.15 s. No server-side exemptions.
+let nextSlot=0;
+async function sendLine(text) {
+    const now=Date.now();
+    const slot=Math.max(now-5*1150,nextSlot);
+    if (slot>now) await delay(slot-now);
+    nextSlot=slot+1150;
+    bot.chat(text);
+    await delay(180);
+}
+async function send(command) { await sendLine('/'+command); }
+async function freshReply(command,expected) {
+    const start=chat.length;
+    await send(command);
+    await until(()=>chat.slice(start).some(c=>c.text.includes(expected)),expected);
+}
+async function main() {
+    fs.writeFileSync(file('server.properties'),props+'\nenable-command-block=false\nallow-flight=true\ngamemode=creative\n');
+    fs.mkdirSync(file('world/serverconfig'),{recursive:true});
+    let conf=oldConfig||'[server]\npermissionHandler = "forge:default_handler"\n';
+    conf=conf.replace(/permissionHandler\s*=\s*"[^"]*"/,'permissionHandler = "'+handler+'"');
+    assert.ok(conf.includes(handler));
+    fs.writeFileSync(file(config),conf);
+    fs.writeFileSync(file(aliases),'soil.mapped=soilcheck.granted\nsoil.missing=soilcheck.unknown\n');
+    const args=['-Xms512m','-Xmx2304m','-XX:ActiveProcessorCount=5','-Duser.language=en','-Dfile.encoding=UTF-8',
+        '@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+(process.platform==='win32'?'win_args.txt':'unix_args.txt'),'nogui'];
+    if (mode==='worldedit'||mode==='extras') args.unshift('-Dworldedit.bukkit.adapter=dev.soil.worldedit.SoilAdapter');
+    child=spawn(java,args,{cwd:dir,windowsHide:true,stdio:['pipe','pipe','pipe']});
+    const append=chunk=>{fs.writeSync(logfd,chunk);serverLog+=chunk.toString('utf8')};
+    child.stdout.on('data',append);
+    child.stderr.on('data',append);
+    child.stdin.on('error',e=>{if (!leaving) errors.push(e.message)});
+    exit=new Promise(resolve=>{
+        child.on('error',e=>{closed=true;errors.push(e.message);resolve()});
+        child.once('close',n=>{code=n;closed=true;resolve()});
+    });
+    await see('Done (',120000);
+    await see('WITNESS mod-to-plugin plugin:ready primary=true',25000);
+    await see('WITNESS plugin-to-mod mod:ready');
+    await see('Active Forge permission handler '+handler);
+    await see('WITNESS async-to-owner');
+    await see('WITNESS paper global');
+    await see('WITNESS three');
+    say('soilplugins');
+    say('soilplugins channels');
+    await see('Soil channels=');
+    await see('mod:soilcheck/echo');
+    await see('plugin:soilinterop/reply');
+    say('soilhello rehearsal');
+    say('soiladmincheck');
+    await see('Hello CONSOLE rehearsal online=0');
+    await see('WITNESS admin CONSOLE');
+    bot=mc.createClient({host:'127.0.0.1',port,username:'SoilTester',version:'1.20.1',auth:'offline',hideErrors:true});
+    bot.on('error',e=>{if(!leaving)errors.push(e.message)});
+    bot.on('end',reason=>{connection=String(reason);if(!leaving)errors.push('disconnected')});
+    bot.on('kick_disconnect',p=>{connection=JSON.stringify(p)});
+    bot.on('system_chat',p=>{
+        let text;
+        try {text=plain(JSON.parse(p.content))} catch {text=p.content}
+        chat.push({text,overlay:p.isActionBar});
+    });
+    bot.on('player_chat',p=>{
+        playerChat.push({raw:p.plainMessage,display:p.unsignedChatContent?plain(JSON.parse(p.unsignedChatContent)):p.plainMessage});
+    });
+    bot.on('tab_complete',p=>tabs.push(p));
+    followTeleports(bot,p=>positions.push(p));
+    await until(()=>positions.length,'vanilla login',30000);
+    await see('WITNESS pre-login SoilTester');
+    await see('WITNESS login SoilTester');
+    await message('WITNESS join SoilTester');
+    await message('WITNESS adventure SoilTester');
+    await until(()=>chat.some(p=>p.overlay&&p.text.includes('WITNESS actionbar')),'Paper actionbar');
+    await message('WITNESS alias=true direct=true unresolved=false');
+    say('soilplugins permission SoilTester soil.mapped');
+    await see('Soil permission SoilTester soil.mapped effective=true');
+    await see('plugin=soil.mapped target=soilcheck.granted handler='+handler);
+    await send('soilplugins channels');
+    await send('soilplugins permission SoilTester soil.mapped');
+    for (const msg of ['muted','paper-muted','no-viewers','permission','legacy','paper','keep']) {
+        await sendLine('soil-chat-'+msg);
+    }
+    await see('WITNESS bukkit muted');
+    await see('WITNESS paper saw muted');
+    await see('WITNESS permission worker-to-owner grant=true');
+    await until(()=>playerChat.some(p=>p.raw==='soil-chat-keep'),'chat delivery after cancelled messages');
+    assert.deepEqual(playerChat.filter(p=>p.raw.startsWith('soil-chat-')).map(p=>[p.raw,p.display]),[
+        ['soil-chat-legacy','Bukkit edited'],['soil-chat-paper','Paper edited'],['soil-chat-keep','soil-chat-keep']]);
+    assert.ok(!chat.some(p=>p.text.includes('soil-chat-')));
+    mark.push('Bukkit and Paper chat edits, cancellation and restricted viewers');
+    await send('shellotest a b');
+    await message('Hello SoilTester a|b online=1');
+    await send('soilspigot');
+    await message('WITNESS spigot SoilTester');
+    await send('soiladmincheck');
+    await send('soilhello blocked');
+    await message('WITNESS command cancelled');
+    await send('soilhello redirected');
+    await message('Hello SoilTester rewritten online=1');
+    assert.ok(!chat.some(p=>/WITNESS admin SoilTester|Hello SoilTester blocked/.test(p.text)));
+    assert.ok(!chat.some(p=>/Soil channels=|Soil permission SoilTester|mod:soilcheck\/echo/.test(p.text)));
+    mark.push('admin diagnostics protected');
+    mark.push('no permission or cancellation bypass');
+    bot.write('tab_complete',{transactionId:27,text:'/soilhello p'});
+    await until(()=>tabs.some(p=>p.transactionId===27),'tab completion');
+    assert.deepEqual(tabs.find(p=>p.transactionId===27).matches.map(m=>m.match),['ping','pong']);
+    await send('soilinterop');
+    await see('WITNESS dynamic context and offline integer intact');
+    await message(mode==='default'?'plugin=false,false,true forge=false,true,true limit=37':
+        mode==='external'?'plugin=true,false,true forge=true,true,true limit=37':
+        'plugin=true,false,true forge=true,false,true limit=37');
+    await send('soilinterop revoke');
+    await message(mode==='external'?'plugin=true,true,false forge=true,true,false limit=37':
+        'plugin=false,true,false forge=false,true,false limit=37');
+    say('clear SoilTester');
+    say('item replace entity SoilTester hotbar.0 with minecraft:paper{soil_probe:100,display:{Name:\'{"text":"SoilOriginal"}\'}} 3');
+    say('execute if data entity SoilTester Inventory[{Slot:0b,Count:3b,tag:{soil_probe:100}}] run say SOIL_ITEM_SETUP');
+    await see('SOIL_ITEM_SETUP');
+    await send('soilinterop items');
+    await message('WITNESS inventory SoilEdited diamonds=2');
+    say('execute if data entity SoilTester Inventory[{Slot:0b,id:"minecraft:paper",Count:4b,tag:{soil_probe:100,CustomModelData:725}}] run say SOIL_ITEM_OK');
+    await see('SOIL_ITEM_OK');
+    say('gamemode creative SoilTester');
+    say('fill 5 63 -2 10 63 3 minecraft:stone');
+    say('setblock 7 64 1 minecraft:stone');
+    say('setblock 8 64 1 minecraft:stone');
+    say('tp SoilTester 7.5 64 0.5');
+    await until(()=>positions.some(p=>p.y===64&&p.x===7.5),'plugin test platform');
+    await delay(350);
+    for(const x of [7,8]) {
+        bot.write('block_dig',{status:0,location:{x,y:64,z:1},face:2,sequence:x});
+        await see(x===7?'WITNESS protected STONE':'WITNESS allowed 8');
+        await delay(120);
+    }
+    await send('soilinterop state');
+    await message('WITNESS block state minecraft:oak_stairs');
+    say('execute if block 8 64 2 minecraft:oak_stairs[facing=west,half=top] run say SOIL_STATE_PROOF');
+    await see('SOIL_STATE_PROOF');
+    say('execute if block 7 64 1 minecraft:stone if block 8 64 1 minecraft:air run say SOIL_BLOCK_PROOF');
+    await see('SOIL_BLOCK_PROOF');
+    say('fill 6 64 -1 8 64 -1 minecraft:air');
+    say('item replace entity SoilTester hotbar.0 with minecraft:glass 6');
+    say('item replace entity SoilTester weapon.offhand with minecraft:glass 3');
+    bot.write('held_item_slot',{slotId:0});
+    await delay(350);
+    for (const x of [6,7,8]) {
+        const hand=x===7?1:0;
+        bot.write('block_place',{hand,location:{x,y:63,z:-1},direction:1,cursorX:0.5,cursorY:1,cursorZ:0.5,
+            insideBlock:false,sequence:10+x});
+        await see('WITNESS placement '+x+' '+(hand===0?'HAND':'OFF_HAND'),5000);
+    }
+    say('execute if block 6 64 -1 minecraft:air if block 7 64 -1 minecraft:air if block 8 64 -1 minecraft:glass run say SOIL_PLACE_PROOF');
+    await see('SOIL_PLACE_PROOF',5000);
+    await send('soilinterop move');
+    await see('WITNESS game mode cancelled',5000);
+    await message('WITNESS teleport cancelled and redirected');
+    say('execute as SoilTester at @s if entity @s[gamemode=creative,x=7.5,y=64,z=0.5,distance=..0.05] run say SOIL_TELEPORT_PROOF');
+    await see('SOIL_TELEPORT_PROOF',5000);
+    if (mode==='regional') {
+        await see('mod:soilregioncheck/sum');
+        say('forceload add 512 0');
+        await delay(800);
+        say('setblock 0 82 0 minecraft:stone');
+        say('setblock 512 82 0 minecraft:gold_block');
+        say('execute if block 0 82 0 minecraft:stone if block 512 82 0 minecraft:gold_block run say SOIL_REGIONS_READY');
+        await see('SOIL_REGIONS_READY');
+        const proof='WITNESS region workers=2 overlap=true ownerTick=true sum=106250325000';
+        for (let i=0;i<3;i++) {
+            const from=chat.length;
+            await freshReply('soilinterop parallel',proof);
+            const lines=chat.slice(from).map(c=>c.text).filter(s=>s.startsWith('WITNESS region'));
+            assert.deepEqual(lines,['WITNESS region request returned',proof]);
+        }
+        say('regionforge status');
+        await see('clockPeak=2');
+        await see('clockCommitted=6');
+        say('forceload remove 512 0');
+    }
+    if (mode==='common'||mode==='luckperms') await common();
+    if (mode==='extras'||mode==='worldedit') {
+        say('op SoilTester');
+        try {
+            await delay(650);
+            say('fill 9 64 1 9 64 2 minecraft:air');
+            const start=chat.length;
+            for (const cmd of ['worldedit version','/pos1 9,64,1','/pos2 9,64,2','/set glass']) {
+                await send(cmd);
+                await delay(350);
+            }
+            say('execute if block 9 64 1 minecraft:glass if block 9 64 2 minecraft:glass run say SOIL_WORLDEDIT_OK');
+            if (mode==='extras') {
+                for (const cmd of ['essentials:balance','essentials:ping','essentials:me SoilAction']) await send(cmd);
+                await message('Balance: $');
+                await message('Pong!');
+                await message('SoilTester SoilAction');
+            }
+            await see('SOIL_WORLDEDIT_OK',6000);
+            await send('/undo');
+            await delay(500);
+            say('execute if block 9 64 1 minecraft:air if block 9 64 2 minecraft:air run say SOIL_UNDO_OK');
+            await see('SOIL_UNDO_OK');
+            say('setblock 9 64 1 minecraft:chest[facing=west]{Items:[{Slot:0b,id:"minecraft:diamond",Count:7b}],CustomName:\'{"text":"SoilChest"}\'}');
+            say('execute if data block 9 64 1 Items[{Slot:0b,id:"minecraft:diamond",Count:7b}] run say SOIL_CHEST_READY');
+            await see('SOIL_CHEST_READY');
+            await send('/pos2 9,64,1');
+            await delay(350);
+            await send('/set stone');
+            await delay(600);
+            say('execute if block 9 64 1 minecraft:stone unless entity @e[type=item,x=9,y=64,z=1,distance=..4] run say SOIL_CHEST_SET');
+            await see('SOIL_CHEST_SET',6000);
+            await send('/undo');
+            await delay(600);
+            say('execute if block 9 64 1 minecraft:chest[facing=west] if data block 9 64 1 {CustomName:\'{"text":"SoilChest"}\'} if data block 9 64 1 Items[{Slot:0b,id:"minecraft:diamond",Count:7b}] unless entity @e[type=item,x=9,y=64,z=1,distance=..4] run say SOIL_CHEST_UNDO');
+            await see('SOIL_CHEST_UNDO',6000);
+            say('data remove block 9 64 1 Items');
+            say('setblock 9 64 1 minecraft:air');
+        } finally { say('deop SoilTester'); }
+    }
+    leaving=true;
+    bot.end('complete');
+    await see('WITNESS quit SoilTester');
+    const refused=mc.createClient({host:'127.0.0.1',port,username:'SoilRefused',version:'1.20.1',auth:'offline',hideErrors:true});
+    let denied=false,admitted=false,refusal='';
+    refused.on('login',()=>{admitted=true});
+    refused.on('error',e=>{refusal+=e.message});
+    refused.on('disconnect',p=>{refusal+=JSON.stringify(p)});
+    refused.on('kick_disconnect',p=>{refusal+=JSON.stringify(p)});
+    refused.on('end',msg=>{refusal+=msg;denied=true});
+    try {
+        await until(()=>denied,'pre-login rejection',20000);
+        assert.ok(!admitted && !serverLog.includes('WITNESS login SoilRefused'),refusal);
+        assert.match(refusal,/Soil refused this login/);
+    } finally { if (!denied) refused.end('cleanup'); }
+    status=serverLog.split(/\r?\n/).filter(s=>s.includes('Soil plugins ')&&s.includes('enabled=')).at(-1);
+    assert.ok(status?.includes('failed=0'),String(status));
+}
+async function common() {
+    say('papi version');
+    say('vault-info');
+    await see('PlaceholderAPI (2.11.6)');
+    await see(mode==='luckperms'?'[Vault] Permission: LuckPerms':'[Vault] Permission: SuperPerms');
+    say('papi parse SoilTester Player=%player_name%');
+    await see('Player=SoilTester');
+    await message(returning?'[+] SoilTester has joined the server':
+        'Welcome to the server, we hope you enjoy your time here and have a good time');
+    if (mode==='luckperms') {
+        say('lp info');
+        await see('Running LuckPerms v5.5.103');
+        say('lp user SoilTester permission set soilcheck.build true');
+        await see('soilcheck.build');
+        await delay(1400);
+        await send('soilinterop');
+        await message('plugin=true,true,false forge=true,true,false limit=37');
+        say('lp user SoilTester permission unset soilcheck.build');
+        await delay(1400);
+        const boundary=chat.length;
+        await send('soilinterop');
+        await until(()=>chat.slice(boundary).some(c=>c.text.includes('plugin=false,true,false forge=false,true,false limit=37')),
+            'LuckPerms revoke propagated to both APIs');
+        try {
+            say('lp user SoilTester permission set soilcheck.granted false');
+            await see('Set soilcheck.granted to false');
+            await freshReply('soilinterop alias','mapped=false direct=false forge=false');
+            say('lp user SoilTester permission set soil.mapped true');
+            await see('Set soil.mapped to true');
+            await freshReply('soilinterop alias','mapped=false direct=false forge=false');
+            say('lp user SoilTester permission unset soilcheck.granted');
+            await see('Unset soilcheck.granted');
+            await freshReply('soilinterop alias','mapped=true direct=true forge=true');
+            say('lp user SoilTester permission set soil.mapped false');
+            await see('Set soil.mapped to false');
+            await freshReply('soilinterop alias','mapped=false direct=false forge=false');
+        } finally {
+            say('lp user SoilTester permission unset soilcheck.granted');
+            say('lp user SoilTester permission unset soil.mapped');
+        }
+        await see('Unset soil.mapped');
+        await freshReply('soilinterop alias','mapped=true direct=true forge=true');
+    }
+}
+let failure;
+try { await main(); }
+catch(e) { failure=e; }
+finally {
+    leaving=true;
+    if (bot && !connection) bot.end('cleanup');
+    if (child && !closed) {
+        say('stop');
+        const kill=setTimeout(()=>{errors.push('shutdown timeout');child.kill()},90000);
+        await exit;
+        clearTimeout(kill);
+    }
+    fs.closeSync(logfd);
+    restore('server.properties',original);
+    restore(config,oldConfig);
+    restore(aliases,oldAliases);
+    restore('ops.json',oldOps);
+}
+const bad=serverLog.split(/\r?\n/).filter(line=>/^SEVERE:|^Exception in thread|^Caused by:|\/ERROR\]|^java\..*(Error|Exception):/.test(line));
+if (!closed || !serverLog.includes('Soil plugin runtime closed') || !serverLog.includes('All dimensions are saved'))
+    errors.push('missing clean shutdown');
+try { assert.deepEqual(inventory(),installed); } catch { errors.push('test JARs changed during run'); }
+const result={mode,returning,code,checks:mark.length,mark,status,errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
+fs.writeFileSync(file(base+'.json'),JSON.stringify(result,null,2)+'\n');
+if (failure) throw failure;
+assert.equal(code,0);
+assert.deepEqual(errors,[]);
+assert.deepEqual(bad,[]);
+assert.match(serverLog,/WITNESS disable/);
+assert.match(serverLog,/Soil plugin runtime closed/);
+console.log('PASS dedicated Forge',mode,mark.length,'milestones, clean shutdown');

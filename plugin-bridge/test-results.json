@@ -1,0 +1,228 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.32",
+  "java": 17,
+  "regionForge": "0.5.6",
+  "pluginBridge": "0.1.0",
+  "sha256": {
+    "regionforge-1.20.1-0.5.6.jar": "148ed68e385e9242bae9df60f779a10433eff36e6d3775a1b48d724741a82bff",
+    "soil-plugins-installer.jar": "3f44c8871344659de940846137508453a3ad397b9cd9d2ba476e94a28fc33d9b",
+    "soil-plugin-api-1.20.1-0.1.0.jar": "c5160749f5d6001f5d10ef813da98344cd46bf70f4f41179ec4ff71000477543",
+    "soil-plugins-1.20.1-0.1.0.jar": "310baac1eb31eb29d930c96f7a96b7441b8c6df20d04fc497f93b6334a9a40ae",
+    "soil-runtime-1.20.1-0.1.0.jar": "d8dedf3b49af04b0a155e62018c208e0d33671222efc430dce10cb93c5ae217a",
+    "test-soilcheck.jar": "2b84f4416697bf1b2ba02bce7cecd06b8b2a26eb7df6c0bc3b66b5602253ca38",
+    "test-region-roundtrip.jar": "20ae96cdc3b3311502a2b4e6a63310557bbdf9f3ebbc63a68aa269237e1c6379",
+    "test-interop.jar": "aa09ef8c0a753334f86dfc72a260925c7b50d10125de34db75ec4323d9bbf478",
+    "test-bukkit.jar": "d71e7726b2f7fc7d1edb4796f83e57539e6a8dcd8482c9c8b439ca6dad4b6d00",
+    "test-spigot.jar": "301bb31fcae9f4ff7bab597cc57f56d6ffdac4637ac296216f29189746bb01d2",
+    "test-paper.jar": "2fc27dd876fbbdfbbff071ef4e49deb5082b96e55645a5c993da34f42351cf22"
+  },
+  "unitChecks": {
+    "plugin": 27,
+    "scheduling": 22,
+    "lifecycle": 22,
+    "interop": 52
+  },
+  "profiles": [
+    {
+      "profile": "regional",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 61,
+      "enabled": 4,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "default",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 54,
+      "enabled": 4,
+      "handler": "forge:default_handler",
+      "pluginsAndExpansions": [],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "bridge",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 54,
+      "enabled": 4,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "external",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 54,
+      "enabled": 4,
+      "handler": "soilcheck:external",
+      "pluginsAndExpansions": [],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "luckperms",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 72,
+      "enabled": 8,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
+        "LuckPerms-Bukkit-5.5.103.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "guard",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 72,
+      "enabled": 8,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
+        "LuckPerms-Bukkit-5.5.103.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": [
+        "clumps",
+        "ferritecore",
+        "jade",
+        "modernfix"
+      ]
+    },
+    {
+      "profile": "worldedit",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 59,
+      "enabled": 5,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "worldedit-bukkit-7.2.20.jar"
+      ],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "common-first",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 58,
+      "enabled": 7,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "common-returning",
+      "passed": true,
+      "serverExit": 0,
+      "checks": 58,
+      "enabled": 7,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "PlaceholderAPI-2.11.6.jar",
+        "Vault.jar",
+        "customjoinandquitmessages-1.8.0-b0.jar",
+        "Expansion-Player-2.0.9.jar"
+      ],
+      "extraForgeMods": []
+    },
+    {
+      "profile": "extras",
+      "passed": false,
+      "serverExit": 0,
+      "checks": 62,
+      "enabled": 6,
+      "handler": "soilplugins:bridge",
+      "pluginsAndExpansions": [
+        "EssentialsX-2.20.1.jar",
+        "worldedit-bukkit-7.2.20.jar"
+      ],
+      "extraForgeMods": [],
+      "failedChecks": [
+        "EssentialsX platform support warning",
+        "MinecraftServer.getServer reflection",
+        "buildCommandMethod discovery",
+        "EssentialsX reload warning at shutdown"
+      ],
+      "verifiedCommands": [
+        "essentials:balance",
+        "essentials:ping",
+        "essentials:me"
+      ]
+    }
+  ],
+  "regional": {
+    "roundTrips": 3,
+    "workerOverlap": true,
+    "serverTickAdvanced": true,
+    "sumPerReply": 106250325000,
+    "clockPeak": 2,
+    "clockSteps": 6,
+    "clockPending": 0,
+    "clockCommitted": 6,
+    "clockSkipped": 0,
+    "clockErrors": 0,
+    "clockRejected": 0
+  },
+  "mixed": {
+    "passed": true,
+    "clientLogin": false,
+    "pluginsAndExpansions": [
+      "PlaceholderAPI-2.11.6.jar",
+      "Vault.jar",
+      "customjoinandquitmessages-1.8.0-b0.jar",
+      "LuckPerms-Bukkit-5.5.103.jar",
+      "Expansion-Player-2.0.9.jar",
+      "worldedit-bukkit-7.2.20.jar"
+    ],
+    "extraForgeMods": [
+      "balm",
+      "clumps",
+      "create",
+      "farmersdelight",
+      "ferritecore",
+      "jade",
+      "modernfix",
+      "waystones"
+    ],
+    "runs": [
+      {
+        "restart": false,
+        "serverExit": 0,
+        "checks": 19
+      },
+      {
+        "restart": true,
+        "serverExit": 0,
+        "checks": 19
+      }
+    ]
+  },
+  "extraForgeModsSha256": {
+    "clumps": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+    "jade": "4b9c7ca7794e728d003fb94b2e579a5bde6ec9cc3c2f965e1209876baab423d3",
+    "ferritecore": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+    "modernfix": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+    "farmersdelight": "34f03eb671ea1ca579b00c98e4541404cb96d1a292014aed9cc5eb45ad8afbce",
+    "balm": "c9dc421214fa3eccdcd5ad4d8974a422acef09396f5ee0f6250ae44cf5902810",
+    "create": "6fbb910c367dbce8e4fc7e5bf64b6edd4de980906ed00af8e47e4af843c0d9b0",
+    "waystones": "fd6fe3c645328ea7be5bc6723d02c881e34650e0cbd4527ba59e42fa4cbe3c80"
+  }
+}

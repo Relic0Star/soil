@@ -1,0 +1,182 @@
+package check.interop;
+
+import dev.soil.api.Soil;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.bukkit.Bukkit;
+import org.bukkit.command.*;
+import org.bukkit.entity.Player;
+import org.bukkit.event.*;
+import org.bukkit.event.player.*;
+import org.bukkit.permissions.PermissionAttachment;
+import org.bukkit.plugin.java.JavaPlugin;
+
+public final class Interaction extends JavaPlugin implements Listener {
+    private Soil.Endpoint endpoint;
+    private final Map<UUID,PermissionAttachment> grants=new HashMap<>();
+    private static byte[] bytes(String text) { return text.getBytes(StandardCharsets.UTF_8); }
+    private static String text(byte[] data) { return new String(data,StandardCharsets.UTF_8); }
+    public void onEnable() {
+        endpoint=Soil.plugin(this);
+        endpoint.listen("reply",(sender,data)->{
+            if (!sender.equals("mod:soilcheck") || !Bukkit.isPrimaryThread()) throw new AssertionError("Source");
+            return bytes("plugin:"+text(data));
+        });
+        Bukkit.getPluginManager().registerEvents(this,this);
+        try {
+            String answer=text(endpoint.call("mod:soilcheck/echo",bytes("ready")));
+            if (!answer.equals("mod:ready")) throw new AssertionError(answer);
+            getLogger().info("WITNESS plugin-to-mod "+answer);
+        } catch (Exception e) { throw new IllegalStateException(e); }
+    }
+    @EventHandler public void negotiate(AsyncPlayerPreLoginEvent e) {
+        if (Bukkit.isPrimaryThread()) throw new AssertionError("Pre-login on server thread");
+        getLogger().info("WITNESS pre-login "+e.getName());
+        if (e.getName().equals("SoilRefused")) e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,"Soil refused this login");
+    }
+    @EventHandler public void login(PlayerLoginEvent e) {
+        if (!Bukkit.isPrimaryThread()) throw new AssertionError("Login off server thread");
+        getLogger().info("WITNESS login "+e.getPlayer().getName());
+    }
+    @EventHandler public void joined(PlayerJoinEvent e) {
+        var p=e.getPlayer();
+        var attachment=p.addAttachment(this);
+        attachment.setPermission("soilcheck.build",true);
+        attachment.setPermission("soilcheck.denied",false);
+        attachment.setPermission("soilcheck.exported",true);
+        attachment.setPermission("soilcheck.dynamic",true);
+        attachment.setPermission("soil.missing",true);
+        grants.put(p.getUniqueId(),attachment);
+        p.sendMessage("WITNESS alias="+p.hasPermission("soil.mapped")+" direct="+p.hasPermission("soilcheck.granted")+
+                " unresolved="+p.hasPermission("soil.missing"));
+    }
+    @EventHandler public void left(PlayerQuitEvent e) { grants.remove(e.getPlayer().getUniqueId()); }
+    @EventHandler public void chat(AsyncPlayerChatEvent e) {
+        if (!e.getMessage().startsWith("soil-chat-")) return;
+        if (!e.isAsynchronous() || Bukkit.isPrimaryThread() || !e.getRecipients().contains(e.getPlayer()))
+            throw new AssertionError("Chat thread/recipients");
+        switch(e.getMessage()) {
+            case "soil-chat-muted" -> {
+                e.setCancelled(true);
+                getLogger().info("WITNESS bukkit muted");
+            }
+            case "soil-chat-legacy" -> e.setMessage("Bukkit edited");
+            case "soil-chat-permission" -> {
+                e.setCancelled(true);
+                UUID player=e.getPlayer().getUniqueId();
+                try {
+                    endpoint.hasPermission(player,"soil.mapped");
+                    throw new AssertionError("Synchronous query on worker");
+                } catch(IllegalStateException expected) {}
+                endpoint.hasPermissionAsync(player,"soil.mapped")
+                        .thenAccept(granted->getLogger().info("WITNESS permission worker-to-owner grant="+granted));
+            }
+        }
+    }
+    @EventHandler public void placement(org.bukkit.event.block.BlockPlaceEvent e) {
+        var b=e.getBlockPlaced();
+        if (b.getY()!=64 || b.getZ()!=-1 || b.getX()<6 || b.getX()>8) return;
+        if (b.getType()!=org.bukkit.Material.GLASS || e.getItemInHand().getType()!=org.bukkit.Material.GLASS ||
+                e.getBlockReplacedState().getType()!=org.bukkit.Material.AIR ||
+                e.getBlockReplacedState().getBlockData().getMaterial()!=org.bukkit.Material.AIR ||
+                e.getBlockAgainst().getY()!=63 || e.getBlockAgainst().getX()!=b.getX() ||
+                e.getBlockAgainst().getType()!=org.bukkit.Material.STONE || !Bukkit.isPrimaryThread())
+            throw new AssertionError("Placement context");
+        if (b.getX()==6) e.setCancelled(true);
+        if (b.getX()==7) e.setBuild(false);
+        getLogger().info("WITNESS placement "+b.getX()+" "+e.getHand());
+    }
+    @EventHandler public void mode(PlayerGameModeChangeEvent e) {
+        if (e.getNewGameMode()==org.bukkit.GameMode.ADVENTURE) {
+            e.setCancelled(true);
+            getLogger().info("WITNESS game mode cancelled");
+        }
+    }
+    @EventHandler public void teleport(PlayerTeleportEvent e) {
+        if (e.getCause()!=PlayerTeleportEvent.TeleportCause.PLUGIN) return;
+        if (e.getTo().getBlockX()==11) e.setCancelled(true);
+        if (e.getTo().getBlockX()==12) e.setTo(new org.bukkit.Location(e.getFrom().getWorld(),7.5,64,0.5));
+    }
+    @EventHandler public void intercept(PlayerCommandPreprocessEvent e) {
+        if (e.getMessage().equals("/soilhello blocked")) {
+            e.setCancelled(true);
+            e.getPlayer().sendMessage("WITNESS command cancelled");
+        }
+        if (e.getMessage().equals("/soilhello redirected")) e.setMessage("/soilhello rewritten");
+    }
+    @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args) {
+        if (!(sender instanceof Player p)) return true;
+        if (args.length>0 && args[0].equals("parallel")) {
+            endpoint.request("mod:soilregioncheck/sum",bytes("go")).whenComplete((data,error)->{
+                if (error!=null) {
+                    getLogger().log(java.util.logging.Level.SEVERE,"WITNESS region failure",error);
+                    return;
+                }
+                if (!Bukkit.isPrimaryThread() || Thread.currentThread().getContextClassLoader()!=getClassLoader())
+                    throw new AssertionError("wrong reply context");
+                sender.sendMessage("WITNESS region "+text(data));
+            });
+            sender.sendMessage("WITNESS region request returned");
+            return true;
+        }
+        if (args.length>0 && args[0].equals("move")) {
+            p.setGameMode(org.bukkit.GameMode.ADVENTURE);
+            if (p.getGameMode()!=org.bukkit.GameMode.CREATIVE) throw new AssertionError("mode not protected");
+            if (p.teleport(new org.bukkit.Location(p.getWorld(),11,64,0))) throw new AssertionError("teleport not cancelled");
+            if (!p.teleport(new org.bukkit.Location(p.getWorld(),12,64,0)) || p.getLocation().getX()!=7.5)
+                throw new AssertionError("teleport not redirected");
+            sender.sendMessage("WITNESS teleport cancelled and redirected");
+            return true;
+        }
+        if (args.length>0 && args[0].equals("alias")) {
+            try {
+                String nativeResult=text(endpoint.call("mod:soilcheck/alias",bytes(p.getUniqueId().toString())));
+                sender.sendMessage("WITNESS mapped="+p.hasPermission("soil.mapped")+" direct="+
+                        p.hasPermission("soilcheck.granted")+" "+nativeResult);
+            } catch(Exception ex) { throw new IllegalStateException(ex); }
+            return true;
+        }
+        if (args.length>0 && args[0].equals("state")) {
+            var block=p.getWorld().getBlockAt(8,64,2);
+            var data=Bukkit.createBlockData("minecraft:oak_stairs[facing=west,half=top]");
+            block.setBlockData(data,false);
+            if (!block.getBlockData().matches(data)) throw new AssertionError("State round trip");
+            sender.sendMessage("WITNESS block state "+block.getBlockData().getAsString());
+            return true;
+        }
+        if (args.length>0 && args[0].equals("items")) {
+            var inv=p.getInventory();
+            var item=inv.getItem(0);
+            if (item==null || item.getType()!=org.bukkit.Material.PAPER || item.getAmount()!=3)
+                throw new AssertionError("Inventory read");
+            var meta=item.getItemMeta();
+            if (!"SoilOriginal".equals(meta.getDisplayName())) throw new AssertionError("Missing tag "+meta);
+            meta.setCustomModelData(725);
+            meta.setDisplayName("SoilEdited");
+            item.setAmount(4);
+            if (!item.setItemMeta(meta)) throw new AssertionError("ItemMeta");
+            inv.setItem(0,item);
+            var stack=new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIAMOND,65);
+            if (!inv.addItem(stack).isEmpty() || !inv.contains(org.bukkit.Material.DIAMOND,65))
+                throw new AssertionError("Inventory stack split");
+            if (!inv.removeItem(new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIAMOND,63)).isEmpty())
+                throw new AssertionError("Inventory removal");
+            if (inv.contains(org.bukkit.Material.DIAMOND,3) || !inv.contains(org.bukkit.Material.DIAMOND,2))
+                throw new AssertionError("Wrong item count");
+            p.sendMessage("WITNESS inventory SoilEdited diamonds=2");
+            return true;
+        }
+        if (args.length>0 && args[0].equals("revoke")) {
+            var attachment=grants.remove(p.getUniqueId());
+            if (attachment!=null) attachment.remove();
+        }
+        UUID id=p.getUniqueId();
+        String local="plugin="+p.hasPermission("soilcheck.build")+","+p.hasPermission("soilcheck.denied")+
+                ","+p.hasPermission("soilcheck.exported");
+        try {
+            var reply=endpoint.call("mod:soilcheck/check",bytes(id.toString()));
+            p.sendMessage("WITNESS "+local+" "+text(reply));
+        } catch (Exception e) { throw new IllegalStateException(e); }
+        return true;
+    }
+}

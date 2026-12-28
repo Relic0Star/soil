@@ -1,0 +1,187 @@
+package dev.soil.runtime;
+
+import dev.soil.contract.Bridge.Level;
+import dev.soil.contract.Bridge.Position;
+import java.lang.reflect.Method;
+import java.util.*;
+import org.bukkit.*;
+import org.bukkit.block.*;
+
+final class WorldView {
+    private final GameApi api;
+    private final Level original;
+    private final NamespacedKey key;
+    final World handle;
+    WorldView(GameApi api,Level level) {
+        this.api=api;
+        this.original=level;
+        key=Objects.requireNonNull(NamespacedKey.fromString(level.key()));
+        handle=PluginAccess.proxy(World.class,"SoilWorld{"+level.key()+"}",this::call);
+    }
+    private Level live() {
+        api.owner();
+        for (var level:api.host.levels()) if (level.id().equals(original.id())) return level;
+        throw new IllegalStateException("World unloaded "+original.key());
+    }
+    private Position at(int x,int y,int z) { return new Position(original.key(),x,y,z,0,0); }
+    private Object call(Object target,Method m,Object[] a) throws Throwable {
+        String name=m.getName();
+        switch(name) {
+            case "getMetadata": case "hasMetadata": case "removeMetadata": case "setMetadata":
+                return api.metadata.access(original.id(),name,a);
+            case "getName": return original.name();
+            case "getUID": return original.id();
+            case "getKey": case "key": return key;
+            case "getEnvironment": return switch (original.key()) {
+                case "minecraft:overworld" -> World.Environment.NORMAL;
+                case "minecraft:the_nether" -> World.Environment.NETHER;
+                case "minecraft:the_end" -> World.Environment.THE_END;
+                default -> World.Environment.CUSTOM;
+            };
+            case "getMinHeight": return original.minHeight();
+            case "getMaxHeight": return original.maxHeight();
+            case "getSeed": return original.seed();
+            case "getGameTime": return live().time();
+            case "getTime": return Math.floorMod(live().dayTime(),24000L);
+            case "getFullTime": return live().dayTime();
+            case "setTime": case "setFullTime": {
+                var state=live();
+                long t=(long)a[0];
+                if (name.equals("setTime")) t=state.dayTime()+Math.floorMod(t-state.dayTime(),24000L);
+                api.host.time(original.key(),t);
+                return null;
+            }
+            case "getDifficulty": return Difficulty.valueOf(live().difficulty().toUpperCase(Locale.ROOT));
+            case "getSpawnLocation": return api.location(live().spawn());
+            case "getViewDistance": return api.info.view();
+            case "getSimulationDistance": return api.info.simulation();
+            case "getPlayers": case "audiences":
+                api.owner();
+                return api.players().stream().filter(p->p.getWorld()==handle).toList();
+            case "getBlockAt": {
+                api.owner();
+                if (a[0] instanceof Location pos) return block(pos.getBlockX(),pos.getBlockY(),pos.getBlockZ());
+                return block((int)a[0],(int)a[1],(int)a[2]);
+            }
+            case "getChunkAt": case "isChunkLoaded": {
+                api.owner();
+                int cx,cz;
+                if (a[0] instanceof Chunk chunk) {
+                    if (chunk.getWorld()!=handle) return false;
+                    cx=chunk.getX();cz=chunk.getZ();
+                } else if (a[0] instanceof Location pos) {
+                    if (pos.getWorld()!=handle) throw new IllegalArgumentException("Different world");
+                    cx=pos.getBlockX()>>4;cz=pos.getBlockZ()>>4;
+                } else if (a[0] instanceof Block block) {
+                    if (block.getWorld()!=handle) throw new IllegalArgumentException("Different world");
+                    cx=block.getX()>>4;cz=block.getZ()>>4;
+                } else if (a[0] instanceof Long packed) {
+                    cx=packed.intValue();cz=(int)(packed>>>32);
+                } else {
+                    cx=(int)a[0];cz=(int)a[1];
+                }
+                if (name.equals("isChunkLoaded")) return loaded(cx,cz);
+                return chunk(cx,cz);
+            }
+        }
+        return PluginAccess.fallback(target,m,a);
+    }
+    private boolean loaded(int cx,int cz) {
+        return cx>=-1875000 && cx<1875000 && cz>=-1875000 && cz<1875000 &&
+                api.host.loaded(at(cx<<4,original.minHeight(),cz<<4));
+    }
+    private Chunk chunk(int x,int z) {
+        if (!loaded(x,z)) throw new IllegalStateException("Plugin requested unloaded chunk "+x+","+z+" in "+key);
+        return PluginAccess.proxy(Chunk.class,"SoilChunk{"+key+" "+x+","+z+"}",(target,m,a)->{
+            api.owner();
+            return switch(m.getName()) {
+                case "getX" -> x;
+                case "getZ" -> z;
+                case "getWorld" -> handle;
+                case "isLoaded" -> loaded(x,z);
+                case "isGenerated" -> true;
+                case "getBlock" -> {
+                    int bx=(int)a[0],by=(int)a[1],bz=(int)a[2];
+                    if (bx<0 || bx>=16 || bz<0 || bz>=16 || by<original.minHeight() || by>=original.maxHeight())
+                        throw new IllegalArgumentException("Position outside chunk");
+                    yield block((x<<4)+bx,by,(z<<4)+bz);
+                }
+                default -> PluginAccess.fallback(target,m,a);
+            };
+        });
+    }
+    private Block block(int x,int y,int z) {
+        var position=at(x,y,z);
+        return PluginAccess.proxy(Block.class,"SoilBlock{"+key+" "+x+","+y+","+z+"}",(target,m,a)->{
+            Block b=(Block)target;
+            api.owner();
+            switch(m.getName()) {
+                case "getMetadata": case "hasMetadata": case "removeMetadata": case "setMetadata":
+                    return api.metadata.access(position,m.getName(),a);
+                case "getX": return x;
+                case "getY": return y;
+                case "getZ": return z;
+                case "getWorld": return handle;
+                case "getLocation": return location(x,y,z,a);
+                case "getChunk": return chunk(x>>4,z>>4);
+                case "getType": return api.material(api.host.block(position));
+                case "getBlockData": return api.blocks.live(api.host.blockState(position));
+                case "setBlockData": {
+                    var state=(org.bukkit.block.data.BlockData)a[0];
+                    if (!api.host.setState(position,state.getAsString(),a.length==1 || (boolean)a[1]))
+                        throw new IllegalStateException("Cannot update block at "+position);
+                    return null;
+                }
+                case "isEmpty": return b.getType().isAir();
+                case "isLiquid": return b.getType()==Material.WATER || b.getType()==Material.LAVA;
+                case "getState": return state(b,b.getType());
+                case "getRelative": {
+                    if (a[0] instanceof BlockFace face) {
+                        int n=a.length>1 ? (int)a[1] : 1;
+                        return block(x+n*face.getModX(),y+n*face.getModY(),z+n*face.getModZ());
+                    }
+                    return block(x+(int)a[0],y+(int)a[1],z+(int)a[2]);
+                }
+                case "setType": {
+                    Material type=(Material)a[0];
+                    if (!type.isBlock()) throw new IllegalArgumentException("Not a block "+type);
+                    if (!api.host.setBlock(position,type.getKey().toString(),a.length==1 || (boolean)a[1]) &&
+                            b.getType()!=type) throw new IllegalStateException("Could not place "+type+" at "+b);
+                    return null;
+                }
+                default: return PluginAccess.fallback(target,m,a);
+            }
+        });
+    }
+    private Location location(int x,int y,int z,Object[] args) {
+        if (args.length==0) return new Location(handle,x,y,z);
+        if (args[0]==null) return null;
+        Location pos=(Location)args[0];
+        pos.setWorld(handle);
+        pos.setX(x);pos.setY(y);pos.setZ(z);pos.setYaw(0);pos.setPitch(0);
+        return pos;
+    }
+    BlockState state(Block block,Material type) {
+        return state(block,type,api.host.blockState(at(block.getX(),block.getY(),block.getZ())));
+    }
+    BlockState state(Block block,Material type,dev.soil.contract.Bridge.State snapshot) {
+        return PluginAccess.proxy(BlockState.class,"SoilBlockState{"+type+"}",(target,m,a)->{
+            api.owner();
+            return switch(m.getName()) {
+                case "getMetadata","hasMetadata","removeMetadata","setMetadata" ->
+                        api.metadata.access(at(block.getX(),block.getY(),block.getZ()),m.getName(),a);
+                case "getBlock" -> block;
+                case "getWorld" -> handle;
+                case "isPlaced" -> true;
+                case "getX" -> block.getX();
+                case "getY" -> block.getY();
+                case "getZ" -> block.getZ();
+                case "getLocation" -> location(block.getX(),block.getY(),block.getZ(),a);
+                case "getType" -> type;
+                case "getBlockData" -> api.blocks.live(snapshot);
+                case "getChunk" -> block.getChunk();
+                default -> PluginAccess.fallback(target,m,a);
+            };
+        });
+    }
+}

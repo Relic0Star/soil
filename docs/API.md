@@ -2,6 +2,10 @@
 
 RegionForge 0.5.6 的公开入口是 `dev.regionforge.api.RegionScheduler` 和 `RegionTask`。目标环境为 Minecraft 1.20.1、Forge 47.4.32、Java 17 专用服。开发时使用 `build/regionforge-1.20.1-0.5.6-dev.jar`，运行时使用无 `-dev` 后缀的重映射成品。不要把 RegionForge 类打进另一个模组的 JAR。
 
+## 与 Bukkit、Spigot 和 Paper 插件通信
+
+安装[可选兼容层](../plugin-bridge/README.md)后，可通过 `dev.soil.api.Soil` 查询在线玩家权限、注册权限来源、收发请求和异步返回区域计算结果。使用 `compileOnly` 引用开发包。详见[权限配置和通信示例](../plugin-bridge/INTEROP.md)以及[可编译的两区域往返测试](../plugin-bridge/test-region/src/check/region/RegionRoundTrip.java)。在区域工作线程中不要直接调用 Bukkit 或访问世界。
+
 ## 选择调度方式
 
 每个入口都返回 `RegionTask`。`afterPlayer`、`simulatePlayer`、`afterEntity`、`simulateEntity`、`afterBlockEntity` 和 `simulateBlockEntity` 只接受服务端主线程调用。其他入口可从任意线程提交。空间坐标是**区块坐标**，从方块坐标转换可用 `x >> 4`、`z >> 4`，这样也能正确处理负数。
