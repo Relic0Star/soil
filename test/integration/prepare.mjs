@@ -10,12 +10,12 @@ import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
 const [baseArg,output,kind='auto']=process.argv.slice(2);
-if(!output||!['baseline','auto','mods','trusted','api','probe','create','create-trusted','utility','utility-strict','utility-extra','scoped','noentity','nosections','packets','packet-guard','stock-packets','noblock','machine-create','nopages','pagefifo','pagebig','noview','immediate','nospawn','nocap','capsserial','notables','nowalk','nofluid','nosupport','nodelta','noborder','nosweep','nodry','nocount','noheights','noprepare','directread'].includes(kind))throw Error(
-    'node test/integration/prepare.mjs <Forge install> <new test folder> baseline|auto|mods|trusted|api|probe|create|create-trusted|utility|utility-strict|utility-extra|scoped|noentity|nosections|packets|packet-guard|stock-packets|noblock|machine-create|nopages|pagefifo|pagebig|noview|immediate|nospawn|nocap|capsserial|notables|nowalk|nofluid|nosupport|nodelta|noborder|nosweep|nodry|nocount|noheights|noprepare|directread');
+if(!output||!['baseline','auto','mods','trusted','api','probe','create','create-trusted','utility','utility-strict','utility-extra','scoped','noentity','nosections','packets','packet-guard','stock-packets','noblock','machine-create','nopages','pagefifo','pagebig','noview','immediate','nospawn','nocap','capsserial','notables','nowalk','nofluid','nosupport','nodelta','noborder','nosweep','nodry','nocount','noheights','noprepare','directread','native-storage','uniform-only','mixed-only'].includes(kind))throw Error(
+    'node test/integration/prepare.mjs <Forge install> <new test folder> baseline|auto|mods|trusted|api|probe|create|create-trusted|utility|utility-strict|utility-extra|scoped|noentity|nosections|packets|packet-guard|stock-packets|noblock|machine-create|nopages|pagefifo|pagebig|noview|immediate|nospawn|nocap|capsserial|notables|nowalk|nofluid|nosupport|nodelta|noborder|nosweep|nodry|nocount|noheights|noprepare|directread|native-storage|uniform-only|mixed-only');
 const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'../..');
 const base=fs.realpathSync(baseArg), target=path.resolve(output), file=name=>path.join(target,name);
 if(fs.existsSync(target)||target.startsWith(path.join(base,'libraries')+path.sep))throw Error('Use a new test folder outside libraries');
-const mod='regionforge-1.20.1-0.5.8.jar', setup='regionforge-setup.jar';
+const mod='regionforge-1.20.1-0.5.9.jar', setup='regionforge-setup.jar';
 const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
 const verify=spawnSync(java,['-jar',path.join(root,'build',setup),'--verify'],{cwd:base,stdio:'inherit',windowsHide:true});
 assert.equal(verify.status,0,'Build the setup utility and provide a clean, verified Forge installation');
@@ -38,6 +38,10 @@ if(['api','probe','scoped','noentity','noblock','machine-create','packet-guard',
 if(kind==='stock-packets')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\ncenter-first-transfers=false\n');
 if(kind==='immediate')fs.writeFileSync(file('config/regionforge.properties'),'trusted-mods=regionforgeprobe\nworkers=4\nmin-entities=4\nowner-batching=false\n');
 if(kind==='noprepare')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nprepare-section-counts=false\n');
+if(kind==='uniform-only'||kind==='mixed-only')fs.writeFileSync(file('config/regionforge.properties'),
+    'workers=4\nuniform-section-writes='+(kind==='uniform-only')+'\nmixed-section-writes='+(kind==='mixed-only')+'\n');
+if(kind==='native-storage')fs.writeFileSync(file('config/regionforge.properties'),
+    'workers=4\narrival-holds=false\nuniform-section-writes=false\nmixed-section-writes=false\nparallel-region-flush=false\npaced-autosave=false\nrandom-tick-index=false\n');
 if(kind==='directread')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nparallel-chunk-reads=false\n');
 if(kind==='noheights')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nskip-stored-heightmaps=false\n');
 if(kind==='nocount')fs.writeFileSync(file('config/regionforge.properties'),'workers=4\nsection-palette-counts=false\n');

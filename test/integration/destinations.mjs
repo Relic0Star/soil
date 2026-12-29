@@ -5,7 +5,7 @@ import {lab,nums} from './lab.mjs';
 const [dir,profile,...extra]=process.argv.slice(2);
 assert(dir&&profile&&!extra.length);
 const {session,save,results}=lab(dir,profile,'auto','destinations');
-assert.deepEqual(results.mods,['regionforge-1.20.1-0.5.8.jar']);
+assert.deepEqual(results.mods,['regionforge-1.20.1-0.5.9.jar']);
 const prefix='regionforge prepare ', status=prefix+'status', add=prefix+'add ', check=prefix+'check ';
 function state(text){
     const line=text.match(/prepare waiting=[^\r\n]+/g)?.at(-1);

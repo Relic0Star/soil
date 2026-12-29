@@ -2,6 +2,8 @@
 
 支持 Forge 47.4.32 和桥接 API v1。先[安装兼容层](README.md)，再按需要选择权限处理器。通信和读取原有 Forge 节点无需更换处理器。
 
+以下 API 文件名和权限生命周期对应尚未发布的 Soil 0.5.9-dev O 与兼容层 0.1.5。已发布的 Soil 0.5.8 使用兼容层 0.1.4。开发时请使用与目标服务端配套的 API。实服复测范围见[开发进度](../docs/PROGRESS.md)。
+
 ## 服主如何接通权限
 
 ### 1. 确认实际需求
@@ -69,7 +71,7 @@ soilplugins permission TestPlayer myplugin.build
 
 ### 6. 已有 Forge 版 LuckPerms 的服务器
 
-在独立测试服验证过 [LuckPerms Forge 5.4.102](https://modrinth.com/plugin/luckperms/version/AudvOzqV)。将该版本放入 `mods/`，保留它的 `luckperms:permission_handler` 处理器。不要同时安装 Bukkit 版 LuckPerms。通过 `soilplugins nodes myplugin.` 找到实际导出名。下面的例子假设插件声明了 `myplugin.build`，没有同名原生节点或别名映射。
+此前在独立测试服验证过 [LuckPerms Forge 5.4.102](https://modrinth.com/plugin/luckperms/version/AudvOzqV)。将该版本放入 `mods/`，保留它的 `luckperms:permission_handler` 处理器。不要同时安装 Bukkit 版 LuckPerms。通过 `soilplugins nodes myplugin.` 找到实际导出名。下面的例子假设插件声明了 `myplugin.build`，没有同名原生节点或别名映射。
 
 ```text
 lp user TestPlayer permission set soilplugins.bukkit.myplugin.build true
@@ -79,11 +81,11 @@ soilplugins permission TestPlayer myplugin.build
 lp user TestPlayer permission unset soilplugins.bukkit.myplugin.build
 ```
 
-若已映射到原生节点，应管理映射目标 `examplemod.build`。Bukkit 版和 Forge 版使用独立的数据与加载流程，安装器不会迁移用户或合并授权。试验中的 Vault 在只安装 Forge 版时显示 SuperPerms，经 Bukkit 查询读到 Forge 结果。不要据此假定 Vault 经济或 Bukkit 版 LuckPerms API 已经可用。
+若已映射到原生节点，应管理映射目标 `examplemod.build`。Bukkit 版和 Forge 版使用独立的数据与加载流程，安装器不会迁移用户或合并授权。此前测试中的 Vault 在只安装 Forge 版时显示 SuperPerms，经 Bukkit 查询读到 Forge 结果。不要据此假定 Vault 经济或 Bukkit 版 LuckPerms API 已经可用。
 
 ### 7. 登记插件在运行时检查的节点
 
-Forge 在启动阶段收集权限。0.1.4 同时读取插件描述文件与命令声明，内置部分 EssentialsX 和 CMILib 节点（例如 `essentials.heal.cooldown.bypass`）。如果某条动态权限没有出现在 `soilplugins nodes`，可在停服后新建 `config/soil-plugin-nodes.txt`，每行填写插件名和一个完整节点，中间留空格。
+Forge 在启动阶段收集权限。兼容层同时读取插件描述文件与命令声明，内置部分 EssentialsX 和 CMILib 节点（例如 `essentials.heal.cooldown.bypass`）。如果某条动态权限没有出现在 `soilplugins nodes`，可在停服后新建 `config/soil-plugin-nodes.txt`，每行填写插件名和一个完整节点，中间留空格。
 
 ```text
 # 使用插件描述文件中的 name
@@ -102,17 +104,26 @@ Essentials essentials.warps.market
 - 插件侧先检查显式拒绝。命中 Forge 节点时以选定 Forge 处理器的结果为准。没有 Forge 节点时才使用剩余显式允许或 Bukkit 默认权限。未切换处理器时，插件的一条允许不会覆盖 Forge 的拒绝。
 - `soilplugins:bridge` 只用显式决定替代普通无上下文布尔节点的默认值。没有显式决定、带动态上下文的节点、整数等其他类型均由 Forge 的默认节点逻辑计算。仅调用 `hasPermissions(n)`、自建白名单或自建权限系统的模组没有经过 Forge PermissionAPI，桥接层不能自动接管。
 - 导出节点来自启动时读取到的权限声明和命令的权限字段。运行时动态新增的插件权限请直接用 `Endpoint.hasPermission` 查询。插件已停用或玩家不在线时，桥接导出节点拒绝。其他 Forge 处理器可以自行解释注册节点。
-- 在线玩家的同步判定只在服务端线程进行。后台工作请调用 `hasPermissionAsync`，它在处理时重新检查在线状态和当前权限。离线原生查询不加载 LuckPerms 用户或构造伪玩家。异步直接调 Bukkit 权限接口只有有限的已发布数据，涉及原生节点或自定义权限源时会保守拒绝。不要据此缓存授权。
+- 同步查权在服务端线程进行。离线原生查询不加载 LuckPerms 用户，也不构造伪玩家。
+
+### 0.1.5 的权限生命周期
+
+- 后台任务用 `port.hasPermissionAsync(playerId, "myplugin.build")` 提交查询。服务端线程执行时按 UUID 查找当前玩家并读取当时的权限。执行时玩家离线则返回 `false`，排队期间已重连则查询新会话。如果操作只适用于原连接，请在提交操作前再次核对会话和权限。
+- 权限插件更换或恢复 Bukkit 权限委托后，服务端线程在下一次查询时重新读取当前委托上的附件。普通 `PermissibleBase` 的默认值不算显式授权。插件停用时会清理它添加的附件，玩家离线后，在服务端线程上查询旧 `Player` 的 `hasPermission` 和 `isPermissionSet` 均返回 `false`，重连不会继承旧附件。
+- 后台直接调用玩家的 `hasPermission` 时，涉及 Forge 节点或已注册 Soil 权限源会返回 `false`。其余情况只读取与当前委托匹配的附件快照或受支持的 LuckPerms 缓存。需要完整判定时请用上面的异步接口。
+- `Endpoint.permissions` 返回的订阅关闭后，本次遍历中尚未调用的该订阅会被跳过。重新注册同一个回调会创建独立的订阅，下一次遍历才会使用。再次关闭旧订阅不会移除新订阅。
+
+[离线回归](TESTING.md)使用可替换的 Bukkit 委托和模拟 Forge 处理器检查这些边界。实际权限插件的热重载、组继承和不同世界的上下文需另行验证。
 
 ## 开发者接入
 
 可先运行 [SoilWhere 1.0.0](examples/where/README.md)。它以 [Bukkit 命令](examples/where/plugin/WherePlugin.java)发起请求，在 [Forge 接收端](examples/where/mod/src/example/where/mod/WhereMod.java)反向确认会话并查权，完全通过同一进程内的 API 往返。完整构建会同时生成两份示例 JAR，空服不会自动启用。
 
-构建产物 `soil-plugin-api-1.20.1-0.1.4.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
+构建产物 `soil-plugin-api-1.20.1-0.1.5.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
 
 ```groovy
 dependencies {
-    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.4.jar')
+    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.5.jar')
 }
 ```
 

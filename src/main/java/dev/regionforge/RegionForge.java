@@ -113,6 +113,36 @@ public final class RegionForge {
                     ctx.getSource().sendSuccess(() -> Component.literal(stats.toString()), false);
                     return 1;
                 }))
+                .then(Commands.literal("arrivals").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.arrivalsStatus()),false);
+                    return 1;
+                }))
+                .then(Commands.literal("randomindex").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.tickIndex.status()),false);
+                    return 1;
+                }))
+                .then(Commands.literal("autosave").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.autosaveStatus()),false);
+                    return 1;
+                }))
+                .then(Commands.literal("writes").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.writerStatus()),false);
+                    return 1;
+                }))
+                .then(Commands.literal("packing").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.packingStatus()),false);
+                    return 1;
+                }))
                 .then(Commands.literal("cpu").executes(ctx -> {
                     var e = current;
                     if (e == null) return 0;
@@ -149,6 +179,7 @@ public final class RegionForge {
                 .then(Commands.literal("compat").executes(ctx -> {
                     var e = current;
                     if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.hookStatus), false);
                     for (String line : e.compatibility.explain()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
                     return 1;
                 }))

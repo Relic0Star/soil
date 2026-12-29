@@ -1,0 +1,176 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.32",
+  "java": 17,
+  "regionForge": "0.5.9",
+  "pluginBridge": "0.1.5",
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+    "soil-plugins-installer.jar": "ed81577aff3c369b489edd2fd61bcf7aaf42021e524212480d2e50dfab5f9c72",
+    "soil-plugins-1.20.1-0.1.5.jar": "8f4ec3a010b0a7ce266b4e4ff4fd333b8b7a761de9cf1fe57fdfcbd2dccca603",
+    "soil-runtime-1.20.1-0.1.5.jar": "f74ac2cea929f2c1a3ddc97879cb6f8a20c535fa0caecbe65de61ab62bc9c131",
+    "test-soilcheck.jar": "7703b7cffd42e4e230684453b4f18e47fa360751b66c88adde156d2e4e16750e",
+    "test-interop.jar": "8311665c367abd85e87777f050bac2f7f631c2797d844cf2ebb997d829de93b3",
+    "test-bukkit.jar": "7d823f46cde3580f2009f627b810fd012c01b00a086f60aadc97789b85228c95",
+    "test-spigot.jar": "301bb31fcae9f4ff7bab597cc57f56d6ffdac4637ac296216f29189746bb01d2",
+    "test-paper.jar": "a933337db81bf51bd8f195852e208c1dba9d1a1379e107ac5e2295635524d6fc"
+  },
+  "profile": {
+    "mode": "full-utility",
+    "inventorySha256": "bd87443b5dad705968661abb94c72160b2d4f09604047364e3d6291dd0513a7c",
+    "plugins": [
+      "PlaceholderAPI-2.11.6.jar",
+      "Vault.jar",
+      "EssentialsX-2.21.2.jar",
+      "EssentialsXSpawn-2.21.2.jar",
+      "LuckPerms-Bukkit-5.5.103.jar",
+      "EssentialsXChat-2.21.2.jar",
+      "CMILib1.6.1.6.jar",
+      "AuthMe-5.7.0.jar"
+    ],
+    "forgeMods": [
+      "ferritecore-6.0.1-forge.jar",
+      "Clumps-forge-1.20.1-12.0.0.4.jar",
+      "Jade-1.20.1-Forge-11.13.4.jar",
+      "modernfix-forge-5.29.0+mc1.20.1.jar"
+    ],
+    "authMeInventoryDependency": "ProtocolLib",
+    "starts": [
+      {
+        "restart": false,
+        "checks": [
+          "all-enabled",
+          "four-mod-strict-dimension-guard",
+          "registration-services-ready",
+          "plugin-hooks",
+          "fresh-commands-motion-item-chat-masked",
+          "register-login",
+          "allowed-motion-item-chat",
+          "default-deny",
+          "grant-and-credit",
+          "saved-home-and-warp",
+          "home-warp-spawn-coordinates",
+          "flight-on-off",
+          "shared-cooldown-and-permission",
+          "heal-clears-slowness-feed-whois",
+          "revoke-regrant",
+          "second-commands-motion-item-chat-masked",
+          "register-alias",
+          "independent-authenticated-sessions",
+          "nickname-colored-native-chat-2",
+          "direct-message-tpa-accept-back",
+          "payment-both-balances",
+          "player-password-changed",
+          "logout-commands-motion-item-chat-masked",
+          "logout-login",
+          "reconnect-commands-motion-item-chat-masked",
+          "reconnected-new-session",
+          "library-enabled-help-expansion",
+          "library-deny-and-console-reload",
+          "drained-and-saved",
+          "clean-stop"
+        ],
+        "platformWarnings": 1,
+        "code": 0
+      },
+      {
+        "restart": true,
+        "checks": [
+          "all-enabled",
+          "four-mod-strict-dimension-guard",
+          "registration-services-ready",
+          "plugin-hooks",
+          "restart-commands-motion-item-chat-masked",
+          "login-saved-account",
+          "allowed-motion-item-chat",
+          "home-warp-spawn-coordinates",
+          "flight-on-off",
+          "heal-clears-slowness-feed-whois",
+          "revoke-regrant",
+          "second-commands-motion-item-chat-masked",
+          "saved-login-alias",
+          "independent-authenticated-sessions",
+          "nickname-colored-native-chat-2",
+          "direct-message-tpa-accept-back",
+          "payment-preserved",
+          "library-enabled-help-expansion",
+          "library-deny-and-console-reload",
+          "drained-and-saved",
+          "clean-stop"
+        ],
+        "platformWarnings": 1,
+        "code": 0
+      }
+    ]
+  },
+  "regressions": [
+    {
+      "fixture": "bridge",
+      "run": "first",
+      "checks": 74,
+      "chunks": {
+        "queued": 5,
+        "shared": 1,
+        "loading": 0,
+        "retained": 0,
+        "completed": 4,
+        "timedOut": 0,
+        "rejected": 0,
+        "failed": 0,
+        "released": 4,
+        "releaseErrors": 0,
+        "checked": 1,
+        "absent": 1,
+        "reading": 0
+      },
+      "audience": {
+        "sender": 8,
+        "solo": 2,
+        "oversizedShared": 3,
+        "observer": 3,
+        "replacement": 1,
+        "console": 4,
+        "systemCopies": 0,
+        "rendererWarnings": 1
+      },
+      "inventorySha256": "b1ca4cbab3424bd6f9f7978d399686069e72d8a11bebe2e894de8d8c30cb9fdf",
+      "strictPass": true,
+      "platformWarnings": 0,
+      "code": 0
+    },
+    {
+      "fixture": "bridge",
+      "run": "returning",
+      "checks": 74,
+      "chunks": {
+        "queued": 5,
+        "shared": 1,
+        "loading": 0,
+        "retained": 0,
+        "completed": 4,
+        "timedOut": 0,
+        "rejected": 0,
+        "failed": 0,
+        "released": 4,
+        "releaseErrors": 0,
+        "checked": 2,
+        "absent": 1,
+        "reading": 0
+      },
+      "audience": {
+        "sender": 8,
+        "solo": 2,
+        "oversizedShared": 3,
+        "observer": 3,
+        "replacement": 1,
+        "console": 4,
+        "systemCopies": 0,
+        "rendererWarnings": 1
+      },
+      "inventorySha256": "b1ca4cbab3424bd6f9f7978d399686069e72d8a11bebe2e894de8d8c30cb9fdf",
+      "strictPass": true,
+      "platformWarnings": 0,
+      "code": 0
+    }
+  ]
+}

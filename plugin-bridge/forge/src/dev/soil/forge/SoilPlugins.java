@@ -181,17 +181,15 @@ public final class SoilPlugins {
         var bridge=runtime;
         var instance=host;
         if (!accepting || bridge==null || instance==null || event.getPlayer().getServer()!=instance.server) return;
-        // EssentialsChat reads live teams and permission contexts. Its listeners
-        // run at the native broadcast on the owner, after Forge decoration.
-        if (bridge.primaryChat() && !bridge.locked(event.getPlayer().getUUID())) return;
+        // Reject locked clients before any chat listener. Other plugin
+        // callbacks run once after the Forge decorator resolves, or on the
+        // owner during native broadcast for plugins reading live teams.
+        if (!bridge.locked(event.getPlayer().getUUID())) return;
+        event.setCanceled(true);
         try {
-            var answer=bridge.chat(event.getPlayer().getUUID(),event.getRawText(),Component.Serializer.toJson(event.getMessage()));
-            if (answer.cancelled() || !accepting || bridge!=runtime) event.setCanceled(true);
-            else if (answer.message()!=null)
-                event.setMessage(Objects.requireNonNull(Component.Serializer.fromJson(answer.message())));
-        } catch(RuntimeException | LinkageError failure) {
-            event.setCanceled(true);
-            LOG.error("Unable to process plugin chat event",failure);
+            bridge.chat(event.getPlayer().getUUID(),event.getRawText(),Component.Serializer.toJson(event.getMessage()));
+        } catch (RuntimeException | LinkageError failure) {
+            LOG.error("Unable to reject unauthenticated chat",failure);
         }
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)

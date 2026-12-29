@@ -15,6 +15,8 @@ const review=out=>{
     on(out,'dimensions','unreviewed-mods');
     on(out,'liveGuard','unreviewed-mods');
     on(out,'compatProfile',expected);
+    on(out,'forgeModSet','extended');
+    for(const hook of ['pageHook','trackingHook','vanillaOptimizations'])on(out,hook,false);
     on(out,'independentFurnaces',furnace);
     on(out,'campfireClocks',campfire);
     on(out,'playerClocks',true);
@@ -23,7 +25,8 @@ const review=out=>{
     for(const [key,value] of Object.entries(checks)) {
         const clear=(key==='campfires'&&campfire)||(key==='furnaces'&&furnace);
         assert.equal(value==='clear',clear,key+' '+value);
-        if(mode==='utility-extra')assert.ok(value.split(',').includes('jade'));
+        if(mode==='utility-extra')assert.deepEqual(value.split(',').sort(),
+            ['clumps','ferritecore','jade','mixinextras','modernfix']);
     }
     return checks;
 };
@@ -35,7 +38,8 @@ const read=out=>{
     assert.ok(m&&f,out.slice(0,480));
     return {oven:Number(m[1]),fire:Number(f[1]),stats:nums(out)};
 };
-await session(async({batch,until})=>{
+await session(async({batch,until,text})=>{
+    assert.match(text(),/bootMixins=MODDED vanillaHooksSkipped=22\b/);
     const checks=review(await batch(inspect));
     await batch('forceload add 384 384');
     await until(load,s=>s.includes('[Server] RF_FEATURE_READY'));
@@ -66,7 +70,8 @@ await session(async({batch,until})=>{
     return {checks,profile:expected,furnace,campfire,oven:last.oven,fire:last.fire,cookSteps:last.stats.cookSteps,
        campfireSteps:last.stats.campfireSteps,liveTicks:last.stats.animalTicks,joined:last.stats.joinedMachineTicks};
 });
-await session(async({batch,until})=>{
+await session(async({batch,until,text})=>{
+    assert.match(text(),/bootMixins=MODDED vanillaHooksSkipped=22\b/);
     review(await batch(inspect));
     await until(load,s=>s.includes('[Server] RF_FEATURE_READY'));
     const first=read(await batch(query));

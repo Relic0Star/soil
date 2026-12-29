@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 
 const cowsPerPen=24;
 const position=(x,y,z)=>[x,y,z].join(' ');
-export async function startFarm(count,barrier,layout='chests') {
+export async function startFarm(count,barrier,layout='chests',floor=-60) {
+    assert.ok(floor===-60||floor===300,'Unexpected test elevation');
     assert.ok(['chests','barrels','soak'].includes(layout),'Unknown farm layout');
     // A transfer can move one item every eight ticks. A full 27-slot
     // source keeps all chains active for the ten-minute movement trial.
@@ -13,15 +14,15 @@ export async function startFarm(count,barrier,layout='chests') {
         '{Slot:'+i+'b,id:"minecraft:iron_ingot",Count:64b}').join(',');
     // Closed single barrels and plain items exercise the reviewed worker route.
     // Space both ends away from the floor and from the other transfer chains.
-    const barrels=layout!=='chests',perArea=barrels?8:4,bottom=barrels?-55:-60;
+    const barrels=layout!=='chests',perArea=barrels?8:4,bottom=barrels?floor+5:floor;
     const container=barrels?'minecraft:barrel':'minecraft:chest';
     const areas=Math.ceil(count/4),census=[],machines=[],setup=['scoreboard objectives add soilfarm dummy'];
     for(let i=0;i<areas;i++) {
         const x=320*(i%3),z=320*Math.floor(i/3);
-        const wall=(a,b,c,d)=>'fill '+position(x+a,-60,z+b)+' '+position(x+c,-59,z+d)+' minecraft:glass';
+        const wall=(a,b,c,d)=>'fill '+position(x+a,floor,z+b)+' '+position(x+c,floor+1,z+d)+' minecraft:glass';
         setup.push(wall(-8,8,7,8),wall(-8,19,7,19),wall(-8,9,-8,18),wall(7,9,7,18));
         for(let k=0;k<cowsPerPen;k++) {
-            const point=position(x-5.5+2*(k%6),-60,z+10.5+2*Math.floor(k/6));
+            const point=position(x-5.5+2*(k%6),floor,z+10.5+2*Math.floor(k/6));
             setup.push('summon minecraft:cow '+point+' {PersistenceRequired:1b,Tags:["soil_cows_'+i+'"]}');
         }
         census.push('execute store result score pen'+i+' soilfarm if entity @e[type=minecraft:cow,tag=soil_cows_'+i+']',

@@ -86,6 +86,91 @@ class BridgeTest implements Host {
         checks++;
     }
     boolean has(String value) { return messages.stream().anyMatch(s->s.contains(value)); }
+    private Chat chat(Bridge bridge,String body) throws Exception {
+        var raw="{\"text\":\""+body+"\"}";
+        return CompletableFuture.supplyAsync(()->bridge.chat(user,body,raw)).get(5,TimeUnit.SECONDS);
+    }
+    @SuppressWarnings("deprecation")
+    private void chatBoundaries(Bridge bridge,Player player) throws Exception {
+        var manager=Bukkit.getPluginManager();
+        var plugin=manager.getPlugin("SoilWelcome");
+        var listener=new org.bukkit.event.Listener(){};
+        var priority=org.bukkit.event.EventPriority.HIGH;
+        var tooLong="x".repeat(65536);
+        var invalidForwarded=new java.util.concurrent.atomic.AtomicBoolean();
+        var formatGuarded=new java.util.concurrent.atomic.AtomicBoolean();
+        manager.registerEvent(org.bukkit.event.player.AsyncPlayerChatEvent.class,listener,priority,(registered,event)->{
+            var e=(org.bukkit.event.player.AsyncPlayerChatEvent)event;
+            var set=e.getRecipients();
+            switch (e.getMessage()) {
+                case "solo-predicate" -> set.removeIf(p->p!=e.getPlayer());
+                case "solo-retain" -> set.retainAll(Set.of(e.getPlayer()));
+                case "solo-replace" -> { set.clear();set.add(e.getPlayer()); }
+                case "solo-iterator" -> { var it=set.iterator();it.next();it.remove();set.add(e.getPlayer()); }
+                case "read-only" -> set.forEach(Player::getName);
+                case "legacy-null" -> e.setMessage(null);
+                case "format-null" -> {
+                    String before=e.getFormat();
+                    try { e.setFormat(null); }
+                    catch (NullPointerException expected) { formatGuarded.set(before.equals(e.getFormat())); }
+                }
+                case "legacy-huge-format" -> { e.setFormat("[%1$s] %2$s");e.setMessage(tooLong); }
+                case "legacy-huge" -> e.setMessage(tooLong);
+                case "name-huge" -> { e.getPlayer().setDisplayName(tooLong);e.setFormat("<%s> %s"); }
+                case "legacy-normal" -> e.setFormat("[%1$s] %2$s");
+            }
+        },plugin);
+        manager.registerEvent(io.papermc.paper.event.player.AsyncChatEvent.class,listener,priority,(registered,event)->{
+            var e=(io.papermc.paper.event.player.AsyncChatEvent)event;
+            switch (e.signedMessage().message()) {
+                case "read-only" -> e.viewers().toArray();
+                case "legacy-null","legacy-huge","legacy-huge-format" -> invalidForwarded.set(true);
+                case "paper-snapshot" -> e.viewers().removeIf(v->false);
+                case "renderer-assertion" -> e.renderer((sender,name,text,viewer)->{
+                    throw new AssertionError("fixture rejected render");
+                });
+                case "paper-huge" -> e.message(net.kyori.adventure.text.Component.text(tooLong));
+                case "paper-private-huge" -> {
+                    e.viewers().removeIf(v->v!=e.getPlayer());
+                    e.message(net.kyori.adventure.text.Component.text(tooLong));
+                }
+            }
+        },plugin);
+        try {
+            for (String text:List.of("solo-predicate","solo-retain","solo-replace","solo-iterator")) {
+                var answer=chat(bridge,text);
+                var targets=answer.targets();
+                require(!answer.cancelled() && targets!=null && targets.console()==null &&
+                        targets.players().keySet().equals(Set.of(user)),"single-player Bukkit selection "+text);
+            }
+            var all=chat(bridge,"paper-snapshot").targets();
+            require(all!=null && all.players().keySet().equals(Set.of(user)) && all.console()!=null,
+                    "Paper filter retains the original console and player snapshot");
+            var read=chat(bridge,"read-only");
+            require(!read.cancelled() && read.targets()==null,"reading both recipient sets keeps native broadcast");
+            var normal=chat(bridge,"legacy-normal");
+            require(!normal.cancelled() && normal.targets()==null && normal.formatted() &&
+                    normal.message().contains("[SoilTester] legacy-normal"),"ordinary Bukkit format");
+            var noFormat=chat(bridge,"format-null");
+            require(formatGuarded.get() && !noFormat.cancelled() && noFormat.targets()==null && !noFormat.formatted(),
+                    "Bukkit rejects a null format without replacing the current format");
+            var exact="x".repeat(16384);
+            require(exact.equals(ChatEvents.format("%2$s","",exact)),"format accepts the exact output limit");
+            require(ChatEvents.format("%2$s!","",exact)==null && ChatEvents.format("%2$s%%","",exact)==null,
+                    "trailing literals must respect the output limit");
+            require(ChatEvents.format("%1$s%2$s","x",exact)==null && ChatEvents.format("%2$s","",tooLong)==null,
+                    "check the remaining space before appending a replacement");
+            for (String text:List.of("legacy-null","renderer-assertion","legacy-huge","legacy-huge-format",
+                    "paper-huge","paper-private-huge","name-huge"))
+                require(chat(bridge,text).cancelled(),"invalid shared or rendered chat "+text);
+            require(!invalidForwarded.get(),"invalid legacy text never reaches the Paper event");
+        } finally {
+            org.bukkit.event.HandlerList.unregisterAll(listener);
+            player.setDisplayName(null);
+        }
+        var next=chat(bridge,"soil-chat-keep");
+        require(!next.cancelled() && next.targets()==null,"valid native chat after rejected replacements");
+    }
     void cycle(Bridge bridge) throws Exception {
         age++;
         bridge.tick(true);
@@ -127,6 +212,37 @@ class BridgeTest implements Host {
             var sender=new Sender(user, messages::add,false);
             var console=new Sender(null,messages::add,true);
             bridge.joined(user);
+            chatBoundaries(bridge,player);
+            var limited=chat(bridge,"soil-chat-only-me");
+            require(!limited.cancelled(),"A supported chat recipient set must be delivered");
+            require(limited.targets().players().keySet().equals(Set.of(user)) && limited.targets().console()==null,
+                    "player-only audience");
+            var consoleOnly=chat(bridge,"soil-chat-only-console").targets();
+            require(consoleOnly.players().isEmpty() && consoleOnly.console()!=null,"console-only audience");
+            var rendered=chat(bridge,"soil-chat-render").targets();
+            require(rendered.players().get(user).rendered().contains("View-SoilTester") &&
+                    rendered.console().rendered().contains("View-console"),"per-viewer rendering");
+            var secret=chat(bridge,"soil-chat-render-private").targets();
+            require(secret.players().size()==1 && secret.players().get(user).rendered().contains("Private SoilTester")
+                    && secret.console()==null,"no log fallback");
+            require(chat(bridge,"soil-chat-render-failure").cancelled(),"renderer rejected after an earlier viewer");
+            require(chat(bridge,"soil-chat-render-null").cancelled(),"null renderer result");
+            require(chat(bridge,"soil-chat-render-large").cancelled(),"oversized renderer result");
+            require(chat(bridge,"soil-chat-no-viewers").cancelled(),"empty audience");
+            require(chat(bridge,"soil-chat-foreign").cancelled(),"unknown audience");
+            require(chat(bridge,"soil-chat-paper-muted").cancelled(),"cancellation");
+            require(chat(bridge,"soil-chat-keep").targets()==null,"unmodified delivery remains native");
+            require(ChatEvents.charge(7,"界😀")==0 && ChatEvents.charge(6,"界😀")<0,
+                    "render budget counts encoded bytes");
+            require(ChatEvents.charge(65536,"x".repeat(65536))<0 && ChatEvents.charge(65535,"x".repeat(65535))==0,
+                    "per-viewer render limit");
+            var a=new String("viewer");
+            require(ChatEvents.subset(List.of(a),List.of(a)) && !ChatEvents.subset(List.of(a),List.of(new String("viewer")))
+                    && !ChatEvents.subset(List.of(a),List.of(a,a)),"identity and duplicate recipient checks");
+            try {
+                limited.targets().players().clear();
+                throw new AssertionError("mutable delivery plan");
+            } catch (UnsupportedOperationException expected) { require(true,"immutable plan"); }
             require(has("WITNESS adventure SoilTester") && has("WITNESS join SoilTester"),"player join");
             require(bridge.allowed(user,false,"soilhello"),"default permission");
             require(!bridge.allowed(user,false,"soiladmincheck"),"player has no operator permission");
@@ -186,6 +302,15 @@ class BridgeTest implements Host {
             pendingMove.complete(true);
             require(!leaving.join() && teleports.size()==2,"retired login cannot receive delayed movement");
             require(has("WITNESS quit SoilTester"),"player quit");
+            var replacement=Bukkit.getPlayer(user);
+            require(replacement!=null && replacement!=player && !player.isOnline(),"separate login wrappers");
+            var granted=replacement.addAttachment(op,"soil.test.fresh",true);
+            require(replacement.isPermissionSet("soil.test.fresh") && replacement.hasPermission("soil.test.fresh"),
+                    "new login receives its own attachment");
+            require(!player.isPermissionSet("soil.test.fresh") && !player.hasPermission("soil.test.fresh"),
+                    "retired wrapper cannot see a new login's permission");
+            granted.remove();
+            bridge.quit(user);
             for (int i=0;i<128;i++) world.getChunkAtAsync(32,i).cancel(false);
             require(delayed.size()==128 && world.getChunkAtAsync(32,128).isCompletedExceptionally(),
                     "a cancelled caller cannot exceed the in-flight native chunk limit");

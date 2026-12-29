@@ -1,21 +1,34 @@
 package dev.regionforge.mixin;
 
+import dev.regionforge.RegionForge;
 import dev.regionforge.runtime.DimensionTicks;
 import dev.regionforge.runtime.LivePhase;
 import dev.regionforge.runtime.MachineBatch;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerChunkCache;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = ServerChunkCache.class, remap = false)
 abstract class ChunkGuardMixin {
     @Shadow private ChunkHolder m_8364_(long key) { throw new AssertionError(); }
+
+    // Observe only a successful vanilla radius-one post-teleport ticket.
+    // A private ticket uses a separate type, so it never re-enters this path.
+    @Inject(method="m_8387_", at=@At("RETURN"), require=0)
+    private <T> void regionforge$postTeleport(TicketType<T> kind, ChunkPos at, int radius, T argument, CallbackInfo ci) {
+        if (kind!=TicketType.POST_TELEPORT || radius!=1 || !(argument instanceof Integer)
+                || ((Object)this).getClass()!=ServerChunkCache.class) return;
+        var engine=RegionForge.engine();
+        if (engine!=null) engine.observeArrival(((ServerChunkCache)(Object)this).level,at);
+    }
 
     @Unique private LevelChunk regionforge$loaded(LivePhase.Scope scope, int x, int z) {
         // The visible map cannot change while this worker holds its read lease.

@@ -9,8 +9,8 @@ if(folder){
     const labels=fs.readdirSync(folder).filter(s=>s.endsWith('-audit.json')).map(f=>f.slice(0,-11));
     assert.ok(labels.length>0);
     trials=labels.map(label=>readTrial(folder,label));
-}else trials=JSON.parse(fs.readFileSync('docs/results/v0.5.8/travel.json','utf8')).trials;
-const base=trials.find(t=>t.layout==='soak'&&t.route==='prepare');
+}else trials=JSON.parse(fs.readFileSync('docs/results/v0.5.9/travel.json','utf8')).trials;
+const base=trials.find(t=>t.layout==='soak'&&t.route==='prepare'&&t.players===60&&t.mode==='auto');
 assert.ok(base,'missing continuous run');
 for(const trial of trials)validate(trial);
 const bad=[

@@ -28,7 +28,8 @@ final class SenderView {
     private final boolean playedBefore;
     private final String name;
     private final PermissibleBase base;
-    private final Set<PermissionAttachment> attachments=Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<PermissionAttachment,PermissibleBase> attachments=new IdentityHashMap<>();
+    private record Grants(PermissibleBase owner,Map<String,Decision> values) {}
     private final Set<String> checking=new HashSet<>();
     private final Scheduler.EntityTasks tasks;
     private volatile User user;
@@ -42,7 +43,7 @@ final class SenderView {
         if (inventory!=null) inventory.loginSnapshot(enable);
     }
     private volatile boolean connected=true;
-    private volatile Map<String,Decision> explicit=Map.of();
+    private volatile Grants explicit;
     SenderView(GameApi api,User user,Consumer<String> console) {
         this.api=api;
         this.user=user;
@@ -55,6 +56,7 @@ final class SenderView {
         tasks=user==null ? null : api.runtime.scheduler.new EntityTasks();
         if (id!=null) language=api.host.language(id);
         base=new PermissibleBase(handle);
+        explicit=new Grants(base,Map.of());
         if (handle instanceof PlayerAdapter p) p.initializePermissions(base);
     }
     private PermissibleBase permissions() {
@@ -75,7 +77,7 @@ final class SenderView {
         return data;
     }
     void detach(Plugin plugin) {
-        for (var attachment:List.copyOf(attachments)) {
+        for (var attachment:List.copyOf(attachments.keySet())) {
             if (attachment.getPlugin()==plugin) attachment.remove();
         }
     }
@@ -84,29 +86,50 @@ final class SenderView {
         loginSnapshot(false);
         api.metadata.retire(this);
         if (tasks!=null) tasks.retire();
-        for (var attachment:List.copyOf(attachments)) attachment.remove();
+        for (var attachment:List.copyOf(attachments.keySet())) attachment.remove();
         permissions().clearPermissions();
-        explicit=Map.of();
+        attachments.clear();
+        explicit=new Grants(null,Map.of());
     }
     private void recalculate() {
         permissions().recalculatePermissions();
         indexAttachments();
     }
+    private void removeAttachment(PermissionAttachment attachment) {
+        var current=permissions();
+        var original=attachments.get(attachment);
+        try {
+            // A provider may have transferred the attachment to its new delegate.
+            current.removeAttachment(attachment);
+        } catch (IllegalArgumentException missing) {
+            // Otherwise the original delegate still owns it. A later restoration
+            // must not bring a disabled plugin's permission back to life.
+            if (original==null || original==current) throw missing;
+            original.removeAttachment(attachment);
+        }
+        attachments.remove(attachment);
+        indexAttachments();
+    }
     private void indexAttachments() {
+        var current=permissions();
         var map=new HashMap<String,Decision>();
-        for (var info:permissions().getEffectivePermissions()) {
+        for (var info:current.getEffectivePermissions()) {
             if (info.getAttachment()==null) continue;
             String key=api.host.permissionName(Descriptor.key(info.getPermission()));
             map.merge(key,info.getValue() ? Decision.ALLOW : Decision.DENY,
                     (a,b)->a==Decision.DENY ? a : b);
         }
-        explicit=Map.copyOf(map);
+        explicit=new Grants(current,Map.copyOf(map));
     }
     Decision attachment(String node) {
+        if (!connected) return Decision.UNSET;
         var current=permissions();
-        if (current!=base && current.isPermissionSet(node))
+        if (explicit.owner()!=current) indexAttachments();
+        // Plain PermissibleBase includes Bukkit defaults in isPermissionSet.
+        // A provider-supplied implementation may additionally expose group grants.
+        if (current.getClass()!=PermissibleBase.class && current.isPermissionSet(node))
             return current.hasPermission(node) ? Decision.ALLOW : Decision.DENY;
-        return explicit.getOrDefault(node,Decision.UNSET);
+        return explicit.values().getOrDefault(node,Decision.UNSET);
     }
     private static String key(Object value) { return Descriptor.key(value instanceof Permission p ? p.getName() : (String)value); }
     boolean pluginPermission(String key) {
@@ -131,7 +154,8 @@ final class SenderView {
             var delegate=permissions();
             if (delegate!=base && delegate.getClass().getName().equals("me.lucko.luckperms.bukkit.inject.permissible.LuckPermsPermissible"))
                 return delegate.hasPermission(original);
-            return explicit.get(original)==Decision.ALLOW;
+            var grants=explicit;
+            return grants.owner()==delegate && grants.values().get(original)==Decision.ALLOW;
         }
         String node=api.host.permissionName(original);
         if (!checking.add(node)) return false;
@@ -248,22 +272,22 @@ final class SenderView {
             case "hasPermission": return hasPermission(a[0]);
             case "isPermissionSet": {
                 api.owner();
+                if (!connected) return false;
                 String node=api.host.permissionName(key(a[0]));
                 return (id!=null && (api.runtime.explicitPermission(id,node)!=Decision.UNSET || api.host.forgeNode(node))) ||
                         permissions().isPermissionSet(node);
             }
             case "addAttachment": {
                 api.owner();
-                PermissionAttachment attachment=(PermissionAttachment)PluginAccess.invoke(permissions(),m,a);
-                if (attachment!=null) attachments.add(attachment);
+                var current=permissions();
+                PermissionAttachment attachment=(PermissionAttachment)PluginAccess.invoke(current,m,a);
+                if (attachment!=null) attachments.put(attachment,current);
                 indexAttachments();
                 return attachment;
             }
             case "removeAttachment":
                 api.owner();
-                permissions().removeAttachment((PermissionAttachment)a[0]);
-                attachments.remove(a[0]);
-                indexAttachments();
+                removeAttachment((PermissionAttachment)a[0]);
                 return null;
             case "recalculatePermissions": api.owner();recalculate();return null;
             case "getEffectivePermissions": api.owner();return permissions().getEffectivePermissions();

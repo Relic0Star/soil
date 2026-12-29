@@ -1,11 +1,13 @@
-# Soil Plugin Bridge 0.1.4
+# Soil Plugin Bridge 0.1.5 开发快照
+
+> 这份源码搭配 Soil 0.5.9-dev O，尚未发布。GitHub 已发布的空服为 Soil 0.5.8，内含兼容层 0.1.4。开发快照已通过[六组离线 Java 测试](TESTING.md)，共 371 项。本轮实服验证范围见[开发进度](../docs/PROGRESS.md)。
 
 适用于 **Minecraft 1.20.1、Forge 47.4.32、JDK 17 专用服**。从空 Forge 安装开始。模组照常放在 `mods/`，兼容的 Bukkit、Spigot 和 Paper 插件放在 `plugins/`。此模块可选，默认不修改原版服务端文件、Forge 权限处理器或 RegionForge 的并行审查策略。
 
 **实验版，请在空服或存档副本验证后使用。** 现有实现覆盖一部分插件 API，仍有不支持的方法。不要仅凭启动成功判断领地、权限、经济、反作弊或物品保护是否生效。
 
 - [EssentialsX、AuthMe 与 CMILib](COMMON.md) 给出六插件和八插件预设、手动部署、重启验收及已知限制。CMI 本体尚未实测。
-- [0.1.4 离线报告](../docs/PLUGINS.html)展示各组合、两份全新账号库的 24 客户端响应与每轮 tick 样本。
+- [0.1.4 历史实服报告](../docs/PLUGINS.html)展示各组合、两份全新账号库的 24 客户端响应与每轮 tick 样本。
 - [0.1.4 匿名实服记录](common-results.json)列出版本、构建摘要、重启、拒绝启动和并发客户端测试。
 - [权限和双向通信](INTEROP.md)介绍配置、调用示例、线程和失效规则。
 - [SoilWhere 示例](examples/where/README.md)包含能实际运行的命令插件和配套 Forge 模组，可用 `/soilwhere` 检查双向请求和撤权。
@@ -20,7 +22,7 @@
 
 ## 安装
 
-[GitHub 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.8)已包含待启用的 Forge 兼容模块，`plugins/` 为空。服主自行放入可信插件后运行 `start.bat` 或 `sh start.sh`。启动器只补齐运行库，再把桥接模组从 `soil-libs/bridge/` 移入 `mods/`。删除最后一个插件不会自动移除桥接模组。还原步骤见包内 `开服说明.txt`。已有 Forge 服请先停服并备份，勿覆盖旧目录。
+[GitHub 上的 Soil v0.5.8 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.8)已包含待启用的 0.1.4 兼容模块，`plugins/` 为空。服主自行放入可信插件后运行 `start.bat` 或 `sh start.sh`。启动器只补齐运行库，再把桥接模组从 `soil-libs/bridge/` 移入 `mods/`。删除最后一个插件不会自动移除桥接模组。还原步骤见包内 `开服说明.txt`。已有 Forge 服请先停服并备份，勿覆盖旧目录。
 
 ### 从源码构建的安装工具
 
@@ -48,12 +50,12 @@ java -jar plugin-bridge/build/soil-plugins-installer.jar /srv/minecraft
 
 已有安装器时只需执行第二条命令。默认通过 HTTPS 获取锁定的运行依赖。离线目标可在服务端目录参数后再指定一份完整的 `plugin-bridge/downloads` 缓存。安装器会检查文件名和 SHA-256，遇到不一致的已有文件会中止。重新安装同一版可以补回缺失文件。升级前把旧版桥接模组和旧 `soil-libs/` 移到备份目录，勿将新旧版本混放。
 
-3. 检查目录结构。`plugins/` 下直接放插件 JAR。不要把同一插件的 Forge 版和 Bukkit 版同时装入，也不要把 Bukkit API、开发包或任何 `test-*.jar` 装入正式服。
+3. 检查目录结构。下列文件名对应自行构建的开发快照。`plugins/` 下直接放插件 JAR。不要把同一插件的 Forge 版和 Bukkit 版同时装入，也不要把 Bukkit API、开发包或任何 `test-*.jar` 装入正式服。
 
 ```text
 mods/
-  regionforge-1.20.1-0.5.8.jar     使用 Soil 区域调度时安装
-  soil-plugins-1.20.1-0.1.4.jar    桥接模组
+  regionforge-1.20.1-0.5.9.jar     使用 Soil 区域调度时安装
+  soil-plugins-1.20.1-0.1.5.jar    桥接模组
 soil-libs/                          安装器管理的运行库
 plugins/                            服主自行选择的可信插件
 config/
@@ -68,9 +70,11 @@ config/
 
 不改设置时保留当前 Forge 处理器。Bukkit 可以查询注册过的无动态上下文布尔节点。插件描述文件、命令权限及附加清单里声明的合格权限会以 `soilplugins.bukkit.` 前缀注册到 Forge。若希望 LuckPerms、Bukkit 附件等还能控制普通模组已有的布尔权限，需要在停服后为该存档选择 `soilplugins:bridge`。请先看[冲突处理和配置示例](INTEROP.md)。一个存档同时只能选择一个 Forge 权限处理器。
 
+0.1.5 在权限插件切换委托时，会在服务端线程重新读取当前附件。插件停用或玩家离线时会清理相关附件。后台任务应通过 `hasPermissionAsync` 查询，执行时按 UUID 检查当时在线的玩家。涉及原会话的操作还要复核玩家连接。详见[权限判定细节](INTEROP.md#权限判定细节)。
+
 ## 可选的 WorldEdit 支持
 
-只为验证过的 [WorldEdit Bukkit 7.2.20](https://modrinth.com/plugin/worldedit/version/DfjpjdP5) 提供实验适配器。安装器不会安装 WorldEdit。将该版原始插件放入 `plugins/`，在服务端 `user_jvm_args.txt` 中另起一行加入以下开关，随后重启。
+只为此前验证过的 [WorldEdit Bukkit 7.2.20](https://modrinth.com/plugin/worldedit/version/DfjpjdP5) 提供实验适配器。安装器不会安装 WorldEdit。将该版原始插件放入 `plugins/`，在服务端 `user_jvm_args.txt` 中另起一行加入以下开关，随后重启。
 
 ```text
 -Dworldedit.bukkit.adapter=dev.soil.worldedit.SoilAdapter
@@ -78,7 +82,7 @@ config/
 
 检查日志是否出现 `Using dev.soil.worldedit.SoilAdapter as the Bukkit adapter`。只有插件名称、显式开关和原文件摘要全部匹配时，桥接层才向这个插件提供适配器。禁止在缺少适配器时绕过 WorldEdit 自己的编辑保护。
 
-已验证加载范围内的原版方块编辑和带物品箱子的撤销。不要用它编辑含模组方块、Forge 能力数据、复杂实体或未加载区块的选区。被拒绝的单个方块不会把之前成功编辑的其他方块一起回滚。跨服粘贴、实体复制、客户端假方块与自定义生物群系没有通过验证。
+此前的实服验证覆盖了已加载范围内的原版方块编辑和带物品箱子的撤销。不要用它编辑含模组方块、Forge 能力数据、复杂实体或未加载区块的选区。被拒绝的单个方块不会把之前成功编辑的其他方块一起回滚。跨服粘贴、实体复制、客户端假方块与自定义生物群系没有通过验证。
 
 ## 兼容范围
 
@@ -86,26 +90,37 @@ config/
 | --- | --- |
 | 加载和依赖 | 支持常见 `plugin.yml`、部分 `paper-plugin.yml`、启动顺序、显式类路径依赖和基础 Paper bootstrap。拒绝自定义加载器、自动远程库解析和超出版本范围的插件。没有旧版材料字节码转换 |
 | 命令和事件 | 包括权限检查、别名、补全、玩家命令改写和取消、登录前检查、进入退出、游戏模式、插件发起的传送，以及部分方块放置与破坏事件。没有覆盖所有原版、模组和插件操作 |
-| 聊天 | Bukkit 与 Paper 可以改写消息内容或取消。原消息仍由 Minecraft 处理过滤和投递。Forge 事件未提供签名，Paper 侧拿到系统消息视图。遇到自定义收件人或渲染器时阻止投递并记录提示 |
+| 聊天 | Bukkit 与 Paper 可以改写消息内容或取消。原消息仍由 Minecraft 处理过滤和投递。Forge 事件未提供签名，Paper 侧拿到系统消息视图。支持限制玩家收件人和逐人渲染，具体限制见下文 |
 | 世界和物品 | 支持部分世界、区块、方块状态和在线玩家背包接口。无对应 Bukkit 材料的模组内容交给 Forge，不能依靠 Bukkit 事件完整保护。单个物品的原有 NBT 在支持的修改中保留 |
-| 服务和权限 | 覆盖服务注册、部分 Vault 对接、Bukkit 权限附件和已测试版本的 LuckPerms。Forge 布尔权限可以映射，整数和动态上下文由原处理器或原节点逻辑计算 |
+| 服务和权限 | 覆盖服务注册、部分 Vault 对接、Bukkit 权限附件和[历史记录](COMMON.md)所列版本的 LuckPerms。Forge 布尔权限可以映射，整数和动态上下文由原处理器或原节点逻辑计算 |
 | API 边界 | 没有完整 CraftBukkit、NMS 或 Paper 实现。依赖特定内部字段、协议、世界生成、GUI、跨版本反射或私有服务端补丁的插件可能失败 |
 
 同步任务及 Paper 的全局、区域、实体调度回调都在 Forge 服务端线程执行。后台插件任务有独立工作池。需要区域并行时，让模组提交只处理脱离世界的数据的 [RegionScheduler 任务](../docs/API.md)，再通过[异步回复](INTEROP.md)交还结果。不要将实时世界对象传给工作线程。添加模组可能触发 `dimensions=unreviewed-mods` 等保护，执行 `regionforge compat` 检查。不要为提升显示的并发数批量信任未知模组。
 
+## 聊天收件人与显示内容
+
+以下为 0.1.5 开发快照的行为。插件未改动聊天或仅读取收件人集合时，消息沿用原版广播。Bukkit 先筛选玩家，Paper 的 `viewers()` 可继续缩小范围。Bukkit 显式筛选后，即使只有发送者在线、筛选前后人数相同，控制台也不会自动收到副本。Paper 单独筛选时，仍需显式移除不应收到消息的控制台。
+
+定向投递只接受这次广播中的原生玩家连接和获准的控制台。加入范围外的玩家或未知 `Audience` 会取消整条消息。投递前再次核对连接，等待期间掉线后用相同 UUID 重连的玩家收不到发往旧连接的定向内容。
+
+- 可以用 Paper 的 [ChatRenderer](https://jd.papermc.io/paper/1.20.1/io/papermc/paper/chat/ChatRenderer.html) 为不同收件人生成不同的显示内容。Forge 事件本身没有提供玩家签名，Paper 侧拿到系统消息视图。实际投递仍走原版玩家聊天和过滤流程。收件人需要原版过滤且消息含过滤标记时，使用原版过滤后的正文，跳过该收件人的自定义显示内容。
+- Bukkit 正文为 `null` 或超过 65,535 个 UTF-16 代码单元时，在进入 Paper 事件前取消。自定义 Bukkit 格式模板最多 4,096 个代码单元，格式化结果最多 16,384 个。改写后的正文、显示名或每份渲染结果的 JSON 各限 65,535 个代码单元，一条消息合计最多 1 MiB UTF-8 数据。
+- 逐人渲染在投递前完成。渲染器抛出异常、返回 `null` 或结果超限时取消整条消息，不回退到公开广播。同类警告仅在首次发生时记录。自定义 `Audience`、第三方代理连接、完整签名接口或特定异步线程语义仍需单独验证。
+- [复测步骤](TESTING.md#聊天收件人与重连)区分离线断言和实服检查。使用 EssentialsXChat 时，请另测昵称、颜色、前缀和禁言，并分别核对收件人、旁观者与控制台的实际输出。
+
 ## 异步区块与玩家传送
 
-兼容层 0.1.4 可处理部分 Paper `World.getChunkAtAsync` 与 `Player.teleportAsync` 调用。区块未就绪时先返回 future。请用后续回调接收结果，避免在服务端主线程上用 `join()` 或 `get()` 等待。已加载的区块可能立即完成。
+兼容层 0.1.5 延续了 0.1.4 对部分 Paper `World.getChunkAtAsync` 与 `Player.teleportAsync` 调用的支持。区块未就绪时先返回 future。请用后续回调接收结果，避免在服务端主线程上用 `join()` 或 `get()` 等待。已加载的区块可能立即完成。
 
 - `generate=false` 请求会先查已加载的区块，再通过原版存储工作线程检查保存记录。只有坐标相符、状态为 `minecraft:full` 的现有区块才会申请加载。缺失或不完整时返回 `null`。同一时间有其他调用明确允许生成时，两者可以共享结果。紧急参数不保证插队。
 - 同维度、同坐标、同类请求可共用一次加载。每个调用者持有自己的 future，取消一份不影响其他调用者。本功能至多接纳 128 份未结请求，每刻最多启动一次新加载和一次存储查询，各自至多两个同时进行。队列已满时请求会异常完成，等待上限为 600 刻。
 - 异步传送会复制目标坐标，准备完成后在主线程触发一次传送事件。若监听器改写目标区块或维度，会先准备新地点。事件取消或玩家会话已改变时不会执行传送。准备完成后，普通加载票据保留 2 刻，传送票据保留 40 刻，随后交回原版。
-- 本轮实服测试覆盖了区块共享、单独取消、目标改写、监听器取消、存档重启和未生成区块检查。不会授予异步线程直接读写世界的权限。其他实体类型、外部插件自带调度器及直接调用服务端内部类仍需单独验证。
+- [0.1.4 的实服记录](common-results.json)覆盖了区块共享、单独取消、目标改写、监听器取消、存档重启和未生成区块检查。不会授予异步线程直接读写世界的权限。其他实体类型、外部插件自带调度器及直接调用服务端内部类仍需单独验证。
 
 ## 运行维护
 
 插件和模组都是拥有服务端进程权限的可信 Java 代码。类加载器隔离和端点名称不能阻止恶意插件。默认在加载未签名插件时跟踪常见 `Executors` 和 `Timer` 工厂创建的资源，停用时尝试回收，磁盘插件 JAR 保持原样。需要排查冲突时可设置 `-Dsoil.plugins.unmanagedExecutors=true`，这会让插件自行承担相关线程的退出。自建线程、签名包和不受支持的线程池仍由插件负责。
 
-**关服时留意权限更新。** 40 人农场测试中，Forge 版 LuckPerms 曾在保存完成后报告工作线程超时。请先停止接入，待 `list` 确认无人后执行 `save-all flush`。若已选装 SoilQuietStop，确认保存完成后可用 `soilquietstop start`。等待期间可以 `soilquietstop cancel`，观察到新登录也会自动取消。它不会截获 `stop`，不替代备份和日志检查。
+**关服时留意权限更新。** [0.1.1 的 40 人农场测试](VALIDATION.md)中，Forge 版 LuckPerms 曾在保存完成后报告工作线程超时。请先停止接入，待 `list` 确认无人后执行 `save-all flush`。若已选装 SoilQuietStop，确认保存完成后可用 `soilquietstop start`。等待期间可以 `soilquietstop cancel`，观察到新登录也会自动取消。它不会截获 `stop`，不替代备份和日志检查。
 
 撤回兼容层前，先停服并确认替代认证方案已生效，再把曾改成 `soilplugins:bridge` 的存档权限配置恢复为此前的处理器。备份后移出 `mods/soil-plugins-*.jar`、`soil-libs/` 和依赖桥接 API 的模组。移除可选 JVM 开关，保留插件数据备份。原服务器和安装器都不会自动恢复世界数据。

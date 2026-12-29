@@ -1,8 +1,10 @@
-# 构建和复现 0.5.8
+# 构建和复现 0.5.9-dev O
 
-> 仓库已附 0.5.8 的 132 组集成测试摘要和 5 组附加验证。执行 `node tools/Results.mjs --check` 可离线核对核心结果。修改服务端或更新测试版本后需重新运行相应验证，旧记录仅适用于原有构建。
+公开发行版仍为 [v0.5.8](https://github.com/Relic0Star/soil/releases/tag/v0.5.8)。构建 O 的完整计划包括 44 个隔离目录上的 147 组核心场景、另行执行的 5 组附加验证，以及独立的 27 个插件测试目录。完整回归尚未跑齐。本轮实际进度和构建摘要见[开发进度](PROGRESS.md)。
 
-玩家与权限实测记录在 `plugin-bridge/test-results.json`。用 `node tools/PlayerReport.mjs --check` 复核公开的[玩家负载图表](PLAYERS.html)及全部组合，`--write` 重新生成页面。复现步骤见[插件实服测试](../plugin-bridge/TESTING.md)。
+`node tools/Results.mjs --check-snapshot` 固定读取 `docs/results/v0.5.9-o.json`，只接受前缀 `r59o`。它核对核心、探针和安装工具的摘要，以及 15 组存储、3 组方块页和 7 组 Forge 兼容场景，共 25 组。O 的核心 SHA-256 为 `e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234`。没有完整快照时，先用 `node tools/Results.mjs --partial .work r59o` 查看本地已完成的记录。快照检查不启动服务端，也不生成正式发布索引。
+
+玩家与权限历史记录在 `plugin-bridge/test-results.json`。用 `node tools/PlayerReport.mjs --check` 复核[玩家负载图表](PLAYERS.html)，`--write` 重新生成页面。记录只适用于原有构建。复现步骤见[插件实服测试](../plugin-bridge/TESTING.md)。
 
 ## 从空 Forge 服务端编译
 
@@ -28,14 +30,14 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.8-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.8.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.9-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.9.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
 
 ## 独立测试环境
 
-使用 Node.js 20 或更高版本。客户端与存档审计使用锁定版本的 `minecraft-protocol` 和 `prismarine-nbt`。测试套件不会打开生产服，所有安装必须带有 `.regionforge-test-only` 标记。请为多个独立运行库和存档预留足够的磁盘空间。完整套件会进行多次 Java 启动、重启及真实地形生成。
+使用 Node.js 22 或更高版本。客户端与存档审计使用锁定版本的 `minecraft-protocol` 和 `prismarine-nbt`。测试套件不会打开生产服，所有安装必须带有 `.regionforge-test-only` 标记。请为多个独立运行库和存档预留足够的磁盘空间。完整套件会进行多次 Java 启动、重启及真实地形生成。下表列出完整核心套件的 44 个目录。只做定向复测时，可按下文对应关系仅准备所需目录。
 
 ```powershell
 npm ci --prefix test/integration --ignore-scripts
@@ -48,10 +50,13 @@ $profiles = [ordered]@{
   "v2-noentity" = "noentity"
   "v2-nosections" = "nosections"
   "v2-nopage" = "nopages"
-"v2-pagefifo" = "pagefifo"
-"v2-pagebig" = "pagebig"
+  "v2-pagefifo" = "pagefifo"
+  "v2-pagebig" = "pagebig"
   "v2-noprepare" = "noprepare"
   "v2-directread" = "directread"
+  "v2-native" = "native-storage"
+  "v2-uniform" = "uniform-only"
+  "v2-mixed" = "mixed-only"
   "v2-noheights" = "noheights"
   "v2-nocount" = "nocount"
   "v2-nodry" = "nodry"
@@ -62,9 +67,9 @@ $profiles = [ordered]@{
   "v2-nofluid" = "nofluid"
   "v2-nowalk" = "nowalk"
   "v2-nospawn" = "nospawn"
-"v2-nocap" = "nocap"
-"v2-capsserial" = "capsserial"
-"v2-notables" = "notables"
+  "v2-nocap" = "nocap"
+  "v2-capsserial" = "capsserial"
+  "v2-notables" = "notables"
   "v2-noview" = "noview"
   "v2-immediate" = "immediate"
   "packet-on" = "packets"
@@ -91,7 +96,7 @@ foreach ($name in $profiles.Keys) {
 
 `prepare.mjs` 仅在新目录创建环境，按清单复制指定运行库和模板，保留 `eula=false`。请先阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)，同意后在自己准备运行的测试目录中设置 `eula=true`。套件不会更改这一选择。
 
-`clean` 不带模组。`v2-main` 和 `v2-launch` 只装本项目，后者单独保留正式启动配置。`v2-api` 和 `v2-probe` 加入同一测试模组，前者保持默认保护，后者只信任测试模组，并显式设置 4 条区域线程和 4 个实体的最低门槛。另四个目录由 `mods.json` 与 `create.json` 固定下载来源、版本、大小及摘要。`trusted` 变体只用在这些可丢弃的测试世界，不构成通用兼容名单。
+`clean` 不带模组。`v2-main` 和 `v2-launch` 只装本项目，后者单独保留正式启动配置。`v2-api` 和 `v2-probe` 加入同一测试模组，前者保持默认保护，后者只信任测试模组，并显式设置 4 条区域线程和 4 个实体的最低门槛。需要其他模组的目录按方案使用 `mods.json` 或同时使用 `create.json`，固定下载来源、版本、大小及摘要。`trusted` 变体只用在这些可丢弃的测试世界，不构成通用兼容名单。
 
 ## 执行回归
 
@@ -101,7 +106,7 @@ foreach ($name in $profiles.Keys) {
 
 `ClockDrainTest` 使用真实的独立时钟和合成的严重错误，核对每轮接收与完成预算、回调重入、取消、关停后重新启用、错误通知和剩余队列顺序。测试中的等待只在驱动程序内执行。框架不会在服务端线程等待独立时钟提交结果。
 
-套件共 132 组。对照用例修改配置前会在已标记测试目录中保存原始字节及两份摘要。若中断后仍有 `.test-policy.pending.json`，请先确认该测试服已经停止，再运行 `node tools/RestoreTestPolicy.mjs <该测试目录>`。当前内容不匹配时保留备份并拒绝覆盖。启动前还会核验玩家名单文件的格式，损坏时应从已知良好的测试备份恢复。工具不会自动清空名单。
+完整套件计划运行 147 组。对照用例修改配置前会在已标记测试目录中保存原始字节及两份摘要。若中断后仍有 `.test-policy.pending.json`，请先确认该测试服已经停止，再运行 `node tools/RestoreTestPolicy.mjs <该测试目录>`。当前内容不匹配时保留备份并拒绝覆盖。启动前还会核验玩家名单文件的格式，损坏时应从已知良好的测试备份恢复。工具不会自动清空名单。
 
 若子进程遭信号中止、启动失败、JVM 无法分配本机内存或返回 Windows 异常状态，套件停止启动下一组并保留通过记录。先归档未完成用例的测试世界、日志和残留结果，再用同一前缀继续。续跑核对构建、探针、用例参数和结果摘要。普通断言失败仍会运行其余用例。用 `node tools/CheckSuite.mjs` 可在 build 下用模拟子进程验证中断和续跑，不启动游戏。`modes` 和 `modes-create` 通过任务结束回调再次执行 `regionforge auto`，核对关闭期间仍可查看状态、嵌套切换失败、旧任务不写回，并确认恢复后新任务各自只提交一次。另用测试模组让主线程暂缓轮询，取消已进入第一步的任务，并确认同一个桶上的对照任务仍能推进四步。
 
@@ -137,6 +142,8 @@ foreach ($name in $profiles.Keys) {
 
 `steps`、`steps-immediate` 和 `steps-guard` 在 4 处使用真实的 Forge 生物更新，主动调用原版脚步方法。12 只可发声的牛各触发 16 对效果和 2 次单项效果，4 只静音牛各触发 17 次 STEP。区域线程最少应交接 284 次，分开处理则至少需要 476 次。另测空气、无效果、事件取消、safe、off 和重新开启。未信任的探针必须留在世界线程。逐次唤醒对照单独关闭 `owner-batching`。两个并行版本均核对请求总数与独占轮次。
 
+O 在 `BlockPageMixin` 中让新建页复用本次原版解码结果。只有所有者能为原版方块容器建页，并在冷读时清理已淘汰的引用。读取前固定当前页数组，写入造成的失效不会让迟到的结果填入新页。页未就绪、额度用尽或所有者检查失败时沿用原版读取。比较 `regionforge status` 中的 `blockPageCreated`、`blockPageEvicted` 和 `blockPageLimited` 时保留相同的加载路线与写入条件。
+
 `pages-expanded` 以 2,048 页上限重复相同的 640 段扫描，要求有效页数实际超过 512，校验调色板变更、模式切换、重载、重启后再次写入。核心测试 `ExpandedPageTest` 使用 1,024 个区块段的循环访问、两次环绕和延迟写入旧页，另核对每刻探测预算。
 
 `pages-pressure` 和 `pages-fifo` 先彻底清空缓存，再读两个远端区块段。每批对照一个列中的 16 个区块段，同时对比两处热区内的每个方块。40 批扫描 640 段，检查旧页被淘汰、延迟淘汰计数、写入失效和重启。两个用例只改变 `protect-hot-pages`。两者都保留 512 页上限。
@@ -149,27 +156,76 @@ foreach ($name in $profiles.Keys) {
 
 `moving`、`moving-guard` 和 `moving-disabled` 分别检查已信任、默认保护、关闭普通实体时钟三种条件。`v2-noentity` 使用相同的探针，设置 `entity-clocks=false`。`goals`、`goals-guard` 和 `goals-base` 分别用四名协议客户端对照生物的诱饵和攻击选择。
 
-`sim-guard` 在未信任探针的条件下，检查 `safe`、工作线程抛错、`off`、重新启用与主线程提交。`residents` 使用两个回环协议客户端，测量跨区、跨维度、重连、模式切换、营火换料与重启。`utility` 和 `strict-three` 使用相同的三个模组，后者保持严格保护。`additional` 多装一个 Jade 验证组合不匹配，`feature-only` 单独允许探针环境中的营火时钟。所有安装都要使用本次构建的同一份生产 JAR 和测试探针。
+`sim-guard` 在未信任探针的条件下，检查 `safe`、工作线程抛错、`off`、重新启用与主线程提交。`residents` 使用两个回环协议客户端，测量跨区、跨维度、重连、模式切换、营火换料与重启。`utility` 和 `strict-three` 使用相同的三个模组，后者保持严格保护。`additional` 多装一个 Jade 验证组合不匹配，`feature-only` 单独允许探针环境中的营火时钟。需要核心或探针的目录应分别使用同一份生产 JAR 和同一份探针。保持空 Forge 对照目录的 `mods/` 为空。
 
-生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
+### 存储、方块页与 Forge 模组定向复测
+
+`packing`、`arrivals`、`tick-index`、`autosave` 各有三种配置，加上三项独立的编码对照，共 15 项，每项启动两次。后缀指套件的用例名。
+
+| 用例 | 目录 | 对照条件 |
+| --- | --- | --- |
+| 四项无后缀 | `v2-main` | 仅区域核心，默认自动模式 |
+| 四项 `-off` | `v2-native` | `native-storage` 同时关闭[运维表](OPERATIONS.md#批量传送随机刻与存盘)中的六项开关 |
+| 四项 `-guard` | `v2-probe` | 即使已信任测试探针，额外模组仍触发保护 |
+| `packing-base` | `clean` | 空 Forge，提供存档对照 |
+| `packing-uniform` | `v2-uniform` | `uniform-only` 开启单一状态检查，关闭混合编码 |
+| `packing-mixed` | `v2-mixed` | `mixed-only` 关闭单一状态检查，开启混合编码 |
+
+每个编码用例检查 348 个位置，覆盖带属性的单一状态、首尾不同、残留未用编号和 81 项调色板。每次 `save-all flush` 并正常停服后，读取 4 个区块各 24 段，比较 96 段的调色板顺序、属性和长整数数组。两次摘要都须匹配 `tools/storage-cases.mjs` 固定的空 Forge 结果。自动模式和两个单项模式还依次切换 `safe`、`off`、`auto`，分别核对 `active` 与 `encoding`。
+
+- 开启单一状态检查时要求 `uniform > 0` 且 `mixed >= 12`。开启混合编码时要求 `converted >= 12` 且 `compacted >= 8`。从进程启动时就关闭或受到保护的一组计数应为零。模式切换过程中使用累计值。
+- `SectionEncoding.remap` 在更改数组或调用原转换器之前验证全部 4,096 个编号，按首次出现的顺序建表。4 位打包独立判断。仅对主线程上的原版方块状态容器、对应策略和注册表生效，保持原版线程检测。见 `SectionEncodingTest`。
+- `arrivals` 核对四个目标的持票、主动准备去重、到期释放、模式切换和重启清理。`ArrivalHoldsTest` 另查申请中途出错后的回滚与计数。`FlushGroupTest` 覆盖提交故障和通道只写一次，结果按原顺序通知。异步底层写入失败后的重试和关服行为仍需专门验证。
+- `tick-index` 每轮核对 24 次更新、方块和流体回调、抽样复查计数以及 `mismatches=0`。`autosave` 检查暂停、每刻上限和 64 个落盘位置。其取样早于第 1,650 刻，中段及后段预算另见 `SavePacerTest`。
+
+使用新前缀 `r59o`，先按上表准备 15 组存储复测的 6 个目录，再增加 `v2-nopage`，用于关闭方块页缓存的对照。`pages` 和 `pages-pressure` 复用 `v2-main`。新增 7 组 Forge 场景使用下表中的目录，其中 `auto` 也复用 `v2-main`。总共需要 13 个独立目录，对应 25 组定向计划。
+
+| Forge 场景 | 目录 | 核对内容 |
+| --- | --- | --- |
+| `create` | `v2-create` | Create、配套依赖和通用模组组合 |
+| `additional` | `v2-extra` | 额外加入 Jade 后，精确组合应失配 |
+| `auto` | `v2-main` | 仅带区域核心的自动模式对照 |
+| `mods` | `v2-mods` | 通用模组组合的默认保护 |
+| `feature-only` | `v2-scope` | 只为探针放行营火时钟 |
+| `strict-three` | `v2-strict` | 三模组组合使用严格保护 |
+| `utility` | `v2-utility` | 三模组和内嵌依赖按清单精确匹配 |
 
 ```powershell
-node test/integration/suite.mjs .work r58
-node tools/Results.mjs --collect .work r58
+node test/integration/suite.mjs .work r59o packing packing-off packing-guard packing-base packing-uniform packing-mixed arrivals arrivals-off arrivals-guard tick-index tick-index-off tick-index-guard autosave autosave-off autosave-guard
+node test/integration/storage-cases-test.mjs .work r59o
+node test/integration/suite.mjs .work r59o pages pages-pressure pages-off
+node test/integration/suite.mjs .work r59o create additional auto mods feature-only strict-three utility
+node tools/Results.mjs --partial .work r59o
+```
+
+### 完整核心回归与采集
+
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r59o/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。从定向测试继续时只准备尚未创建的目录，保留已通过的记录。
+
+```powershell
+node test/integration/suite.mjs .work r59o
+node tools/Results.mjs --partial .work r59o
+```
+
+确认完整计划的 147 项全部通过，并按下文的实体跟踪与关闭读取优化步骤刷新另外五份结果，再执行正式采集。`--collect` 会改写摘要、索引和图表，须事先保留旧记录。以下命令要求所有结果与同一套二进制匹配。
+
+```powershell
+node tools/Results.mjs --collect .work r59o
 node tools/Results.mjs --check
+node test/integration/storage-cases-test.mjs
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r58/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+只重跑部分用例时，可以为对应项指定单独的前缀。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r58 flight=verify4
+node tools/Results.mjs --collect .work r59o flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r58` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r59o` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -193,11 +249,35 @@ node test/integration/audit.mjs .work/v2-main rf-crossover-inspect6 crossover
 
 `crossover.mjs` 专用于标有 `.regionforge-test-only` 的空白实验目录。它暂时将区域线程设为 2 或 4，关闭实体以外的并行模块，同时固定关闭跟踪、实体元数据索引、生物选目标预筛、区块段查询、落点优先和快速压缩。完成后恢复原配置。每组预热两次，随后在原进程和原存档中切换 `off` 与 `auto`，分别以 01101001、10010110 为窗口顺序，1 表示并行。每个窗口都记录 Forge 的整服平均时间、最近一百刻的分位数、区域工作量与动物数量。
 
-`tools/Results.mjs --collect` 要求完整结果及相符的构建摘要。它会重新扫描所有熔炉压力测试存档，逐台核对物品和进度。仅收录机器可读摘要，不收录整个控制台、世界、第三方二进制或个人目录。`--check` 可以仅用源码包内的结果重算并核验离线图表和验证记录的测量表。测量说明见 [VALIDATION.md](VALIDATION.md)。
+`tools/Results.mjs --collect` 要求完整结果及相符的构建摘要。它会重新扫描所有熔炉压力测试存档，逐台核对物品和进度。仅收录机器可读摘要，不收录整个控制台、世界、第三方二进制或个人目录。完整采集后，`--check` 可以用对应版本的结果重算并核验离线图表和验证记录的测量表。测量说明见 [VALIDATION.md](VALIDATION.md)。
+
+## 0.5.9 普通地形和存档检查
+
+[实服记录](SERVER-TESTING.md)和[离线图表](E5.html)对应 `docs/results/v0.5.9/travel.json` 中截至开发构建 J 的 32 轮历史数据，包含多个对照构建。此处没有 O 的 60 人性能结论。历史数据的摘要独立于后续核心集成索引。离线复核使用以下命令。
+
+```sh
+node tools/FieldResults.mjs --check
+node test/integration/storage-proof-test.mjs
+node test/integration/experiment-proof-test.mjs
+node test/integration/field-proof-test.mjs
+node test/integration/crowd-terrain-test.mjs
+```
+
+`FieldResults.mjs --inspect <目录>` 重新读取原始记录、独立停服盘点和适用的区域文件扫描结果，与公开摘要逐项核对。`--collect <目录>` 仅用于重建这份历史记录，还需要原 J 核心。O 的新测量请另用新标签和独立目录保存。公开文件不含原始世界、完整日志、测试账号或网络地址。
 
 ## 目的地和玩家移动复测
 
-[实服操作与结果](SERVER-TESTING.md)包含 40 人短测和 60 人长测。`prepare` 模式会逐一检查实际加载状态，清理临时票据后才开始搭建农场。另可在只装本轮核心的独立测试目录运行 `node test/integration/destinations.mjs .work/v2-main prepcheck`，用两次启动检查负坐标、世界边界、队列上限、切换模式和已有的原版常加载票据。请使用未出现过的测试名。
+新测量使用仅有本轮核心的隔离目录。保留测试标记和已自行确认的 EULA，核心摘要须与本地构建一致。开始前模板须为 `online-mode=true`、`enable-rcon=false`、`server-ip=127.0.0.1` 和 `server-port=25565`，插件及管理员列表为空。脚本仅在回环地址测试临时离线客户端，结束后恢复模板。每次用新标签。先在 4/4 视距和模拟距离下做短测，再按机器容量安排 6/6 长测。
+
+```sh
+node test/integration/destinations.mjs .work/v2-main prepcheck
+node test/integration/server-crowd.mjs .work/v2-main ocheck4 auto prepare 8 4 soak normal4
+node test/integration/server-crowd.mjs .work/v2-main oworld6 auto prepare 60 120 soak normal6
+```
+
+`destinations.mjs` 用两次启动检查负坐标、世界边界、队列上限、模式切换和原版常加载票据。`prepare` 模式逐一确认加载状态，清理临时票据后搭建农场。分别记录活动窗口、退出、强制存盘和停服时间，停服后核对存档。多人脚本只提取 `uniform` 和 `mixed` 两个编码计数，混合编码须另用上面的独立用例验证。
+
+[0.5.8 的 40 人短测和 60 人长测](SERVER-TESTING-058.md)由 `TravelResults.mjs` 和 [TRAVEL.html](TRAVEL.html) 保留。`travel-proof-test.mjs` 默认读取 0.5.9 的历史数据。
 
 ```sh
 node tools/TravelResults.mjs --check
@@ -207,33 +287,43 @@ node test/integration/disconnect-test.mjs
 node plugin-bridge/test/farm-test.mjs
 ```
 
-公开文件 `docs/results/v0.5.8/travel.json` 保留指标、逐窗口数据和校验值。`--check` 核对本版核心摘要、场景、时间顺序、连续覆盖、停服盘点计数及重算的统计值，并逐字比对生成的[离线图表](TRAVEL.html)。公开数据无法替代对原始存档的独立检查。`--collect <目录>` 仅用于同时持有 12 份指定标签的原始记录、匹配的停服盘点证据和构建文件时再生成摘要。完整日志、客户端身份和存档留在本地。用 `node test/integration/crowd-audit-test.mjs <停服测试根目录> <标签>` 对实际存档重算，再验证篡改后的记录会被拒绝。
+历史文件 `docs/results/v0.5.8/travel.json` 保留指标、逐窗口数据和校验值。`--check` 核对历史核心摘要、场景、时间顺序、连续覆盖、停服盘点计数及重算的统计值，并逐字比对生成的[离线图表](TRAVEL.html)。公开数据无法替代对原始存档的独立检查。`--collect <目录>` 仅用于同时持有 12 份指定标签的原始记录、匹配的停服盘点证据和构建文件时再生成摘要。完整日志、客户端身份和存档留在本地。用 `node test/integration/crowd-audit-test.mjs <停服测试根目录> <标签>` 对实际存档重算，再验证篡改后的记录会被拒绝。
 
 ## 独立的实体跟踪回归
 
 从 0.5.4 起，单个玩家的实体跟踪更新省去了可取消的入口回调。四个调用点先做保守的水平视距检查。位掩码只用于确认该玩家尚未配对，哈希碰撞会交给原有代码复查。水平距离恰好等于视距、缺少连接或位置数据异常时都进入原逻辑。视距检查关闭或有其他模组时直接执行原方法。调用点的注入为可选，遇到优先级更高的改写时让出。
 
-每次使用带有测试标记的新目录或全新的测试编号。关服后先备份配置。空 Forge 和默认自动模式可直接运行下面两条命令。
+四组实体跟踪与下节的区域读取合计 5 组附加验证，单独执行。空 Forge 和自动模式复用 `clean` 与 `v2-main`。另外创建两个新目录。下列配置只适用于刚准备好、尚未启动的测试副本，`utility-strict` 会装入 Clumps、FerriteCore 和 ModernFix 并保留空信任名单。
+
+```powershell
+node test/integration/prepare.mjs $base .work/v2-trackoff auto
+node test/integration/prepare.mjs $base .work/v2-trackguard utility-strict
+Set-Content -LiteralPath .work/v2-trackoff/config/regionforge.properties -Value 'fast-tracking=false','entity-data-index=false' -Encoding ascii
+```
+
+按前文流程确认新目录的 EULA，确保所用编号在对应目录中未出现过，再逐项运行。
 
 ```powershell
 node test/integration/tracking.mjs .work/clean track1 baseline
 node test/integration/tracking.mjs .work/v2-main track2 auto
+node test/integration/tracking.mjs .work/v2-trackoff track3 disabled
+node test/integration/tracking.mjs .work/v2-trackguard track4 guard
 ```
 
-另建两份 `auto` 测试目录。在第一份的 `config/regionforge.properties` 中将 `fast-tracking` 和 `entity-data-index` 均改为 `false`，用 `disabled` 模式复测。在第二份的 `mods/` 加入 Clumps、FerriteCore 和 ModernFix，保留空信任名单，用 `guard` 模式复测。客户端用坐标和实际收到的生成、移除包验证可见性。另比较一只牛的生命值、发光标记和客户端收到的实体元数据，覆盖切换 safe、off、auto 后的连续更新。结果位于各自的 `test-results/rf-tracking-<编号>.json`，启动时使用本地临时端口，结束后恢复原有 `server.properties`。
+客户端用坐标和实际收到的生成、移除包验证可见性，另比较牛的生命值、发光标记和客户端收到的实体元数据。自动模式还覆盖切换 `safe`、`off`、`auto` 后的连续更新。脚本使用本地临时端口，结束后恢复原 `server.properties`。核对各目录中的 `test-results/rf-tracking-<编号>.json`，按上面的顺序分别存为 `docs/results/v0.5.9/tracking/` 下的 `baseline.json`、`auto.json`、`disabled.json` 和 `guard.json`。
 
 ## 区域读取回归
 
 `village` 和 `village-guard` 除了工作站绑定与重启，还让同一个村民在远处独立的堆肥桶上连续完成 24 次申请与释放。记录刚创建的区段、占用区段及相距两段的位置，确认距离结果、票据和回调线程均与原版一致。新测试覆盖图变化后的首次读取与同一次回调内的后续读取。两组都要求 `graphErrors=0`。
 
-另建 `probe` 测试目录，关闭两项优化后重复相同操作。按前文流程确认隔离副本的 EULA 后执行下面的命令。
+用 `node test/integration/prepare.mjs $base .work/v2-offread probe` 新建测试目录，按前文流程确认副本的 EULA 后执行下面的命令。只追加一次设置。
 
 ```powershell
 Add-Content -LiteralPath .work/v2-offread/config/regionforge.properties -Value 'settled-poi-reads=false','lease-chunk-cache=false' -Encoding ascii
 node test/integration/village.mjs .work/v2-offread t27-off probe --owner-reads --uncached
 ```
 
-关闭读取优化时仍要求区域线程执行该测试，两个读取路径的新增计数应保持为零。复测后使用该目录下的 `test-results/rf-village-t27-off.json` 更新 `docs/results/reads-disabled.json`。独立的实体跟踪复测结果分别保存在 `docs/results/tracking/` 下，以模式命名。
+关闭读取优化时仍要求区域线程执行该测试，两个读取路径的新增计数应保持为零。复测后使用该目录下的 `test-results/rf-village-t27-off.json` 更新 `docs/results/v0.5.9/reads-disabled.json`。独立的实体跟踪复测结果分别保存在 `docs/results/v0.5.9/tracking/` 下，以模式命名。
 
 ## 复测区域分组
 
@@ -299,6 +389,10 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 
 ## 实现边界
 
+- `BootMixins` 读取 Forge 启动清单。基础 ID 为 `minecraft`、`forge`、`regionforge`。出现额外 ID 时，73 个服务端 Mixin 中有 22 个无需注入，保留 51 个。清单暂不可用时沿用原注入计划。启动后还要复核实际模组集合及方块页、追踪接口。`trusted-mods` 和单项审查不会重新开启这些仅限基础组合的优化。
+- `LevelTicksMixin` 先检查 `LevelTicks`、外层 `PriorityQueue` 和待执行的 `ArrayDeque` 是否为原版类型，并核对外层比较器身份。`TickPreparation` 仅接受原版 `LevelChunkTicks`、精确的 `PriorityQueue` 和 `ScheduledTick.DRAIN_ORDER`。遇到自定义队列或比较器时保留原队列。`ReadMixin` 提交前和进入 I/O 邮箱后分别核对待写表，只有精确的 `LinkedHashMap` 才走优化路径。已有待写记录的坐标交回原版读取。
+- `RegionReadGuard` 只允许原版区域文件、编码 1 至 3、精确的 `ByteArrayInputStream` 和 `DataInputStream` 组合。真正返回的流还要与打开时标记的实例一致。自定义流、外置数据及未知编码不会交给解码池。详见[只读模组清点与启动检查](OPERATIONS.md#按功能检查模组)。
+
 - `SpawnTableMixin` 在 Forge 已经派发 `LevelEvent.PotentialSpawns`、处理取消分支后，才检查是否需要重建候选表。仅当原表类型和条目类型均为原版，长度、顺序、每一项的对象身份完全相同，才可返回原表。前 128 次另外构建新表，核对总权重与条目。不保留跨事件缓存，不消耗额外的随机数。发生不一致即停用。
 - `tables-off` 单独关闭候选表复用，同时保留本地数量判断。带测试模组的 `caps-guard` 通过 `rfspawntables` 验证 5 次真实 Forge 事件，包括不改动、增加、移除、同权替换和取消。检查访问次数、返回顺序和原列表是否保持原样。
 
@@ -343,22 +437,39 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 
 ### GitHub 单一服务端附件
 
-先构建核心及[可选插件模块](../plugin-bridge/TESTING.md)，运行完整回归并核对 `plugin-bridge/common-results.json`。发布时使用全新输出目录。
+以下是完整发布流程。当前 O 的定向快照不能代替发布前的 147 组核心回归、5 组附加验证和 27 个隔离目录的插件矩阵。先按上文完成核心构建、复测、正式采集与核验，再按[插件测试说明](../plugin-bridge/TESTING.md)构建兼容层并准备全新的测试目录。所有环节须使用同一份待发布的核心和对应的兼容层产物。
+
+```powershell
+.\plugin-bridge\build.ps1 -Forge $base
+node plugin-bridge/test/installer.mjs
+node plugin-bridge/test/common-suite.mjs --prepare .work/compat-059l $base
+```
+
+逐个确认新测试目录的 EULA 后运行 `node plugin-bridge/test/common-suite.mjs --run .work/compat-059l`。复现已收录的同一构建时，直接用 `node plugin-bridge/test/common-report.mjs --inspect .work/compat-059l` 核对。维护者更新构建时，先核对各目录原始结果并备份旧摘要，再执行以下命令。`--record` 会改写 `plugin-bridge/common-results.json`。
+
+```powershell
+node plugin-bridge/test/common-report.mjs --record .work/compat-059l
+node plugin-bridge/test/common-report.mjs --inspect .work/compat-059l
+node tools/PluginReport.mjs --write
+node tools/PluginReport.mjs --check
+```
+
+全部核验通过后，用新输出目录生成公开附件。
 
 ```powershell
 node plugin-bridge/test/common-report.mjs --check --build
-node plugin-bridge/test/server-setup.mjs "D:/Forge-1.20.1"
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.8-server --server-only
-java tools/CheckServer.java dist-v0.5.8-server
+node plugin-bridge/test/server-setup.mjs $base
+java tools/Release.java $base dist-v0.5.9-server --server-only
+java tools/CheckServer.java dist-v0.5.9-server
 ```
 
-`--server-only` 只写出 `Soil-1.20.1-0.5.8-server.zip`。核心、暂存的兼容模块、运行时及启动器须与本次测试记录一致。`CheckServer` 独立检查输出目录、ZIP 清单、初始配置、内部 JAR、运行库清单与摘要。目录中出现多余附件、插件或安装预设都会导致失败。核验后还需从新的解压目录实测 EULA 提示、首次联网安装、空服启动、保存和重启。请勿上传下列开发用输出。
+`--server-only` 只写出 `Soil-1.20.1-0.5.9-server.zip`。插件目录保持为空，初始 `eula=false`。核心、暂存的兼容模块、运行时及启动器须与本次测试记录一致。`CheckServer` 独立检查输出目录、ZIP 清单、初始配置、内部 JAR、运行库清单与摘要。目录中出现多余附件、插件或安装预设都会导致失败。核验后还需从新的解压目录实测 EULA 提示、首次联网安装、空服启动、保存和重启。GitHub Release 仅上传通过核验的这一个空服 ZIP。以下开发用输出只留在本地。
 
 ### 本地核心与源码归档
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.8
-java tools/CheckRelease.java dist-v0.5.8
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.9
+java tools/CheckRelease.java dist-v0.5.9
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。
@@ -370,14 +481,14 @@ java tools/CheckRelease.java dist-v0.5.8
 如需同时构建带安装器和示例的开发包，先按本版记录构建核心和[可选插件模块](../plugin-bridge/TESTING.md)，再换一个全新输出目录。该选项会核对核心、兼容层安装器、示例和开发 API 与 `plugin-bridge/common-results.json` 的 SHA-256。自改版请独立复测，避免使用另一份程序的测试记录。
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.8-plugins --plugins
-java tools/CheckRelease.java dist-v0.5.8-plugins
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.9-plugins --plugins
+java tools/CheckRelease.java dist-v0.5.9-plugins
 ```
 
-额外生成 `Soil-1.20.1-0.5.8-plugins-0.1.4.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。`SoilPlaceholders-1.0.0.zip` 单独提供[权限占位符插件](../plugin-bridge/examples/placeholders/README.md)、测试和源码，使用时另装 PlaceholderAPI。`SoilQuietStop-1.0.0.zip` 含[空服关服命令](../plugin-bridge/examples/quietstop/README.md)、测试和源码。这三份示例均为单独选装。两种空服包都可
+额外生成 `Soil-1.20.1-0.5.9-plugins-0.1.5.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。`SoilPlaceholders-1.0.0.zip` 单独提供[权限占位符插件](../plugin-bridge/examples/placeholders/README.md)、测试和源码，使用时另装 PlaceholderAPI。`SoilQuietStop-1.0.0.zip` 含[空服关服命令](../plugin-bridge/examples/quietstop/README.md)、测试和源码。这三份示例均为单独选装。两种空服包都可
 离线阅读权限、通信、版本实测和示例说明。源码及原始摘要等未装入空服的链接指向公开仓库。安装器版空服另增加两份安装脚本、一份说明和安装器。检查程序逐项比较它和原空服包，确保不夹带外部插件、测试模组、运行库、已接受的 EULA 或预先选择的权限处理器。解压后运行 `install-plugins.bat` 或 `sh install-plugins.sh`，校验通过后再按开服说明启动。
 
-`node plugin-bridge/test/common-report.mjs --check --build` 复核 0.1.4 的常用插件记录及本次构建文件。`node tools/PluginReport.mjs --check` 复算[离线插件报告](PLUGINS.html)。协议测试、安装器冲突检查、24 个认证客户端和重启的复现步骤见[兼容层测试](../plugin-bridge/TESTING.md)。
+`node plugin-bridge/test/common-report.mjs --check --build` 复核 0.1.5 的常用插件记录及本次构建文件。`node tools/PluginReport.mjs --check` 复算[离线插件报告](PLUGINS.html)。协议测试、安装器冲突检查、24 个认证客户端和重启的复现步骤见[兼容层测试](../plugin-bridge/TESTING.md)。
 
 `node plugin-bridge/test/concurrent-proof.mjs` 复核两台主机的并发权限与调用记录。`node tools/PlayerReport.mjs --check` 重新计算 24 种视图，并对比 `docs/PLAYERS.html`。更新实测数据后用 `--write` 生成新文件，再运行复核。请保留失败记录和对应的程序摘要。
 维护安装清单使用 `tools/Lock.mjs`，正常编译和开服无须刷新上游清单。不要把 `build/`、`.work/` 或测试服中接受过的 EULA 文件加入发行包。

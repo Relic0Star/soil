@@ -1,5 +1,5 @@
 // A reproducible set of experiments. Paths are relative to the test workspace.
-export function cases(prefix='r58') {
+export function cases(prefix='r59') {
     if (!/^[a-z0-9-]{1,30}$/.test(prefix)) throw Error('Invalid test profile prefix');
     const all=[];
     const add=(id,fixture,script,mode,options=[],audit=null) => {
@@ -12,7 +12,7 @@ export function cases(prefix='r58') {
         }else if(script==='launch'){
             file=world='rf-survival-'+p; args=[p];
         }else{
-            file=world='rf-'+(script==='players'?'clients':script==='compatibility'?'features':script)+'-'+p;
+            file=world='rf-'+(script==='players'?'clients':script==='compatibility'?'features':script==='tick-index'?'tickindex':script)+'-'+p;
             args=[p,...(['isolation','furnaces'].includes(script)?[]:[mode])];
         }
         all.push({id,fixture,script,mode,args:[...args,...options],file,world,audit});
@@ -35,6 +35,13 @@ export function cases(prefix='r58') {
     for(const [id,fixture,mode,n] of [['dispatch-4','v2-main','auto',4],['dispatch-2','v2-main','auto',2],
              ['dispatch-off','v2-main','disabled',4],['dispatch-guard','v2-api','guard',4]])
         add(id,fixture,'crossover',mode,[String(n),'--dispatch'],'crossover');
+    // Packing, arrival tickets, random callbacks and autosave each boot twice.
+    for(const [id,fixture,mode] of [['','v2-main','auto'],['-off','v2-native','disabled'],['-guard','v2-probe','guard']]){
+        for(const script of ['packing','arrivals','tick-index','autosave'])add(script+id,fixture,script,mode);
+    }
+    add('packing-base','clean','packing','baseline');
+    add('packing-uniform','v2-uniform','packing','uniform');
+    add('packing-mixed','v2-mixed','packing','mixed');
     add('cpu','v2-main','cpu','auto');
     add('cpu-guard','v2-api','cpu','guard');
     add('palette','v2-main','palette','auto');

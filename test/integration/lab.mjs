@@ -33,7 +33,7 @@ export function lab(folder, profile, mode, prefix='live', {clients=false,monster
         const n=results.runs.length;
         let port;
         if(clients) {
-            assert.ok(['residents','goals','packets','viewers','spawning','walkers','watch'].includes(prefix));
+            assert.ok(['residents','goals','packets','viewers','spawning','walkers','watch','arrivals','tickindex'].includes(prefix));
             port=await new Promise((resolve,reject)=>{
                 const socket=net.createServer();
                 socket.once('error',reject);
@@ -101,7 +101,7 @@ export function lab(folder, profile, mode, prefix='live', {clients=false,monster
             const list=await batch(['forge mods','gamerule doMobSpawning false','gamerule doWeatherCycle false',
                 'gamerule randomTickSpeed 0','gamerule maxEntityCramming 0','gamerule doFireTick false','gamerule doDaylightCycle false']);
             assert.match(list,/forge \(47\.4\.32\)/);
-            if(mode!=='baseline')assert.match(list,/regionforge \(0\.5\.8\)/);
+            if(mode!=='baseline')assert.match(list,/regionforge \(0\.5\.9\)/);
             record=await fn({batch,until,wait,send,text:()=>output,delay,n,port});
             await batch('save-all flush');
         } finally {

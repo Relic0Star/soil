@@ -8,9 +8,9 @@ import java.util.zip.*;
 /** Independent, offline allowlist for the single public release attachment. */
 class CheckServer {
     static final Path ROOT=Path.of("").toAbsolutePath().normalize();
-    static final String PREFIX="Soil-1.20.1/", ZIP="Soil-1.20.1-0.5.8-server.zip";
-    static final String CORE="regionforge-1.20.1-0.5.8.jar", MOD="soil-plugins-1.20.1-0.1.4.jar";
-    static final String RUNTIME="soil-runtime-1.20.1-0.1.4.jar", SETUP="soil-server-setup.jar";
+    static final String PREFIX="Soil-1.20.1/", ZIP="Soil-1.20.1-0.5.9-server.zip";
+    static final String CORE="regionforge-1.20.1-0.5.9.jar", MOD="soil-plugins-1.20.1-0.1.5.jar";
+    static final String RUNTIME="soil-runtime-1.20.1-0.1.5.jar", SETUP="soil-server-setup.jar";
     static final Map<String,String> JARS=Map.of("mods/"+CORE,CORE,"soil-libs/bridge/"+MOD,MOD,
             "soil-libs/"+RUNTIME,RUNTIME,"regionforge-setup.jar",SETUP);
     static final Set<String> FILES=Set.of("LICENSE","\u5f00\u670d\u8bf4\u660e.txt","eula.txt","server.properties",

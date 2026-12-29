@@ -1,6 +1,7 @@
 package dev.soil.forge;
 
 import dev.soil.contract.Bridge;
+import java.util.concurrent.CompletableFuture;
 import java.util.*;
 import net.minecraft.network.chat.*;
 import net.minecraft.core.registries.Registries;
@@ -27,40 +28,90 @@ public final class PacketHooks {
     static void stop() { current=null; }
     static void enter(ServerPlayer player) {
         var hooks=current;
-        if (hooks!=null && hooks.protect) hooks.sessions.put(player.getUUID(),player.connection);
+        if (hooks!=null) hooks.sessions.put(player.getUUID(),player.connection);
     }
     static boolean leave(ServerPlayer player) {
         var hooks=current;
-        if (hooks==null || !hooks.protect) return true;
+        if (hooks==null) return true;
         var id=player.getUUID();
-        if (!hooks.sessions.remove(id,player.connection)) return false;
+        if (!hooks.sessions.remove(id,player.connection)) return !hooks.protect && !hooks.sessions.containsKey(id);
         hooks.corrections.remove(id);
         return true;
     }
-    private static final ResourceKey<ChatType> FORMATTED=ResourceKey.create(Registries.CHAT_TYPE,
+    static final ResourceKey<ChatType> FORMATTED=ResourceKey.create(Registries.CHAT_TYPE,
             new ResourceLocation("soilplugins","formatted"));
-    public static void broadcast(net.minecraft.server.players.PlayerList players,PlayerChatMessage message,
-            ServerPlayer player,ChatType.Bound type) {
+    // Bind to the exact decorator future already carried through Forge's
+    // chat chain. Identical messages and out-of-order completions cannot
+    // take one another's viewers. No text-keyed queue or timeout is needed.
+    private static final class Prepared extends CompletableFuture<Component> {
+        final PacketHooks owner;
+        final ServerGamePacketListenerImpl source;
+        final Map<UUID,ServerGamePacketListenerImpl> online;
+        final String raw;
+        volatile Bridge.Chat result;
+        Prepared(PacketHooks owner,ServerPlayer player,String raw) {
+            this.owner=owner;
+            source=player.connection;
+            online=Map.copyOf(owner.sessions);
+            this.raw=raw;
+        }
+    }
+    public static CompletableFuture<Component> decorate(ChatDecorator decorator,ServerPlayer player,Component input) {
         var hooks=current;
-        if (hooks!=null && hooks.runtime.primaryChat()) {
-            if (!hooks.host.primary() || hooks.host.server.getPlayerList()!=players ||
-                    players.getPlayer(player.getUUID())!=player || hooks.runtime.locked(player.getUUID())) return;
-            try {
-                var chat=hooks.runtime.chat(player.getUUID(),message.signedContent(),
-                        Component.Serializer.toJson(message.decoratedContent()));
-                if (chat.cancelled()) return;
-                if (chat.message()!=null) message=message.withUnsignedContent(
-                        Objects.requireNonNull(Component.Serializer.fromJson(chat.message())));
-                if (chat.formatted()) type=ChatType.bind(FORMATTED,player);
-                else if (chat.display()!=null) type=ChatType.bind(ChatType.CHAT,player.level().registryAccess(),
-                        Objects.requireNonNull(Component.Serializer.fromJson(chat.display())));
-            } catch (RuntimeException | LinkageError failure) {
-                org.slf4j.LoggerFactory.getLogger("SoilPlugins").error("Unable to process chat on the server thread",failure);
+        if (hooks==null || hooks.runtime.primaryChat()) return decorator.decorate(player,input);
+        var id=player.getUUID();
+        var prepared=new Prepared(hooks,player,input.getString());
+        var original=decorator.decorate(player,input);
+        original.whenCompleteAsync((content,error)->{
+            if (error!=null) { prepared.completeExceptionally(error);return; }
+            if (content==null || current!=hooks || hooks.sessions.get(id)!=prepared.source ||
+                    prepared.online.get(id)!=prepared.source || hooks.runtime.locked(id)) {
+                prepared.complete(null);
                 return;
             }
+            var answer=hooks.runtime.chat(id,prepared.raw,Component.Serializer.toJson(content));
+            prepared.result=answer;
+            prepared.complete(answer.cancelled()?null:content);
+        },net.minecraft.Util.backgroundExecutor()).exceptionally(error->{
+            prepared.completeExceptionally(error);
+            return null;
+        });
+        return prepared;
+    }
+
+    public static void broadcast(net.minecraft.server.players.PlayerList players,PlayerChatMessage message,
+            ServerPlayer player,ChatType.Bound type,CompletableFuture<?> decoration) {
+        var hooks=current;
+        if (hooks==null) {
+            if (!(decoration instanceof Prepared)) players.broadcastChatMessage(message,player,type);
+            return;
         }
-        // Preserve the signed body, filter mask and the native delivery path.
-        players.broadcastChatMessage(message,player,type);
+        var id=player.getUUID();
+        if (!hooks.host.primary() || hooks.host.server.getPlayerList()!=players ||
+                players.getPlayer(id)!=player || hooks.sessions.get(id)!=player.connection ||
+                hooks.runtime.locked(id)) return;
+        try {
+            Bridge.Chat chat;
+            Map<UUID,ServerGamePacketListenerImpl> online;
+            if (decoration instanceof Prepared ready) {
+                if (ready.owner!=hooks || ready.source!=player.connection || ready.result==null ||
+                        !ready.raw.equals(message.signedContent())) return;
+                chat=ready.result;
+                online=ready.online;
+            } else if (hooks.runtime.primaryChat()) {
+                online=Map.copyOf(hooks.sessions);
+                chat=hooks.runtime.chat(id,message.signedContent(),Component.Serializer.toJson(message.decoratedContent()));
+            } else return;
+            if (chat.cancelled() || current!=hooks || players.getPlayer(id)!=player || hooks.runtime.locked(id)) return;
+            if (chat.message()!=null) message=message.withUnsignedContent(
+                    Objects.requireNonNull(Component.Serializer.fromJson(chat.message())));
+            if (chat.formatted()) type=ChatType.bind(FORMATTED,player);
+            else if (chat.display()!=null) type=ChatType.bind(ChatType.CHAT,player.level().registryAccess(),
+                    Objects.requireNonNull(Component.Serializer.fromJson(chat.display())));
+            ChatDelivery.send(players,message,player,type,chat.targets(),online);
+        } catch (RuntimeException | LinkageError failure) {
+            org.slf4j.LoggerFactory.getLogger("SoilPlugins").error("Unable to deliver plugin chat",failure);
+        }
     }
     public static boolean restricted(ServerGamePacketListenerImpl listener) {
         var hooks=current;

@@ -1,20 +1,22 @@
-# Soil 0.5.8 · 多线程 Forge 服务端
+# Soil 0.5.9-dev O · 多线程 Forge 服务端
 
-> [下载 v0.5.8 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.8)，选择 `Soil-1.20.1-0.5.8-server.zip`。运行环境为 Minecraft Java 1.20.1、Forge 47.4.32 和 64 位 Java 17。模组 ID 保留 `regionforge`。
+Soil 是基于全新 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 安装的实验性多线程服务端。本分支维护在 GitHub 上公开发布的通用版，优先适配主流 Forge 模组和常用 Bukkit、Spigot、Paper 插件。
 
-[0.5.8 复测记录](docs/VALIDATION.md)覆盖 132 组核心场景，其中 34 组另读停服存档。[交互图表](docs/BENCHMARK.html)可查看同一主世界、跨维度和串并行对照。
+> 此目录为开发快照，完整回归尚未完成。[公开发行版 v0.5.8](https://github.com/Relic0Star/soil/releases/tag/v0.5.8) 提供 `Soil-1.20.1-0.5.8-server.zip`。运行环境为 Minecraft Java 1.20.1、Forge 47.4.32 和 64 位 Java 17。模组 ID 保留 `regionforge`。
 
-[查看 E5 的 40 人与 60 人实测](docs/SERVER-TESTING.md)，或下载[分阶段图表](docs/TRAVEL.html)离线打开。超平坦世界、视距和模拟距离均为 4 时，60 名模拟玩家持续活动约 10 分 36 秒，各窗口均为 20 TPS，仍有两次超过 100 毫秒的间隔。直接集中传送到新区曾有约 1.6 秒停顿。已知目的地时可在倒计时期间[提前准备区块](docs/OPERATIONS.md#集体传送前怎样准备区块)。
+构建 O 已通过 [25 组核心定向测试](docs/results/v0.5.9-o.json)，插件桥与 8 个常用插件加 4 个 Forge 模组的混装场景均已完成首次启动和重启验证。版本、适用范围及 AuthMe 限制见[开发交接](docs/PROGRESS.md#复核结果)。[完整核心计划](docs/VALIDATION.md)包含 147 组场景，另有 5 组附加验证。[0.5.8 历史图表](docs/BENCHMARK.html)保留同一主世界、跨维度和串并行对照。
 
-**可选插件兼容层 0.1.4** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件的安装与验收](plugin-bridge/COMMON.md)。空服默认不加载兼容层。
+[查看早期构建 J 在 E5 上的 60 人普通地形实测](docs/SERVER-TESTING.md)，或下载[逐窗口图表](docs/E5.html)离线打开。测试覆盖 4/4 与 6/6 两档视距和模拟距离，测量活动期间的完整刻间隔、两次原版自动存盘及离服后的强制存盘。空服回环测试不代表加入插件、整合包或公网后的稳定人数。
+
+**可选插件兼容层 0.1.5 开发版** 支持部分 Bukkit、Spigot 和 Paper 插件。权限可以由 Bukkit 版或 Forge 版 LuckPerms 提供，插件和模组可通过 Soil 接口双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件的安装与验收](plugin-bridge/COMMON.md)。空服默认不加载兼容层。
 
 **包内没有第三方插件。** `plugins/` 为空，默认安装只准备 Forge 及其依赖。需要插件时，请停服、备份，再自行把可信插件和配套插件依赖放入 `plugins/`。下次使用启动脚本时会准备桥接运行库并启用兼容层，部分并行操作会受限。CMILib 已做局部验证，CMI 本体尚未实测。
 
-[查看 0.1.4 常用插件与 24 人认证测试](docs/PLUGINS.html)，可切换响应耗时、展开每轮 tick 明细。另有[0.1.1 的 24 人和 40 人实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
+[查看 0.1.4 常用插件与 24 人认证历史测试](docs/PLUGINS.html)，可切换响应耗时、展开每轮 tick 明细。另有[0.1.1 的 24 人和 40 人实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
 
-**权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.4 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
+**权限修复。** 使用过兼容层 0.1.0 的服务器请升级至经过验证的完整发行版。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
 
-面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，默认只加载 RegionForge，不带地图、整合包、测试模组或玩家资料。
+默认只加载 RegionForge，发行包不带地图、整合包、测试模组或玩家资料。
 
 同一主世界中，距离足够远的区域可以同时执行原版实体更新、作物生长、水流、掉落方块、部分红石和漏斗搬运。世界写入有明确的线程归属。玩家、任意第三方模组和全部区块没有各自独立的主循环。
 
@@ -24,7 +26,7 @@
 
 源码构建和本地复测请参阅[开发说明](docs/DEVELOPMENT.md)。运行 `java tools/Build.java - test` 可独立执行核心测试。
 
-## 开服
+## 使用已发布的 0.5.8 开服
 
 请使用发行包内的 `start.bat` 或 `start.sh`。首次安装联网获取并校验 Forge 文件。`--install` 只准备依赖，`--verify` 只离线核对文件。请勿把新包覆盖到已有存档。
 
@@ -61,6 +63,8 @@
 
 ## 加入模组
 
+**开发构建 O** 在启动时读取 Forge 实际发现的模组 ID。发现额外模组时，Soil 会从 73 个服务端 Mixin 中跳过 22 个仅适用于基础组合的注入，保留 51 个。自定义计划刻队列和待写映射沿用原有处理路径，自定义区块读取流仍由原 I/O 线程解码。可以先用源码中的 [ForgeInventory](tools/ForgeInventory.java) 只读检查模组目录，再按[运维说明](docs/OPERATIONS.md#按功能检查模组)核对运行时状态。
+
 模组保护分为八项。输入 `regionforge compat` 可逐项查看阻止并行的模组。发布包默认使用严格保护，所有审查名单均为空。可选的三模组配置仅在文件摘要与组合完全吻合时允许熔炉和营火时钟，详见[运维说明](docs/OPERATIONS.md)。
 
 停服，将匹配 **Forge 1.20.1** 的服务端或双端模组及其依赖放进 `mods/`。RegionForge 本身只需装在服务端，其他模组按各自要求安装客户端。请先用存档副本测试。
@@ -73,14 +77,16 @@
 
 ## 边界与资料
 
-设计参考 [Folia 的区域模型](https://docs.papermc.io/folia/reference/region-logic/)。核心按 Forge 生命周期运行。加载已验证的 Bukkit、Spigot 和 Paper 插件需要另装兼容层。面向 Folia 的插件若依赖独立区域的 Bukkit 世界线程语义，仍需单独适配。玩家移动、网络和实际世界写入仍依赖服务端或维度线程。维度和直接访问世界的区域任务在阶段末汇合，慢回调仍可拖慢整服。独立时钟用于跟随玩家或普通实体的任务、营火和熔炉的稳定进度、掉落物候选搜索及分离的数据任务。不同线程上的随机数序列和远区事件顺序可能变化。
+设计参考 [Folia 的区域模型](https://docs.papermc.io/folia/reference/region-logic/)。核心按 Forge 生命周期运行。加载已验证的 Bukkit、Spigot 和 Paper 插件需要启用兼容层。面向 Folia 的插件若依赖独立区域的 Bukkit 世界线程语义，仍需单独适配。玩家移动、网络和实际世界写入仍依赖服务端或维度线程。维度和直接访问世界的区域任务在阶段末汇合，慢回调仍可拖慢整服。独立时钟用于跟随玩家或普通实体的任务、营火和熔炉的稳定进度、掉落物候选搜索及分离的数据任务。不同线程上的随机数序列和远区事件顺序可能变化。
 
 - [开服配置、保护条件与排错](docs/OPERATIONS.md)
-- [0.5.8 离线图表](docs/BENCHMARK.html) 和[验证范围](docs/VALIDATION.md)
+- [E5 离线图表](docs/E5.html) 和[验证范围](docs/VALIDATION.md)
 - 源码包另含 `docs/API.md`、`docs/DEVELOPMENT.md`、试验结果和可复跑的测试脚本。
 - 项目代码采用 MIT 许可。Minecraft、Forge 和第三方模组各自的许可独立适用。
 
 ## 版本变化与单项开关
+
+**0.5.9 开发中，改进集中传送和存盘。** 同一刻到达多个远区时短暂保留目的地区块。新增随机刻索引、单一方块和混合区块段编码优化、跨区域文件并行写入和分批存盘。原版自动存盘继续执行。用 `regionforge arrivals`、`randomindex`、`packing`、`writes` 和 `autosave` 子命令检查实际运行情况，详见[开关和限制](docs/OPERATIONS.md#批量传送随机刻与存盘)。兼容层 0.1.5 支持部分聊天收件人筛选和逐人渲染，增加同一账号重连的隔离检查。
 
 **0.5.8 增加目的地准备和分阶段计时。** `regionforge prepare` 使用临时票据分批准备活动地点。`regionforge health mark` 和 `regionforge health since` 可以分别测量进服、传送、活动和保存。可选兼容层 0.1.4 增加了异步区块请求和玩家传送的实服回归，包括重启后只读已有区块的请求。
 

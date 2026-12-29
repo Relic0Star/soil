@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {verifyHealth,verifySpan} from './tick-health.mjs';
+import {storageControls,verifyStorage} from './storage-proof.mjs';
 
 export const columns=['endTick','samples','tps','intervalMs','workMs','workP95','workMax',
     'intervalMax','over50','over100','jvmCores','mainCores','regionCores','intervalP95'];
@@ -25,18 +26,90 @@ function totals(rows){
         jvmCores:round(sum(rows,10)/rows.length),mainCores:round(sum(rows,11)/rows.length),
         regionCores:round(sum(rows,12)/rows.length)};
 }
-function stages(route,exact){
+// New trials record two independent toggles. Normal terrain is prepared
+// with the engine active in both runs. The off comparison starts at farm
+// creation, so packing counters may include writes from the warmup.
+function experiment(r){
+    const {arrivals,packing,disconnect}=r.stats;
+    if(!arrivals&&r.terrain===undefined)return {};
+    assert.ok(arrivals&&packing&&disconnect);
+    const normal=r.terrain==='normal';
+    if(normal){
+        assert.match(r.label,/^prep(8|40|60)-world-[46]-[a-z0-9-]+$/);
+        assert.equal(Number(r.label.split('-')[2]),r.view);
+        assert.equal(Number(r.label.match(/^prep(\d+)/)[1]),r.count);
+    }else{
+        assert.ok(r.terrain===undefined&&r.view===undefined&&r.floor===undefined);
+        assert.ok(!r.label.includes('-world-'));
+    }
+    const holds=r.mode==='auto'&&!r.label.includes('-nohold-');
+    const uniformWrites=r.mode==='auto'&&!r.label.includes('-normal-');
+    // The entity peak is a process maximum, not an interval counter. Keep
+    // the value from before switching off and require it never increases.
+    const setupEntityPeak=normal&&r.mode==='off'?r.phases.find(p=>p.stage==='spread').entityPeak:0;
+    if(normal&&r.mode==='off'){
+        for(const row of [r.phases.find(p=>p.stage==='farm'),...r.rows]){
+            assert.equal(row.entityPeak,setupEntityPeak);
+            assert.equal(row.hopperPeak+row.hopperTransfers+row.hopperBuffered,0);
+            assert.equal(row.cpu.regionCores,0);
+        }
+    }
+    return {experiment:{terrain:normal?'normal':'flat',view:normal?r.view:4,floor:normal?r.floor:-60,setupEntityPeak,
+        holds,uniformWrites,arrivals,packing,disconnect}};
+}
+function verifyExperiment(t){
+    const e=t.experiment;
+    assert.ok(e&&typeof e==='object');
+    keys(e,'terrain view floor setupEntityPeak holds uniformWrites arrivals packing disconnect');
+    uint(e.setupEntityPeak,0,e.terrain==='normal'&&t.mode==='off'?8:0);
+    const {terrain,view,floor,holds,uniformWrites,arrivals,packing,disconnect}=e;
+    assert.ok(terrain==='normal'||terrain==='flat');
+    assert.equal(typeof holds,'boolean');
+    assert.equal(typeof uniformWrites,'boolean');
+    if(t.mode==='off')assert.ok(!holds&&!uniformWrites);
+    if(terrain==='normal'){
+        assert.equal(t.route,'prepare');
+        assert.ok(view===4||view===6);
+        assert.equal(floor,300);
+        assert.equal(holds,t.mode==='auto');
+        assert.equal(uniformWrites,t.mode==='auto');
+    }else{
+        assert.equal(view,4);
+        assert.equal(floor,-60);
+    }
+    assert.equal(t.layout,'soak');
+    const accepted=holds&&t.route==='cold'&&t.players>=16?t.players/4:0;
+    assert.deepEqual(arrivals,{candidates:0,held:0,limit:16,holdTicks:60,bursts:accepted?1:0,
+        accepted,released:accepted,failed:0,releaseErrors:0});
+    keys(packing,'uniform mixed');
+    for(const n of [packing.uniform,packing.mixed]){
+        uint(n);
+        if(uniformWrites)assert.ok(n>0);
+        if(!uniformWrites&&terrain==='flat'&&t.mode==='auto')assert.equal(n,0);
+    }
+    keys(disconnect,'elapsedMs polls remaining');
+    uint(disconnect.elapsedMs,1699,45000);
+    uint(disconnect.polls,1,175);
+    uint(disconnect.remaining,0,t.players);
+    assert.equal(disconnect.remaining===0,disconnect.polls===1);
+    return terrain==='normal';
+}
+function stages(route,exact,normal){
     const names=route==='prepare'?['ready','arrived','settled','released']:['arrived','settled'];
+    if(normal)names.splice(1,0,'platforms');
     if(exact)names.push('steady');
     return names;
 }
 export function validate(t){
-    keys(t,'players mode route windows layout receipt core audit positions steps entityPeak hopperPeak transfers '+
+    const hasControls=Object.hasOwn(t,'experiment');
+    const normal=hasControls&&verifyExperiment(t);
+    const hasStorage=Object.hasOwn(t,'storage');
+    keys(t,(hasStorage?'storage ':'')+(hasControls?'experiment ':'')+'players mode route windows layout receipt core audit positions steps entityPeak hopperPeak transfers '+
         'buffered spreadMs flushMs stopMs stages firstTick coverage intervals summary');
     const {players,mode,route,windows,layout,audit,intervals}=t;
     for(const value of [t.receipt,t.core])assert.match(value,/^[a-f0-9]{64}$/);
     assert.ok(['auto','off'].includes(mode)&&['prepare','cold'].includes(route));
-    assert.ok(route!=='prepare'||mode==='auto');
+    assert.ok(route!=='prepare'||mode==='auto'||normal);
     assert.ok(['chests','barrels','soak'].includes(layout));
     uint(players,4,60);
     assert.equal(players%4,0);
@@ -53,7 +126,8 @@ export function validate(t){
     uint(t.transfers);
     uint(t.buffered);
     if(mode==='off'){
-        assert.equal(t.entityPeak+t.hopperPeak+t.transfers+t.buffered,0);
+        assert.equal(t.entityPeak,normal?t.experiment.setupEntityPeak:0);
+        assert.equal(t.hopperPeak+t.transfers+t.buffered,0);
     } else {
         assert.ok(t.entityPeak>0);
         if(layout!=='chests'&&audit.chains>=96)assert.ok(t.hopperPeak>1&&t.transfers>0&&t.buffered>0);
@@ -62,7 +136,7 @@ export function validate(t){
     assert.ok(['continuous','rolling100'].includes(t.coverage));
     const exact=t.coverage==='continuous';
     if(layout==='soak')assert.ok(exact);
-    const expected=stages(route,exact);
+    const expected=stages(route,exact,normal);
     assert.deepEqual(t.stages.map(s=>s.name),expected);
     let last;
     for(const s of t.stages){
@@ -106,9 +180,10 @@ export function validate(t){
         if(mode==='off')assert.equal(region,0);
     }
     assert.deepEqual(t.summary,totals(intervals));
+    if(hasStorage)verifyStorage(t);
     return t;
 }
-export function summarize(r,audit,receipt){
+export function summarize(r,audit,receipt,scan){
     assert.equal(r.exitCode,0);
     assert.equal(r.saved,true);
     assert.equal(r.failed,undefined);
@@ -138,7 +213,8 @@ export function summarize(r,audit,receipt){
     const layout=audit.items===1728*audit.chains?'soak':audit.chains===r.count?'chests':'barrels';
     if(layout==='soak')assert.ok(['barrels','soak'].includes(r.stats.layout));
     else assert.equal(r.stats.layout??'chests',layout);
-    const exact=r.rows[0].span!==undefined,phases=stages(route,exact);
+    const controls={...experiment(r),...storageControls(r,receipt,scan)};
+    const exact=r.rows[0].span!==undefined,phases=stages(route,exact,controls.experiment?.terrain==='normal');
     const names=['start',...phases];
     if(exact)for(let i=1;i<=r.windows;i++)names.push('span-'+i);
     assert.deepEqual(timeline.map(v=>v.tag),names);
@@ -177,14 +253,19 @@ export function summarize(r,audit,receipt){
             v.workOver56,v.intervalOver100,cpu.jvmCores,cpu.mainCores,cpu.regionCores,v.intervalP95];
     });
     const last=r.rows.at(-1);
-    return validate({players:r.count,windows:r.windows,mode:r.mode,route,layout,receipt,core:r.core,audit,
+    return validate({...controls,players:r.count,windows:r.windows,mode:r.mode,route,layout,receipt,core:r.core,audit,
         positions,steps,entityPeak:last.entityPeak,hopperPeak:last.hopperPeak,transfers:last.hopperTransfers,
         buffered:last.hopperBuffered??0,spreadMs,flushMs,stopMs:r.stopMs,stages:marks,firstTick,
         coverage:exact?'continuous':'rolling100',intervals,summary:totals(intervals)});
 }
 export function readTrial(folder,label){
     assert.match(label,/^[a-z][a-z0-9-]{0,23}$/);
-    const read=name=>fs.readFileSync(path.join(folder,name));
+    // Local test-results includes the world prefix. Imported measurements
+    // keep the label only. Never mix files from these two layouts.
+    const local=fs.existsSync(path.join(folder,'rf-crowd-'+label+'.json'));
+    if(local)assert.ok(!fs.existsSync(path.join(folder,label+'.json')));
+    const input=name=>path.join(folder,(local?'rf-crowd-':'')+name);
+    const read=name=>fs.readFileSync(input(name));
     const raw=read(label+'.json'),r=JSON.parse(raw),receipt=digest(raw);
     assert.equal(r.label,label);
     let audit=r.audit;
@@ -193,5 +274,7 @@ export function readTrial(folder,label){
         assert.equal(hash,receipt);
         audit=evidence;
     }
-    return summarize(r,audit,receipt);
+    const name=label+'.region-proof';
+    const scan=fs.existsSync(input(name))?JSON.parse(read(name)):undefined;
+    return summarize(r,audit,receipt,scan);
 }

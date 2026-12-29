@@ -1,4 +1,4 @@
-// Use an isolated 0.5.7 release or a marked fixture matching the current core build.
+// Use an isolated 0.5.7/0.5.8 release or a marked fixture matching the current core build.
 // The operator supplies the marker and EULA consent. No plugin or probe required.
 // Each trial uses a new world and a loopback-only ephemeral port.
 import fs from 'node:fs';
@@ -11,13 +11,16 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {followTeleports} from './teleport.mjs';
 import {inspectCrowdSave} from './crowd-audit.mjs';
+import {inspectRegions} from './region-audit.mjs';
+import {parallelWriting,storageControls,verifyStorage} from './storage-proof.mjs';
 import {waitForEmpty} from './disconnect.mjs';
+import {crowdTerrain,createPlatforms,terrainProperties} from './crowd-terrain.mjs';
 import {parseHealth,parseTravelHealth} from './tick-health.mjs';
 import {startFarm} from '../../plugin-bridge/test/farm.mjs';
 const mc=createRequire(import.meta.url)('minecraft-protocol');
-const [directory,label,mode='auto',route='cold',rawCount='40',rawWindows='12',layout='chests',extra]=process.argv.slice(2);
+const [directory,label,mode='auto',route='cold',rawCount='40',rawWindows='12',layout='chests',kind='flat',extra]=process.argv.slice(2);
 assert(directory&&label&&['cold','pace','warm','prepare'].includes(route)&&['chests','barrels','soak'].includes(layout)&&extra===undefined,
-    'server-crowd.mjs <test-server> <new-label> [auto|off|safe] [cold|pace|warm|prepare] [players] [windows] [chests|barrels|soak]');
+    'server-crowd.mjs <test-server> <new-label> [auto|off|safe] [cold|pace|warm|prepare] [players] [windows] [chests|barrels|soak] [flat|normal4|normal6]');
 const count=Number(rawCount),windows=Number(rawWindows);
 assert(/^[a-z][a-z0-9-]{0,23}$/.test(label)&&['auto','off','safe'].includes(mode));
 assert(Number.isInteger(count)&&count%4===0&&count>=4&&count<=60);
@@ -37,28 +40,35 @@ for(const dir of ['plugins','soil-libs'])if(fs.existsSync(file(dir)))assert.equa
 if(fs.existsSync(file('plugins')))assert.deepEqual(fs.readdirSync(file('plugins')),[]);
 const [mod,...additional]=fs.readdirSync(file('mods'));
 assert.deepEqual(additional,[]);
-const modern=mod==='regionforge-1.20.1-0.5.8.jar';
+const current=mod==='regionforge-1.20.1-0.5.9.jar';
+const modern=current||mod==='regionforge-1.20.1-0.5.8.jar';
+const plan=crowdTerrain(kind,route,layout,mode,current);
+const normal=plan.terrain==='normal';
+let activeMode=normal?'auto':mode;
 assert(modern||mod==='regionforge-1.20.1-0.5.7.jar','Unexpected server build');
-assert(route!=='prepare'||(modern&&mode!=='off'),'Preparation needs a running 0.5.8 core');
+assert(route!=='prepare'||(modern&&activeMode!=='off'),'Preparation needs an active modern core');
 const sha=x=>createHash('sha256').update(x).digest('hex');
 assert.equal(fs.realpathSync(file('mods/'+mod)),file('mods/'+mod));
 const core=sha(fs.readFileSync(file('mods/'+mod)));
-assert.equal(core,modern?sha(fs.readFileSync(new URL('../../build/'+mod,import.meta.url))):
+assert.equal(core,current?sha(fs.readFileSync(new URL('../../build/'+mod,import.meta.url))):
+    modern?'07d364073f014d2126a6568410aab016e6c8492194a874ba341a0fe73d1bf089':
     '994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f');
 const port=await new Promise((ok,no)=>{
  const s=net.createServer();s.once('error',no);
  s.listen(0,'127.0.0.1',()=>{const n=s.address().port;s.close(()=>ok(n))});
 });
-const props=fs.readFileSync(new URL('server.properties',import.meta.url),'utf8').replace('server-port=0','server-port='+port)
+const template=fs.readFileSync(new URL('server.properties',import.meta.url),'utf8');
+const props=terrainProperties(template,plan).replace('server-port=0','server-port='+port)
  .replace('online-mode=true','online-mode=false').replace('enforce-secure-profile=true','enforce-secure-profile=false')
  .replace('max-players=4','max-players='+count).replace('level-name=world','level-name='+world);
 for(const key of ['server-ip=127.0.0.1','online-mode=false','enable-rcon=false','enable-query=false','level-name='+world,
- 'server-port='+port,'max-players='+count,'view-distance=4','simulation-distance=4'])assert(props.split(/\r?\n/).includes(key));
+ 'server-port='+port,'max-players='+count,'view-distance='+plan.view,'simulation-distance='+plan.view])assert(props.split(/\r?\n/).includes(key));
 const output=file('test-results');
 fs.mkdirSync(output,{recursive:true});
 assert.equal(fs.realpathSync(output),output);
 const receipt=path.join(output,world+'.json');
-assert(!fs.existsSync(receipt),'Use a new label');
+const regionProof=path.join(output,world+'.region-proof');
+assert(!fs.existsSync(receipt)&&!fs.existsSync(regionProof),'Use a new label');
 const log=fs.openSync(path.join(output,world+'.log'),'wx'),bots=[],errors=[],rows=[],phases=[],loginMs=[];
 let data='',seq=0,ended=false,child,done,saved=false,closed=false,exitCode=-1,stopMs,stats,failed;
 const startAt=Date.now();
@@ -72,7 +82,7 @@ async function barrier(...lines){
  const from=data.length,suffix='SOIL_SYNC_'+(++seq)+'_END';
  for(const line of lines)send(line);
  send('say '+suffix);
- await until(()=>data.indexOf('[Server] '+suffix,from)>=0,'console barrier '+seq);
+ await until(()=>data.indexOf('[Server] '+suffix,from)>=0,'console barrier '+seq,lines.includes('save-all flush')?185000:80000);
  return data.slice(from);
 }
 async function ticks(){
@@ -86,7 +96,7 @@ async function sample(stage,minimum=1){
  const cpu=numberFields(raw.match(/cpu targetSeconds=5 [^\r\n]*/)?.[0]||'');
  const m=numberFields(raw),players=Number(raw.match(/There are (\d+) of a max of/)?.[1]);
  assert.equal(players,stage==='boot'?0:count);
- assert(raw.includes('RegionForge enabled='+(mode!=='off')),'server rejected mode '+mode);
+ assert(raw.includes('RegionForge enabled='+(activeMode!=='off')),'server rejected mode '+activeMode);
  const note={stage,elapsed:Date.now()-startAt,players,tick,cpu};
  for(const k of ['regionPeak','entityPeak','hopperPeak','entityTicks','hopperTicks','hopperTransfers','hopperBatches','hopperOwnerCalls','hopperBuffered','machineTicks','machineBatches','errors','workers'])if(k in m)note[k]=m[k];
  assert.equal(note.errors,0);
@@ -120,7 +130,8 @@ async function run(){
  await until(()=>data.includes('Done (')&&data.includes('For help')&&
     data.includes('RegionForge enabled=true dimensions='),'start',240000);
  assert(!data.includes('Soil plugins ')&&(modern||data.includes('Bridge inactive.')));
- await barrier('gamerule doMobSpawning false','gamerule doWeatherCycle false','weather clear','time set day','regionforge '+mode);
+ await barrier(...(normal?['gamerule doTileDrops false']:[]),'gamerule doMobSpawning false',
+     'gamerule doWeatherCycle false','weather clear','time set day','regionforge '+activeMode);
  await delay(1900);
  phases.push(await sample('boot'));
  for(let base=0;base<count;base+=4){
@@ -129,11 +140,11 @@ async function run(){
   loginMs.push(Date.now()-t);
  }
  phases.push(await sample('login'));
- const targets=bots.map(({i})=>[320*(Math.floor(i/4)%3)+2*(i%2)+0.5,-60,320*Math.floor(i/12)+2*(Math.floor(i/2)%2)+0.5]);
- // Only the new flat test world gets temporary chunk tickets.
+ const targets=bots.map(({i})=>[320*(Math.floor(i/4)%3)+2*(i%2)+0.5,plan.floor,320*Math.floor(i/12)+2*(Math.floor(i/2)%2)+0.5]);
+ // Only the new test world gets temporary chunk tickets.
  const travel=route;
  const destinations=targets.filter((_,i)=>i%4===0).map(([x,y,z])=>[Math.floor(x),Math.floor(z)]);
- const verifyLoaded=destinations.map(([x,z],i)=>'execute if loaded '+x+' -60 '+z+' run say SOIL_READY_'+i+'_OK');
+ const verifyLoaded=destinations.map(([x,z],i)=>'execute if loaded '+x+' '+plan.floor+' '+z+' run say SOIL_READY_'+i+'_OK');
  const timeline=[];
  let cursor;
  const capture=async tag=>{
@@ -154,7 +165,7 @@ async function run(){
    const added=await barrier(...ops,'regionforge prepare add 1 1','regionforge prepare status');
    assert.equal((added.match(/prepare QUEUED/g)||[]).length,destinations.length,added.slice(-450));
    assert(added.includes('prepare DUPLICATE'));
-   const deadline=Date.now()+80000;
+   const deadline=Date.now()+(normal?180000:80000);
    for(;;) {
      await delay(310);
      const report=await barrier('regionforge prepare status');
@@ -168,6 +179,10 @@ async function run(){
    assert.equal((ready.match(/prepare ready=true/g)||[]).length,destinations.length,'incorrect ready count');
    assert(destinations.every((_,i)=>ready.includes('[Server] SOIL_READY_'+i+'_OK')),'native chunk missing');
    assert(/No force loaded chunks|No chunks are marked for force loading/i.test(ready),ready.slice(-275));
+   if(normal){
+    await createPlatforms(destinations,barrier);
+    await capture('platforms');
+   }
  }
  if(travel==='warm'){
   for(const [x,z] of destinations){
@@ -229,7 +244,11 @@ async function run(){
   await capture('released');
  }
  for(const {tag,span} of timeline)if(span)console.log('SPAN',tag,span.samples,span.intervalMax,span.workMax,span.intervalOver100);
- const finish=await startFarm(count,barrier,layout);
+ if(normal){
+  await barrier('regionforge '+mode);
+  activeMode=mode;
+ }
+ const finish=await startFarm(count,barrier,layout,plan.floor);
  await delay(6200);
  phases.push(await sample('farm',100));
  if(modern)await capture('steady');
@@ -279,6 +298,38 @@ async function run(){
  const s=await barrier('save-all flush');
  stats.flushMs=Date.now()-flushAt;
  console.log('FLUSH',stats.flushMs);
+ if(current&&layout==='soak'&&(travel==='cold'||travel==='prepare')&&mode!=='safe'){
+  const report=await barrier('regionforge arrivals','regionforge packing',
+      ...(normal?['regionforge writes','regionforge randomindex','regionforge autosave']:[]));
+  const arrivals=report.match(/arrivals candidates=[^\r\n]+/)?.[0]||'';
+  const packing=report.match(/packing active=[^\r\n]+/)?.[0]||'';
+  const holds=mode==='auto'&&!label.includes('-nohold-');
+  const uniformWrites=mode==='auto'&&!label.includes('-normal-');
+  assert.ok(arrivals.includes('active='+holds)&&packing.includes('active='+uniformWrites),
+      'Configuration does not match the requested comparison');
+  const accepted=holds&&travel==='cold'&&count>=16?count/4:0;
+  stats.arrivals=numberFields(arrivals);
+  assert.deepEqual(stats.arrivals,{candidates:0,held:0,limit:16,holdTicks:60,bursts:accepted?1:0,
+      accepted,released:accepted,failed:0,releaseErrors:0});
+  const {uniform,mixed}=numberFields(packing);
+  if(mode==='auto'){
+   assert.equal(uniform>0,uniformWrites);
+   assert.equal(mixed>0,uniformWrites);
+  }
+  stats.packing={uniform,mixed};
+  if(normal){
+   for(const [key,pattern,expected] of [
+    ['writing',/flush active=[^\r\n]+/,parallelWriting(mode,label,rows[0].workers)],
+    ['tickIndex',/randomIndex active=[^\r\n]+/,mode==='auto'&&!label.includes('-noidx-')],
+    ['autosave',/autosave active=[^\r\n]+/,mode==='auto'&&!label.includes('-nopace-')]
+   ]){
+    const line=report.match(pattern)?.[0]||'';
+    assert.ok(line.includes('active='+expected+' '),'Unexpected '+key+' policy');
+    if(key==='autosave')assert.ok(line.includes('paused=false '));
+    stats[key]=numberFields(line);
+   }
+  }
+ }
  assert(s.includes('Saved the game'));
 }
 try{await run()}catch(e){failed=e.message;console.error('FAILED',failed)}
@@ -296,11 +347,28 @@ finally{
 }
 saved=data.includes('All dimensions are saved');
 const logErrors=data.split(/\r?\n/).filter(l=>/\/ERROR\]|^Exception in thread|^Caused by:|^java\..*(Error|Exception):/.test(l)).length;
-const result={core,label,mode,route,count,windows,loginMs,phases,rows,stats,errors,failed,exitCode,stopMs,saved,logErrors};
+const result={core,label,mode,route,count,windows,...(normal?plan:{}),loginMs,phases,rows,stats,errors,failed,exitCode,stopMs,saved,logErrors};
+let scan;
 if(exitCode===0&&!failed&&saved&&logErrors===0&&!errors.length){
- try{result.audit=inspectCrowdSave(root,result)}
+ try{
+  result.audit=inspectCrowdSave(root,result);
+  if(normal){
+   assert.doesNotMatch(data,/A single server tick took|ServerHangWatchdog\/FATAL/);
+   scan=inspectRegions(root,world);
+  }
+ }
  catch(error){failed=result.failed='Stopped save audit failed: '+error.message;console.error(error)}
 }
-fs.writeFileSync(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
+const raw=JSON.stringify(result,null,2)+'\n';
+fs.writeFileSync(receipt,raw,{flag:'wx'});
+if(scan){
+ const proof={label,receipt:sha(raw),watchdog:false,...scan};
+ fs.writeFileSync(regionProof,JSON.stringify(proof)+'\n',{flag:'wx'});
+ // Per-run checks also work on smaller machines. Publishing the performance
+ // comparison separately requires the exact benchmark setup and CPU limits.
+ const ticks=rows.reduce((n,row)=>n+row.span.samples,0);
+ verifyStorage({...storageControls(result,proof.receipt,proof),receipt:proof.receipt,
+  experiment:plan,mode,players:count,audit:result.audit,coverage:'continuous',windows,summary:{ticks}});
+}
 assert.equal(exitCode,0);assert(!failed&&saved&&logErrors===0&&!errors.length);assert.equal(rows.length,windows);
 console.log('PASS',count,mode,windows,'stops',stopMs,'farm',stats.farm.areas,stats.farm.cows,stats.farm.itemsAfter);

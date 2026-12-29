@@ -8,6 +8,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 import {followTeleports} from '../../test/integration/teleport.mjs';
+import {verifyAudience} from './viewer-proof.mjs';
 import {openTestSave} from '../../test/integration/anvil.mjs';
 
 // Reuse the core test suite's locked client instead of requiring a global install.
@@ -37,7 +38,7 @@ function inventory() {
 const installed=inventory();
 const quiet=Boolean(installed['plugins/soilquietstop-plugin.jar']);
 if (quiet) assert.ok(mode==='forgeperms'&&phase==='normal');
-let quietStop,asyncChunks;
+let quietStop,asyncChunks,viewerTrace;
 const display=Boolean(installed['plugins/soilplaceholders-plugin.jar']);
 const displayChecks=[];
 if (display) assert.ok(['group-store','group-restore'].includes(phase),'Use a permission group phase');
@@ -117,6 +118,102 @@ async function freshReply(command,expected) {
     await send(command);
     await until(()=>chat.slice(start).some(c=>c.text.includes(expected)),expected);
 }
+// Prove recipient selection at the protocol boundary. The final public line
+// is a per-sender ordering barrier, including for messages that were dropped.
+async function checkChatViewers() {
+    const systemStart=chat.length,soloStart=serverLog.length,initial=playerChat.length;
+    // While only the sender is online, both rebuilding the set and applying
+    // an idempotent filter must exclude the console. The final packet fences
+    // three distinct overlong shared-message paths on the same chat chain.
+    for(const msg of ['solo-reset','large-bukkit','large-paper','large-direct','solo-filter'])
+        await sendLine('soil-chat-'+msg);
+    await until(()=>playerChat.some(p=>p.raw==='soil-chat-solo-filter'),'solo chat fence',15000,false);
+    assert.deepEqual(playerChat.slice(initial).filter(p=>p.raw.startsWith('soil-chat-')).map(p=>[p.raw,p.display]),
+        ['soil-chat-solo-reset','soil-chat-solo-filter'].map(s=>[s,s]));
+    assert.doesNotMatch(serverLog.slice(soloStart),/soil-chat-(?:solo-|large-)|Oversized (?:Bukkit|Paper|direct)/);
+    mark.push('solo recipient reset and unchanged filter excluded console');
+    mark.push('oversized Bukkit, Paper and private changes stopped before delivery');
+    const index=playerChat.length,logStart=serverLog.length;
+    const spectator=mc.createClient({host:'127.0.0.1',port,username:'SoilAudience',version:'1.20.1',auth:'offline',hideErrors:true});
+    let closing=false,ended=false,ready=false;
+    const received=[],system=[];
+    spectator.on('error',e=>{if(!closing)errors.push(e.message)});
+    spectator.on('end',()=>{ended=true;if(!closing)errors.push('observer disconnected')});
+    spectator.on('system_chat',p=>system.push(p.content));
+    spectator.on('player_chat',p=>received.push(chatLine(p)));
+    followTeleports(spectator,()=>{ready=true});
+    try {
+        await until(()=>ready&&serverLog.slice(logStart).includes('WITNESS login SoilAudience'),
+            'connected chat observer',30000,false);
+        // Identical input from two sessions must retain distinct private recipients.
+        spectator.chat('soil-chat-render-private');
+        for (const msg of ['only-me','only-console','bukkit-private','reopen','foreign','no-viewers',
+                'render','render-private','render-failure','render-null','render-large','everyone']) await sendLine('soil-chat-'+msg);
+        await until(()=>[received,playerChat].every(lines=>lines.some(p=>p.raw==='soil-chat-everyone'))&&
+            received.some(p=>p.raw==='soil-chat-render-private')&&
+            serverLog.slice(logStart).includes('soil-chat-everyone'),'chat delivery fence',15000,false);
+        const log=serverLog.slice(logStart);
+        const packets=lines=>lines.filter(p=>p.raw.startsWith('soil-chat-')).map(p=>[p.raw,p.display]);
+        const publicLine=['soil-chat-everyone','soil-chat-everyone'];
+        assert.deepEqual(packets(playerChat.slice(index)),[
+            ['soil-chat-only-me','soil-chat-only-me'],['soil-chat-bukkit-private','soil-chat-bukkit-private'],
+            ['soil-chat-render','View-SoilTester soil-chat-render'],['soil-chat-render-private','Private SoilTester'],publicLine]);
+        const seen=packets(received);
+        // The two senders use independent ordered chat chains.
+        assert.deepEqual(seen.filter(([raw])=>raw==='soil-chat-render-private'),
+            [['soil-chat-render-private','Private SoilAudience']]);
+        assert.deepEqual(seen.filter(([raw])=>raw!=='soil-chat-render-private'),
+            [['soil-chat-render','View-SoilAudience soil-chat-render'],publicLine]);
+        assert.doesNotMatch(system.concat(chat.slice(systemStart).map(p=>p.text)).join('\n'),/soil-chat-|Private Soil|View-Soil/);
+        assert.equal((log.match(/soil-chat-only-console/g)||[]).length,1);
+        assert.equal((log.match(/View-console soil-chat-render/g)||[]).length,1);
+        assert.doesNotMatch(log,/soil-chat-(?:only-me|bukkit-private|reopen|foreign|no-viewers|render-private)|Private Soil|View-Soil/);
+        assert.doesNotMatch(log,/soil-chat-render-(?:failure|null|large)|Incomplete audience/);
+        mark.push('two-player Paper audience, renderer and console isolation');
+        mark.push('broken and oversized renderer discarded before delivery, next message arrived');
+        // Keep the old private render pending until the same UUID has a new connection.
+        await sendLine('soil-chat-held');
+        await until(()=>serverLog.slice(logStart).includes('WITNESS holding private renderer'),'hold audience',12000,false);
+        closing=true;
+        spectator.end('switch connection');
+        await until(()=>ended&&serverLog.slice(logStart).includes('WITNESS quit SoilAudience'),'original observer quit',15000,false);
+        const retryStart=serverLog.length;
+        const next=mc.createClient({host:'127.0.0.1',port,username:'SoilAudience',version:'1.20.1',auth:'offline',hideErrors:true});
+        const fresh=[];
+        let online=false,stopping=false,gone=false;
+        next.on('error',e=>{if(!stopping)errors.push(e.message)});
+        next.on('end',()=>{gone=true;if(!stopping)errors.push('new observer disconnected')});
+        next.on('player_chat',p=>fresh.push(chatLine(p)));
+        next.on('system_chat',p=>system.push(p.content));
+        followTeleports(next,()=>{online=true});
+        try {
+            await until(()=>online&&serverLog.slice(retryStart).includes('WITNESS private renderer resumed'),
+                'replacement connection joined',20000,false);
+            await sendLine('soil-chat-resumed');
+            await until(()=>[fresh,playerChat].every(lines=>lines.some(p=>p.raw==='soil-chat-resumed'))&&
+                serverLog.slice(retryStart).includes('soil-chat-resumed'),'new chat fence',15000,false);
+        } finally {
+            stopping=true;
+            if(!gone)next.end('verified');
+        }
+        await until(()=>gone&&serverLog.slice(retryStart).includes('WITNESS quit SoilAudience'),
+            'replacement observer quit',15000,false);
+        const copies=system.concat(chat.slice(systemStart).map(p=>p.text))
+            .filter(line=>/soil-chat-|Private Soil|View-Soil|Previous session only|Incomplete audience|Oversized (?:Bukkit|Paper|direct)/.test(line)).length;
+        viewerTrace={observer:packets(received),replacement:packets(fresh),systemCopies:copies};
+        verifyAudience(viewerTrace,playerChat,serverLog);
+        mark.push('previous player could not observe a new session attachment');
+        mark.push('pending private render excluded the same account after reconnect');
+    } finally {
+        closing=true;
+        if (!ended) spectator.end('complete');
+    }
+    await until(()=>ended&&serverLog.slice(logStart).includes('WITNESS quit SoilAudience'),
+        'observer removed',15000,false);
+}
+function chatLine(p) {
+    return {raw:p.plainMessage,display:p.unsignedChatContent?plain(JSON.parse(p.unsignedChatContent)):p.plainMessage};
+}
 async function main() {
     if (paced) fs.writeFileSync(file(loginConfig),Buffer.concat([previousLoginConfig||Buffer.alloc(0),
         Buffer.from('\nlogin-approvals-per-tick=1\n')]));
@@ -174,7 +271,7 @@ async function main() {
         chat.push({text,overlay:p.isActionBar});
     });
     bot.on('player_chat',p=>{
-        playerChat.push({raw:p.plainMessage,display:p.unsignedChatContent?plain(JSON.parse(p.unsignedChatContent)):p.plainMessage});
+        playerChat.push(chatLine(p));
     });
     bot.on('tab_complete',p=>tabs.push(p));
     followTeleports(bot,p=>positions.push(p));
@@ -211,6 +308,7 @@ async function main() {
         ['soil-chat-legacy','Bukkit edited'],['soil-chat-paper','Paper edited'],['soil-chat-keep','soil-chat-keep']]);
     assert.ok(!chat.some(p=>p.text.includes('soil-chat-')));
     mark.push('Bukkit and Paper chat edits, cancellation and restricted viewers');
+    if (mode==='bridge' && !paced) await checkChatViewers();
     await send('shellotest a b');
     await message('Hello SoilTester a|b online=1');
     await send('soilspigot');
@@ -622,7 +720,7 @@ if (!failure && asyncChunks && closed && code===0) {
     assert.equal(read('','region',53,53),undefined,'no-generate lookup created a region entry');
     mark.push('stored FULL terrain, absent region entry unchanged');
 }
-const result={mode,phase,pacing,quietStop,asyncChunks,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
+const result={mode,phase,pacing,quietStop,asyncChunks,viewerTrace,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
     errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
 fs.writeFileSync(file(base+'.json'),JSON.stringify(result,null,2)+'\n');
 if (failure) throw failure;

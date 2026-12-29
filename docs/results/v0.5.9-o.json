@@ -1,0 +1,2580 @@
+{
+  "profile": "r59o",
+  "binaries": {
+    "modSha256": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+    "probeSha256": "72a17094589a0b36dd778180a7a011e267743013eb381e140b4480fc9d6559a3",
+    "setupSha256": "6101115f3516b76eca962826cad2faca39b852ebefd1f8ecb6aa99aea5fabc52"
+  },
+  "data": {
+    "packing": {
+      "mode": "auto",
+      "world": "rf-packing-r59o-packing",
+      "profile": "r59o-packing",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "verified": 348,
+          "counters": {
+            "uniform": 12603,
+            "mixed": 573,
+            "converted": 573,
+            "compacted": 557
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        },
+        {
+          "restart": true,
+          "verified": 348,
+          "counters": {
+            "uniform": 12611,
+            "mixed": 565,
+            "converted": 565,
+            "compacted": 557
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        }
+      ],
+      "policy": [
+        "enabled=true",
+        "workers=0",
+        "login-approvals-per-tick=0",
+        "cell-chunks=4",
+        "scheduled-ticks=true",
+        "min-queue-size=8",
+        "min-batch=256",
+        "parallel-scheduled-callbacks=true",
+        "min-callbacks=64",
+        "parallel-circuits=true",
+        "parallel-random-ticks=true",
+        "random-tick-index=true",
+        "min-random-ticks=16",
+        "parallel-chunk-reads=true",
+        "entity-ticks=true",
+        "min-entities=8",
+        "idle-villagers=true",
+        "settled-poi-reads=true",
+        "lease-chunk-cache=true",
+        "owner-batching=true",
+        "adaptive-entity-batches=false",
+        "spawn-player-filter=true",
+        "local-mob-cap-scan=true",
+        "reuse-spawn-tables=true",
+        "walk-neighbour-filter=true",
+        "empty-fluid-finish=true",
+        "supporting-block-search=true",
+        "movement-block-search=true",
+        "chunk-border-search=true",
+        "dry-section-filter=true",
+        "section-palette-counts=true",
+        "uniform-section-writes=true",
+        "mixed-section-writes=true",
+        "parallel-region-flush=true",
+        "paced-autosave=true",
+        "skip-stored-heightmaps=true",
+        "prepare-section-counts=true",
+        "independent-tasks=true",
+        "player-clocks=true",
+        "entity-clocks=true",
+        "block-entity-clocks=true",
+        "independent-campfires=true",
+        "independent-furnaces=true",
+        "independent-item-merges=true",
+        "min-merge-items=8",
+        "machine-ticks=true",
+        "min-machines=96",
+        "hopper-transfers=true",
+        "fast-tracking=true",
+        "tracking-window=true",
+        "entity-data-index=true",
+        "goal-player-filter=true",
+        "small-section-queries=true",
+        "fast-packet-compression=false",
+        "center-first-transfers=true",
+        "arrival-holds=true",
+        "chunk-watch-delta=true",
+        "block-page-cache=true",
+        "protect-hot-pages=true",
+        "expanded-block-cache=false",
+        "parallel-dimensions=auto",
+        "dimension-workers=2",
+        "trusted-mods=",
+        "compatibility-profile=strict",
+        "reviewed-mods.dimensions=",
+        "reviewed-mods.entities=",
+        "reviewed-mods.scheduled=",
+        "reviewed-mods.random=",
+        "reviewed-mods.machines=",
+        "reviewed-mods.hoppers=",
+        "reviewed-mods.furnaces=",
+        "reviewed-mods.campfires="
+      ]
+    },
+    "arrivals": {
+      "mode": "auto",
+      "world": "rf-arrivals-r59o-arrivals",
+      "profile": "r59o-arrivals",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "first": {
+            "candidates": 0,
+            "held": 4,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 1,
+            "accepted": 4,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "safe": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 1,
+            "accepted": 4,
+            "released": 4,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "prepared": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 1,
+            "accepted": 4,
+            "released": 4,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "next": {
+            "candidates": 0,
+            "held": 4,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 2,
+            "accepted": 8,
+            "released": 4,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "end": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 2,
+            "accepted": 8,
+            "released": 8,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "off": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 3,
+            "accepted": 12,
+            "released": 12,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "stopping": {
+            "candidates": 0,
+            "held": 4,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 4,
+            "accepted": 16,
+            "released": 12,
+            "failed": 0,
+            "releaseErrors": 0
+          }
+        },
+        {
+          "fresh": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          }
+        }
+      ],
+      "policy": [
+        "enabled=true",
+        "workers=0",
+        "login-approvals-per-tick=0",
+        "cell-chunks=4",
+        "scheduled-ticks=true",
+        "min-queue-size=8",
+        "min-batch=256",
+        "parallel-scheduled-callbacks=true",
+        "min-callbacks=64",
+        "parallel-circuits=true",
+        "parallel-random-ticks=true",
+        "random-tick-index=true",
+        "min-random-ticks=16",
+        "parallel-chunk-reads=true",
+        "entity-ticks=true",
+        "min-entities=8",
+        "idle-villagers=true",
+        "settled-poi-reads=true",
+        "lease-chunk-cache=true",
+        "owner-batching=true",
+        "adaptive-entity-batches=false",
+        "spawn-player-filter=true",
+        "local-mob-cap-scan=true",
+        "reuse-spawn-tables=true",
+        "walk-neighbour-filter=true",
+        "empty-fluid-finish=true",
+        "supporting-block-search=true",
+        "movement-block-search=true",
+        "chunk-border-search=true",
+        "dry-section-filter=true",
+        "section-palette-counts=true",
+        "uniform-section-writes=true",
+        "mixed-section-writes=true",
+        "parallel-region-flush=true",
+        "paced-autosave=true",
+        "skip-stored-heightmaps=true",
+        "prepare-section-counts=true",
+        "independent-tasks=true",
+        "player-clocks=true",
+        "entity-clocks=true",
+        "block-entity-clocks=true",
+        "independent-campfires=true",
+        "independent-furnaces=true",
+        "independent-item-merges=true",
+        "min-merge-items=8",
+        "machine-ticks=true",
+        "min-machines=96",
+        "hopper-transfers=true",
+        "fast-tracking=true",
+        "tracking-window=true",
+        "entity-data-index=true",
+        "goal-player-filter=true",
+        "small-section-queries=true",
+        "fast-packet-compression=false",
+        "center-first-transfers=true",
+        "arrival-holds=true",
+        "chunk-watch-delta=true",
+        "block-page-cache=true",
+        "protect-hot-pages=true",
+        "expanded-block-cache=false",
+        "parallel-dimensions=auto",
+        "dimension-workers=2",
+        "trusted-mods=",
+        "compatibility-profile=strict",
+        "reviewed-mods.dimensions=",
+        "reviewed-mods.entities=",
+        "reviewed-mods.scheduled=",
+        "reviewed-mods.random=",
+        "reviewed-mods.machines=",
+        "reviewed-mods.hoppers=",
+        "reviewed-mods.furnaces=",
+        "reviewed-mods.campfires="
+      ]
+    },
+    "tick-index": {
+      "mode": "auto",
+      "world": "rf-tickindex-r59o-tick-index",
+      "profile": "r59o-tick-index",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "updates": 24,
+          "indexPages": 328,
+          "indexHits": 5694,
+          "indexMisses": 35108,
+          "indexProbes": 261,
+          "mismatches": 0,
+          "indexBlocks": 997123,
+          "indexFluids": 53,
+          "indexEdits": 96,
+          "indexMarks": 8
+        },
+        {
+          "restart": true,
+          "updates": 24,
+          "indexPages": 328,
+          "indexHits": 5581,
+          "indexMisses": 26563,
+          "indexProbes": 261,
+          "mismatches": 0,
+          "indexBlocks": 706927,
+          "indexFluids": 38,
+          "indexEdits": 96,
+          "indexMarks": 8
+        }
+      ],
+      "policy": [
+        "enabled=true",
+        "workers=0",
+        "login-approvals-per-tick=0",
+        "cell-chunks=4",
+        "scheduled-ticks=true",
+        "min-queue-size=8",
+        "min-batch=256",
+        "parallel-scheduled-callbacks=true",
+        "min-callbacks=64",
+        "parallel-circuits=true",
+        "parallel-random-ticks=true",
+        "random-tick-index=true",
+        "min-random-ticks=16",
+        "parallel-chunk-reads=true",
+        "entity-ticks=true",
+        "min-entities=8",
+        "idle-villagers=true",
+        "settled-poi-reads=true",
+        "lease-chunk-cache=true",
+        "owner-batching=true",
+        "adaptive-entity-batches=false",
+        "spawn-player-filter=true",
+        "local-mob-cap-scan=true",
+        "reuse-spawn-tables=true",
+        "walk-neighbour-filter=true",
+        "empty-fluid-finish=true",
+        "supporting-block-search=true",
+        "movement-block-search=true",
+        "chunk-border-search=true",
+        "dry-section-filter=true",
+        "section-palette-counts=true",
+        "uniform-section-writes=true",
+        "mixed-section-writes=true",
+        "parallel-region-flush=true",
+        "paced-autosave=true",
+        "skip-stored-heightmaps=true",
+        "prepare-section-counts=true",
+        "independent-tasks=true",
+        "player-clocks=true",
+        "entity-clocks=true",
+        "block-entity-clocks=true",
+        "independent-campfires=true",
+        "independent-furnaces=true",
+        "independent-item-merges=true",
+        "min-merge-items=8",
+        "machine-ticks=true",
+        "min-machines=96",
+        "hopper-transfers=true",
+        "fast-tracking=true",
+        "tracking-window=true",
+        "entity-data-index=true",
+        "goal-player-filter=true",
+        "small-section-queries=true",
+        "fast-packet-compression=false",
+        "center-first-transfers=true",
+        "arrival-holds=true",
+        "chunk-watch-delta=true",
+        "block-page-cache=true",
+        "protect-hot-pages=true",
+        "expanded-block-cache=false",
+        "parallel-dimensions=auto",
+        "dimension-workers=2",
+        "trusted-mods=",
+        "compatibility-profile=strict",
+        "reviewed-mods.dimensions=",
+        "reviewed-mods.entities=",
+        "reviewed-mods.scheduled=",
+        "reviewed-mods.random=",
+        "reviewed-mods.machines=",
+        "reviewed-mods.hoppers=",
+        "reviewed-mods.furnaces=",
+        "reviewed-mods.campfires="
+      ]
+    },
+    "autosave": {
+      "mode": "auto",
+      "world": "rf-autosave-r59o-autosave",
+      "profile": "r59o-autosave",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "paused": false,
+          "verified": 64,
+          "frame": {
+            "saveTick": 471,
+            "saveScans": 1,
+            "saveChecks": 2209,
+            "saveWrites": 66,
+            "savePending": 0,
+            "savePeak": 3,
+            "saveExpired": 0,
+            "saveYields": 1,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "after": {
+            "saveTick": 475,
+            "saveScans": 1,
+            "saveChecks": 2209,
+            "saveWrites": 66,
+            "savePending": 0,
+            "savePeak": 3,
+            "saveExpired": 0,
+            "saveYields": 1,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "disk": {
+            "blocks": 64,
+            "emeralds": 5
+          }
+        },
+        {
+          "restart": true,
+          "paused": true,
+          "verified": 64,
+          "frame": {
+            "saveTick": 471,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "after": {
+            "saveTick": 478,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "disk": {
+            "blocks": 64,
+            "emeralds": 6
+          }
+        }
+      ],
+      "policy": [
+        "enabled=true",
+        "workers=0",
+        "login-approvals-per-tick=0",
+        "cell-chunks=4",
+        "scheduled-ticks=true",
+        "min-queue-size=8",
+        "min-batch=256",
+        "parallel-scheduled-callbacks=true",
+        "min-callbacks=64",
+        "parallel-circuits=true",
+        "parallel-random-ticks=true",
+        "random-tick-index=true",
+        "min-random-ticks=16",
+        "parallel-chunk-reads=true",
+        "entity-ticks=true",
+        "min-entities=8",
+        "idle-villagers=true",
+        "settled-poi-reads=true",
+        "lease-chunk-cache=true",
+        "owner-batching=true",
+        "adaptive-entity-batches=false",
+        "spawn-player-filter=true",
+        "local-mob-cap-scan=true",
+        "reuse-spawn-tables=true",
+        "walk-neighbour-filter=true",
+        "empty-fluid-finish=true",
+        "supporting-block-search=true",
+        "movement-block-search=true",
+        "chunk-border-search=true",
+        "dry-section-filter=true",
+        "section-palette-counts=true",
+        "uniform-section-writes=true",
+        "mixed-section-writes=true",
+        "parallel-region-flush=true",
+        "paced-autosave=true",
+        "skip-stored-heightmaps=true",
+        "prepare-section-counts=true",
+        "independent-tasks=true",
+        "player-clocks=true",
+        "entity-clocks=true",
+        "block-entity-clocks=true",
+        "independent-campfires=true",
+        "independent-furnaces=true",
+        "independent-item-merges=true",
+        "min-merge-items=8",
+        "machine-ticks=true",
+        "min-machines=96",
+        "hopper-transfers=true",
+        "fast-tracking=true",
+        "tracking-window=true",
+        "entity-data-index=true",
+        "goal-player-filter=true",
+        "small-section-queries=true",
+        "fast-packet-compression=false",
+        "center-first-transfers=true",
+        "arrival-holds=true",
+        "chunk-watch-delta=true",
+        "block-page-cache=true",
+        "protect-hot-pages=true",
+        "expanded-block-cache=false",
+        "parallel-dimensions=auto",
+        "dimension-workers=2",
+        "trusted-mods=",
+        "compatibility-profile=strict",
+        "reviewed-mods.dimensions=",
+        "reviewed-mods.entities=",
+        "reviewed-mods.scheduled=",
+        "reviewed-mods.random=",
+        "reviewed-mods.machines=",
+        "reviewed-mods.hoppers=",
+        "reviewed-mods.furnaces=",
+        "reviewed-mods.campfires="
+      ]
+    },
+    "packing-off": {
+      "mode": "disabled",
+      "world": "rf-packing-r59o-packing-off",
+      "profile": "r59o-packing-off",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "verified": 348,
+          "counters": {
+            "uniform": 0,
+            "mixed": 0,
+            "converted": 0,
+            "compacted": 0
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        },
+        {
+          "restart": true,
+          "verified": 348,
+          "counters": {
+            "uniform": 0,
+            "mixed": 0,
+            "converted": 0,
+            "compacted": 0
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "arrival-holds=false",
+        "uniform-section-writes=false",
+        "mixed-section-writes=false",
+        "parallel-region-flush=false",
+        "paced-autosave=false",
+        "random-tick-index=false"
+      ]
+    },
+    "arrivals-off": {
+      "mode": "disabled",
+      "world": "rf-arrivals-r59o-arrivals-off",
+      "profile": "r59o-arrivals-off",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "first": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "safe": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "prepared": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "next": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "end": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "off": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "stopping": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          }
+        },
+        {
+          "fresh": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          }
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "arrival-holds=false",
+        "uniform-section-writes=false",
+        "mixed-section-writes=false",
+        "parallel-region-flush=false",
+        "paced-autosave=false",
+        "random-tick-index=false"
+      ]
+    },
+    "tick-index-off": {
+      "mode": "disabled",
+      "world": "rf-tickindex-r59o-tick-index-off",
+      "profile": "r59o-tick-index-off",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "updates": 24,
+          "indexPages": 0,
+          "indexHits": 0,
+          "indexMisses": 0,
+          "indexProbes": 0,
+          "mismatches": 0,
+          "indexBlocks": 0,
+          "indexFluids": 0,
+          "indexEdits": 0,
+          "indexMarks": 0
+        },
+        {
+          "restart": true,
+          "updates": 24,
+          "indexPages": 0,
+          "indexHits": 0,
+          "indexMisses": 0,
+          "indexProbes": 0,
+          "mismatches": 0,
+          "indexBlocks": 0,
+          "indexFluids": 0,
+          "indexEdits": 0,
+          "indexMarks": 0
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "arrival-holds=false",
+        "uniform-section-writes=false",
+        "mixed-section-writes=false",
+        "parallel-region-flush=false",
+        "paced-autosave=false",
+        "random-tick-index=false"
+      ]
+    },
+    "autosave-off": {
+      "mode": "disabled",
+      "world": "rf-autosave-r59o-autosave-off",
+      "profile": "r59o-autosave-off",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "paused": false,
+          "verified": 64,
+          "frame": {
+            "saveTick": 471,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "after": {
+            "saveTick": 476,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "disk": {
+            "blocks": 64,
+            "emeralds": 5
+          }
+        },
+        {
+          "restart": true,
+          "paused": true,
+          "verified": 64,
+          "frame": {
+            "saveTick": 470,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "after": {
+            "saveTick": 480,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "disk": {
+            "blocks": 64,
+            "emeralds": 6
+          }
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "arrival-holds=false",
+        "uniform-section-writes=false",
+        "mixed-section-writes=false",
+        "parallel-region-flush=false",
+        "paced-autosave=false",
+        "random-tick-index=false"
+      ]
+    },
+    "packing-guard": {
+      "mode": "guard",
+      "world": "rf-packing-r59o-packing-guard",
+      "profile": "r59o-packing-guard",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar",
+        "regionforgeprobe.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+        "regionforgeprobe.jar": "72a17094589a0b36dd778180a7a011e267743013eb381e140b4480fc9d6559a3"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "verified": 348,
+          "counters": {
+            "uniform": 0,
+            "mixed": 0,
+            "converted": 0,
+            "compacted": 0
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        },
+        {
+          "restart": true,
+          "verified": 348,
+          "counters": {
+            "uniform": 0,
+            "mixed": 0,
+            "converted": 0,
+            "compacted": 0
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        }
+      ],
+      "policy": [
+        "trusted-mods=regionforgeprobe",
+        "workers=4",
+        "min-entities=4"
+      ]
+    },
+    "arrivals-guard": {
+      "mode": "guard",
+      "world": "rf-arrivals-r59o-arrivals-guard",
+      "profile": "r59o-arrivals-guard",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar",
+        "regionforgeprobe.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+        "regionforgeprobe.jar": "72a17094589a0b36dd778180a7a011e267743013eb381e140b4480fc9d6559a3"
+      },
+      "runs": [
+        {
+          "first": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "safe": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "prepared": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "next": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "end": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "off": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          },
+          "stopping": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          }
+        },
+        {
+          "fresh": {
+            "candidates": 0,
+            "held": 0,
+            "limit": 16,
+            "holdTicks": 60,
+            "bursts": 0,
+            "accepted": 0,
+            "released": 0,
+            "failed": 0,
+            "releaseErrors": 0
+          }
+        }
+      ],
+      "policy": [
+        "trusted-mods=regionforgeprobe",
+        "workers=4",
+        "min-entities=4"
+      ]
+    },
+    "tick-index-guard": {
+      "mode": "guard",
+      "world": "rf-tickindex-r59o-tick-index-guard",
+      "profile": "r59o-tick-index-guard",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar",
+        "regionforgeprobe.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+        "regionforgeprobe.jar": "72a17094589a0b36dd778180a7a011e267743013eb381e140b4480fc9d6559a3"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "updates": 24,
+          "indexPages": 0,
+          "indexHits": 0,
+          "indexMisses": 0,
+          "indexProbes": 0,
+          "mismatches": 0,
+          "indexBlocks": 0,
+          "indexFluids": 0,
+          "indexEdits": 0,
+          "indexMarks": 0
+        },
+        {
+          "restart": true,
+          "updates": 24,
+          "indexPages": 0,
+          "indexHits": 0,
+          "indexMisses": 0,
+          "indexProbes": 0,
+          "mismatches": 0,
+          "indexBlocks": 0,
+          "indexFluids": 0,
+          "indexEdits": 0,
+          "indexMarks": 0
+        }
+      ],
+      "policy": [
+        "trusted-mods=regionforgeprobe",
+        "workers=4",
+        "min-entities=4"
+      ]
+    },
+    "autosave-guard": {
+      "mode": "guard",
+      "world": "rf-autosave-r59o-autosave-guard",
+      "profile": "r59o-autosave-guard",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar",
+        "regionforgeprobe.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+        "regionforgeprobe.jar": "72a17094589a0b36dd778180a7a011e267743013eb381e140b4480fc9d6559a3"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "paused": false,
+          "verified": 64,
+          "frame": {
+            "saveTick": 471,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "after": {
+            "saveTick": 476,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "disk": {
+            "blocks": 64,
+            "emeralds": 5
+          }
+        },
+        {
+          "restart": true,
+          "paused": true,
+          "verified": 64,
+          "frame": {
+            "saveTick": 471,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "after": {
+            "saveTick": 480,
+            "saveScans": 0,
+            "saveChecks": 0,
+            "saveWrites": 0,
+            "savePending": 0,
+            "savePeak": 0,
+            "saveExpired": 0,
+            "saveYields": 0,
+            "saveErrors": 0,
+            "middleScans": 0,
+            "middleWrites": 0,
+            "lateWrites": 0,
+            "steadyPeak": 0
+          },
+          "disk": {
+            "blocks": 64,
+            "emeralds": 6
+          }
+        }
+      ],
+      "policy": [
+        "trusted-mods=regionforgeprobe",
+        "workers=4",
+        "min-entities=4"
+      ]
+    },
+    "packing-base": {
+      "mode": "baseline",
+      "world": "rf-packing-r59o-packing-base",
+      "profile": "r59o-packing-base",
+      "mods": [],
+      "sha256": {},
+      "runs": [
+        {
+          "restart": false,
+          "verified": 348,
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        },
+        {
+          "restart": true,
+          "verified": 348,
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        }
+      ]
+    },
+    "packing-uniform": {
+      "mode": "uniform",
+      "world": "rf-packing-r59o-packing-uniform",
+      "profile": "r59o-packing-uniform",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "verified": 348,
+          "counters": {
+            "uniform": 12603,
+            "mixed": 573,
+            "converted": 0,
+            "compacted": 0
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        },
+        {
+          "restart": true,
+          "verified": 348,
+          "counters": {
+            "uniform": 12611,
+            "mixed": 565,
+            "converted": 0,
+            "compacted": 0
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "uniform-section-writes=true",
+        "mixed-section-writes=false"
+      ]
+    },
+    "packing-mixed": {
+      "mode": "mixed",
+      "world": "rf-packing-r59o-packing-mixed",
+      "profile": "r59o-packing-mixed",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "restart": false,
+          "verified": 348,
+          "counters": {
+            "uniform": 0,
+            "mixed": 0,
+            "converted": 13176,
+            "compacted": 557
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        },
+        {
+          "restart": true,
+          "verified": 348,
+          "counters": {
+            "uniform": 0,
+            "mixed": 0,
+            "converted": 13176,
+            "compacted": 557
+          },
+          "disk": {
+            "sections": 96,
+            "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+          }
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "uniform-section-writes=false",
+        "mixed-section-writes=true"
+      ]
+    },
+    "pages": {
+      "mode": "auto",
+      "world": "rf-pages-r59o-pages",
+      "profile": "r59o-pages",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "phases": [
+            {
+              "phase": "auto",
+              "before": [
+                16,
+                0,
+                0
+              ],
+              "stats": [
+                18,
+                2,
+                2
+              ],
+              "after": [
+                34,
+                0,
+                0
+              ],
+              "mutations": 64
+            },
+            {
+              "phase": "safe",
+              "before": [
+                34,
+                0,
+                0
+              ],
+              "stats": [
+                34,
+                0,
+                0
+              ],
+              "after": [
+                34,
+                0,
+                0
+              ],
+              "mutations": 64
+            },
+            {
+              "phase": "off",
+              "before": [
+                34,
+                0,
+                0
+              ],
+              "stats": [
+                34,
+                0,
+                0
+              ],
+              "after": [
+                34,
+                0,
+                0
+              ],
+              "mutations": 64
+            },
+            {
+              "phase": "auto",
+              "before": [
+                34,
+                0,
+                0
+              ],
+              "stats": [
+                36,
+                2,
+                2
+              ],
+              "after": [
+                52,
+                0,
+                0
+              ],
+              "mutations": 64
+            }
+          ],
+          "reloaded": true,
+          "obsidian": 2,
+          "waterlogged": 2
+        },
+        {
+          "reopened": true,
+          "updated": true
+        }
+      ],
+      "policy": [
+        "enabled=true",
+        "workers=0",
+        "login-approvals-per-tick=0",
+        "cell-chunks=4",
+        "scheduled-ticks=true",
+        "min-queue-size=8",
+        "min-batch=256",
+        "parallel-scheduled-callbacks=true",
+        "min-callbacks=64",
+        "parallel-circuits=true",
+        "parallel-random-ticks=true",
+        "random-tick-index=true",
+        "min-random-ticks=16",
+        "parallel-chunk-reads=true",
+        "entity-ticks=true",
+        "min-entities=8",
+        "idle-villagers=true",
+        "settled-poi-reads=true",
+        "lease-chunk-cache=true",
+        "owner-batching=true",
+        "adaptive-entity-batches=false",
+        "spawn-player-filter=true",
+        "local-mob-cap-scan=true",
+        "reuse-spawn-tables=true",
+        "walk-neighbour-filter=true",
+        "empty-fluid-finish=true",
+        "supporting-block-search=true",
+        "movement-block-search=true",
+        "chunk-border-search=true",
+        "dry-section-filter=true",
+        "section-palette-counts=true",
+        "uniform-section-writes=true",
+        "mixed-section-writes=true",
+        "parallel-region-flush=true",
+        "paced-autosave=true",
+        "skip-stored-heightmaps=true",
+        "prepare-section-counts=true",
+        "independent-tasks=true",
+        "player-clocks=true",
+        "entity-clocks=true",
+        "block-entity-clocks=true",
+        "independent-campfires=true",
+        "independent-furnaces=true",
+        "independent-item-merges=true",
+        "min-merge-items=8",
+        "machine-ticks=true",
+        "min-machines=96",
+        "hopper-transfers=true",
+        "fast-tracking=true",
+        "tracking-window=true",
+        "entity-data-index=true",
+        "goal-player-filter=true",
+        "small-section-queries=true",
+        "fast-packet-compression=false",
+        "center-first-transfers=true",
+        "arrival-holds=true",
+        "chunk-watch-delta=true",
+        "block-page-cache=true",
+        "protect-hot-pages=true",
+        "expanded-block-cache=false",
+        "parallel-dimensions=auto",
+        "dimension-workers=2",
+        "trusted-mods=",
+        "compatibility-profile=strict",
+        "reviewed-mods.dimensions=",
+        "reviewed-mods.entities=",
+        "reviewed-mods.scheduled=",
+        "reviewed-mods.random=",
+        "reviewed-mods.machines=",
+        "reviewed-mods.hoppers=",
+        "reviewed-mods.furnaces=",
+        "reviewed-mods.campfires="
+      ]
+    },
+    "pages-pressure": {
+      "mode": "auto",
+      "world": "rf-pages-r59o-pages-pressure",
+      "profile": "r59o-pages-pressure",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "phases": [
+            {
+              "phase": "auto",
+              "before": [
+                656,
+                0,
+                0
+              ],
+              "stats": [
+                658,
+                2,
+                2
+              ],
+              "after": [
+                674,
+                0,
+                0
+              ],
+              "mutations": 64
+            },
+            {
+              "phase": "safe",
+              "before": [
+                674,
+                0,
+                0
+              ],
+              "stats": [
+                674,
+                0,
+                0
+              ],
+              "after": [
+                674,
+                0,
+                0
+              ],
+              "mutations": 64
+            },
+            {
+              "phase": "off",
+              "before": [
+                674,
+                0,
+                0
+              ],
+              "stats": [
+                674,
+                0,
+                0
+              ],
+              "after": [
+                674,
+                0,
+                0
+              ],
+              "mutations": 64
+            },
+            {
+              "phase": "auto",
+              "before": [
+                674,
+                0,
+                0
+              ],
+              "stats": [
+                676,
+                2,
+                2
+              ],
+              "after": [
+                692,
+                0,
+                0
+              ],
+              "mutations": 64
+            }
+          ],
+          "load": {
+            "scanned": 640,
+            "fifo": false,
+            "limit": 512,
+            "start": [
+              18,
+              0,
+              0,
+              2
+            ],
+            "end": [
+              656,
+              128,
+              2,
+              512
+            ]
+          },
+          "reloaded": true,
+          "obsidian": 2,
+          "waterlogged": 2
+        },
+        {
+          "reopened": true,
+          "updated": true
+        }
+      ],
+      "policy": [
+        "enabled=true",
+        "workers=0",
+        "login-approvals-per-tick=0",
+        "cell-chunks=4",
+        "scheduled-ticks=true",
+        "min-queue-size=8",
+        "min-batch=256",
+        "parallel-scheduled-callbacks=true",
+        "min-callbacks=64",
+        "parallel-circuits=true",
+        "parallel-random-ticks=true",
+        "random-tick-index=true",
+        "min-random-ticks=16",
+        "parallel-chunk-reads=true",
+        "entity-ticks=true",
+        "min-entities=8",
+        "idle-villagers=true",
+        "settled-poi-reads=true",
+        "lease-chunk-cache=true",
+        "owner-batching=true",
+        "adaptive-entity-batches=false",
+        "spawn-player-filter=true",
+        "local-mob-cap-scan=true",
+        "reuse-spawn-tables=true",
+        "walk-neighbour-filter=true",
+        "empty-fluid-finish=true",
+        "supporting-block-search=true",
+        "movement-block-search=true",
+        "chunk-border-search=true",
+        "dry-section-filter=true",
+        "section-palette-counts=true",
+        "uniform-section-writes=true",
+        "mixed-section-writes=true",
+        "parallel-region-flush=true",
+        "paced-autosave=true",
+        "skip-stored-heightmaps=true",
+        "prepare-section-counts=true",
+        "independent-tasks=true",
+        "player-clocks=true",
+        "entity-clocks=true",
+        "block-entity-clocks=true",
+        "independent-campfires=true",
+        "independent-furnaces=true",
+        "independent-item-merges=true",
+        "min-merge-items=8",
+        "machine-ticks=true",
+        "min-machines=96",
+        "hopper-transfers=true",
+        "fast-tracking=true",
+        "tracking-window=true",
+        "entity-data-index=true",
+        "goal-player-filter=true",
+        "small-section-queries=true",
+        "fast-packet-compression=false",
+        "center-first-transfers=true",
+        "arrival-holds=true",
+        "chunk-watch-delta=true",
+        "block-page-cache=true",
+        "protect-hot-pages=true",
+        "expanded-block-cache=false",
+        "parallel-dimensions=auto",
+        "dimension-workers=2",
+        "trusted-mods=",
+        "compatibility-profile=strict",
+        "reviewed-mods.dimensions=",
+        "reviewed-mods.entities=",
+        "reviewed-mods.scheduled=",
+        "reviewed-mods.random=",
+        "reviewed-mods.machines=",
+        "reviewed-mods.hoppers=",
+        "reviewed-mods.furnaces=",
+        "reviewed-mods.campfires="
+      ]
+    },
+    "pages-off": {
+      "mode": "disabled",
+      "world": "rf-pages-r59o-pages-off",
+      "profile": "r59o-pages-off",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "phases": [
+            {
+              "phase": "disabled",
+              "before": [
+                0,
+                0,
+                0
+              ],
+              "stats": [
+                0,
+                0,
+                0
+              ],
+              "after": [
+                0,
+                0,
+                0
+              ],
+              "mutations": 64
+            }
+          ],
+          "reloaded": true,
+          "obsidian": 2,
+          "waterlogged": 2
+        },
+        {
+          "reopened": true,
+          "updated": true
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "block-page-cache=false"
+      ]
+    },
+    "utility": {
+      "mode": "utility",
+      "world": "rf-features-r59o-utility",
+      "profile": "r59o-utility",
+      "mods": [
+        "Clumps-forge-1.20.1-12.0.0.4.jar",
+        "ferritecore-6.0.1-forge.jar",
+        "modernfix-forge-5.29.0+mc1.20.1.jar",
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+        "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+        "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "checks": {
+            "dimensions": "clumps,ferritecore,mixinextras,modernfix",
+            "entities": "clumps,ferritecore,mixinextras,modernfix",
+            "scheduled": "clumps,ferritecore,mixinextras,modernfix",
+            "random": "clumps,ferritecore,mixinextras,modernfix",
+            "machines": "clumps,ferritecore,mixinextras,modernfix",
+            "hoppers": "clumps,ferritecore,mixinextras,modernfix",
+            "furnaces": "clear",
+            "campfires": "clear"
+          },
+          "profile": "utility",
+          "furnace": true,
+          "campfire": true,
+          "oven": 40,
+          "fire": 42,
+          "cookSteps": 31,
+          "campfireSteps": 32,
+          "liveTicks": 0,
+          "joined": 0
+        },
+        {
+          "oven": 45,
+          "fire": 48,
+          "ironIngot": true,
+          "cookedBeef": true
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "trusted-mods=",
+        "compatibility-profile=utility"
+      ]
+    },
+    "strict-three": {
+      "mode": "utility-strict",
+      "world": "rf-features-r59o-strict-three",
+      "profile": "r59o-strict-three",
+      "mods": [
+        "Clumps-forge-1.20.1-12.0.0.4.jar",
+        "ferritecore-6.0.1-forge.jar",
+        "modernfix-forge-5.29.0+mc1.20.1.jar",
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+        "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+        "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "checks": {
+            "dimensions": "clumps,ferritecore,mixinextras,modernfix",
+            "entities": "clumps,ferritecore,mixinextras,modernfix",
+            "scheduled": "clumps,ferritecore,mixinextras,modernfix",
+            "random": "clumps,ferritecore,mixinextras,modernfix",
+            "machines": "clumps,ferritecore,mixinextras,modernfix",
+            "hoppers": "clumps,ferritecore,mixinextras,modernfix",
+            "furnaces": "clumps,ferritecore,mixinextras,modernfix",
+            "campfires": "clumps,ferritecore,mixinextras,modernfix"
+          },
+          "profile": "strict",
+          "furnace": false,
+          "campfire": false,
+          "oven": 39,
+          "fire": 40,
+          "cookSteps": 0,
+          "campfireSteps": 0,
+          "liveTicks": 0,
+          "joined": 0
+        },
+        {
+          "oven": 46,
+          "fire": 47,
+          "ironIngot": true,
+          "cookedBeef": true
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "trusted-mods=",
+        "compatibility-profile=strict"
+      ]
+    },
+    "additional": {
+      "mode": "utility-extra",
+      "world": "rf-features-r59o-additional",
+      "profile": "r59o-additional",
+      "mods": [
+        "Clumps-forge-1.20.1-12.0.0.4.jar",
+        "Jade-1.20.1-Forge-11.13.4.jar",
+        "ferritecore-6.0.1-forge.jar",
+        "modernfix-forge-5.29.0+mc1.20.1.jar",
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "sha256": {
+        "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+        "Jade-1.20.1-Forge-11.13.4.jar": "4b9c7ca7794e728d003fb94b2e579a5bde6ec9cc3c2f965e1209876baab423d3",
+        "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+        "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "runs": [
+        {
+          "checks": {
+            "dimensions": "clumps,ferritecore,jade,mixinextras,modernfix",
+            "entities": "clumps,ferritecore,jade,mixinextras,modernfix",
+            "scheduled": "clumps,ferritecore,jade,mixinextras,modernfix",
+            "random": "clumps,ferritecore,jade,mixinextras,modernfix",
+            "machines": "clumps,ferritecore,jade,mixinextras,modernfix",
+            "hoppers": "clumps,ferritecore,jade,mixinextras,modernfix",
+            "furnaces": "clumps,ferritecore,jade,mixinextras,modernfix",
+            "campfires": "clumps,ferritecore,jade,mixinextras,modernfix"
+          },
+          "profile": "mismatch",
+          "furnace": false,
+          "campfire": false,
+          "oven": 39,
+          "fire": 40,
+          "cookSteps": 0,
+          "campfireSteps": 0,
+          "liveTicks": 0,
+          "joined": 0
+        },
+        {
+          "oven": 45,
+          "fire": 46,
+          "ironIngot": true,
+          "cookedBeef": true
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "trusted-mods=",
+        "compatibility-profile=utility"
+      ]
+    },
+    "feature-only": {
+      "mode": "scoped",
+      "world": "rf-features-r59o-feature-only",
+      "profile": "r59o-feature-only",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar",
+        "regionforgeprobe.jar"
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+        "regionforgeprobe.jar": "72a17094589a0b36dd778180a7a011e267743013eb381e140b4480fc9d6559a3"
+      },
+      "runs": [
+        {
+          "checks": {
+            "dimensions": "regionforgeprobe",
+            "entities": "regionforgeprobe",
+            "scheduled": "regionforgeprobe",
+            "random": "regionforgeprobe",
+            "machines": "regionforgeprobe",
+            "hoppers": "regionforgeprobe",
+            "furnaces": "regionforgeprobe",
+            "campfires": "clear"
+          },
+          "profile": "strict",
+          "furnace": false,
+          "campfire": true,
+          "oven": 39,
+          "fire": 38,
+          "cookSteps": 0,
+          "campfireSteps": 28,
+          "liveTicks": 0,
+          "joined": 0
+        },
+        {
+          "oven": 45,
+          "fire": 44,
+          "ironIngot": true,
+          "cookedBeef": true
+        }
+      ],
+      "policy": [
+        "workers=4",
+        "trusted-mods=",
+        "reviewed-mods.campfires=regionforgeprobe"
+      ]
+    },
+    "auto": {
+      "mode": "auto",
+      "profile": "r59o-auto",
+      "mods": [
+        "regionforge-1.20.1-0.5.9.jar"
+      ],
+      "world": "rf-verify-r59o-auto",
+      "runs": [
+        {
+          "restart": false,
+          "readyMs": 11776,
+          "boot": {
+            "plan": "STANDARD",
+            "skipped": 0,
+            "page": true,
+            "tracking": true
+          },
+          "sand": 784,
+          "water": 784,
+          "endPortal": true,
+          "machineOutputs": 256,
+          "furnaces": 3,
+          "entities": 3,
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "stats": {
+            "dimensions": "parallel",
+            "liveGuard": "open",
+            "regionBatches": 35,
+            "regions": 40,
+            "regionPeak": 3,
+            "blocks": 3128,
+            "fluids": 7840,
+            "errors": 0,
+            "machineBatches": 9,
+            "machineTicks": 25939,
+            "callbackBatches": 10,
+            "callbackGroups": 40,
+            "callbackPeak": 3,
+            "blockCallbacks": 1568,
+            "fluidCallbacks": 7840,
+            "callbackOwnerCalls": 3920,
+            "animalTicks": 0,
+            "itemTicks": 143,
+            "entityPeak": 3,
+            "randomBatches": 0,
+            "hopperTransfers": 0,
+            "circuitCallbacks": 0,
+            "fallingTicks": 10192,
+            "orbTicks": 0,
+            "cookSteps": 25939,
+            "cookFrames": 9,
+            "cookWaits": 198,
+            "cookInvalidations": 0,
+            "cookRejected": 0,
+            "clockSteps": 1117,
+            "clockErrors": 0,
+            "clockPending": 3,
+            "worldBatches": 305,
+            "worldPeak": 3,
+            "workerTicks": 610,
+            "portals": 1,
+            "levelTicks": "minecraft:overworld=305, minecraft:the_end=305, minecraft:the_nether=305",
+            "modPending": 0,
+            "modGroups": 0,
+            "modCommitted": 0,
+            "modSkipped": 0,
+            "modErrors": 0,
+            "parallelReads": true,
+            "chunkDecodes": 0,
+            "decodePeak": 0,
+            "decodeInline": 0,
+            "decodeErrors": 0,
+            "meanMs": 15.556
+          },
+          "guardTransitions": [
+            "scoreboard-criteria",
+            "parallel",
+            "scoreboard-teams",
+            "parallel"
+          ],
+          "offStats": {
+            "dimensions": "disabled",
+            "liveGuard": "disabled",
+            "regionBatches": 35,
+            "regions": 40,
+            "regionPeak": 3,
+            "blocks": 3128,
+            "fluids": 7840,
+            "errors": 0,
+            "machineBatches": 9,
+            "machineTicks": 26026,
+            "callbackBatches": 10,
+            "callbackGroups": 40,
+            "callbackPeak": 3,
+            "blockCallbacks": 1568,
+            "fluidCallbacks": 7840,
+            "callbackOwnerCalls": 3920,
+            "animalTicks": 0,
+            "itemTicks": 143,
+            "entityPeak": 3,
+            "randomBatches": 0,
+            "hopperTransfers": 0,
+            "circuitCallbacks": 0,
+            "fallingTicks": 10192,
+            "orbTicks": 0,
+            "cookSteps": 26026,
+            "cookFrames": 9,
+            "cookWaits": 198,
+            "cookInvalidations": 3,
+            "cookRejected": 0,
+            "clockSteps": 1204,
+            "clockErrors": 0,
+            "clockPending": 0,
+            "worldBatches": 320,
+            "worldPeak": 3,
+            "workerTicks": 640,
+            "portals": 1,
+            "levelTicks": "minecraft:overworld=320, minecraft:the_end=320, minecraft:the_nether=320",
+            "modPending": 0,
+            "modGroups": 0,
+            "modCommitted": 0,
+            "modSkipped": 0,
+            "modErrors": 0,
+            "parallelReads": false,
+            "chunkDecodes": 0,
+            "decodePeak": 0,
+            "decodeInline": 0,
+            "decodeErrors": 0,
+            "meanMs": 15.726
+          },
+          "resumedStats": {
+            "dimensions": "parallel",
+            "liveGuard": "open",
+            "regionBatches": 35,
+            "regions": 40,
+            "regionPeak": 3,
+            "blocks": 3128,
+            "fluids": 7840,
+            "errors": 0,
+            "machineBatches": 12,
+            "machineTicks": 26050,
+            "callbackBatches": 10,
+            "callbackGroups": 40,
+            "callbackPeak": 3,
+            "blockCallbacks": 1568,
+            "fluidCallbacks": 7840,
+            "callbackOwnerCalls": 3920,
+            "animalTicks": 0,
+            "itemTicks": 143,
+            "entityPeak": 3,
+            "randomBatches": 0,
+            "hopperTransfers": 0,
+            "circuitCallbacks": 0,
+            "fallingTicks": 10192,
+            "orbTicks": 0,
+            "cookSteps": 26050,
+            "cookFrames": 12,
+            "cookWaits": 201,
+            "cookInvalidations": 3,
+            "cookRejected": 0,
+            "clockSteps": 1231,
+            "clockErrors": 0,
+            "clockPending": 3,
+            "worldBatches": 330,
+            "worldPeak": 3,
+            "workerTicks": 660,
+            "portals": 1,
+            "levelTicks": "minecraft:overworld=330, minecraft:the_end=330, minecraft:the_nether=330",
+            "modPending": 0,
+            "modGroups": 0,
+            "modCommitted": 0,
+            "modSkipped": 0,
+            "modErrors": 0,
+            "parallelReads": true,
+            "chunkDecodes": 0,
+            "decodePeak": 0,
+            "decodeInline": 0,
+            "decodeErrors": 0,
+            "meanMs": 15.771
+          },
+          "switching": true,
+          "stopped": true
+        },
+        {
+          "restart": true,
+          "readyMs": 9954,
+          "boot": {
+            "plan": "STANDARD",
+            "skipped": 0,
+            "page": true,
+            "tracking": true
+          },
+          "machineOutputs": 256,
+          "furnaces": 3,
+          "entities": 3,
+          "persisted": true,
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "stats": {
+            "dimensions": "parallel",
+            "liveGuard": "open",
+            "regionBatches": 20,
+            "regions": 0,
+            "regionPeak": 3,
+            "blocks": 0,
+            "fluids": 0,
+            "errors": 0,
+            "machineBatches": 3,
+            "machineTicks": 114,
+            "callbackBatches": 0,
+            "callbackGroups": 0,
+            "callbackPeak": 0,
+            "blockCallbacks": 0,
+            "fluidCallbacks": 0,
+            "callbackOwnerCalls": 0,
+            "animalTicks": 0,
+            "itemTicks": 1130,
+            "entityPeak": 3,
+            "randomBatches": 0,
+            "hopperTransfers": 0,
+            "circuitCallbacks": 0,
+            "fallingTicks": 0,
+            "orbTicks": 0,
+            "cookSteps": 114,
+            "cookFrames": 3,
+            "cookWaits": 7,
+            "cookInvalidations": 0,
+            "cookRejected": 0,
+            "clockSteps": 114,
+            "clockErrors": 0,
+            "clockPending": 3,
+            "worldBatches": 49,
+            "worldPeak": 3,
+            "workerTicks": 98,
+            "portals": 0,
+            "levelTicks": "minecraft:overworld=49, minecraft:the_end=49, minecraft:the_nether=49",
+            "modPending": 0,
+            "modGroups": 0,
+            "modCommitted": 0,
+            "modSkipped": 0,
+            "modErrors": 0,
+            "parallelReads": true,
+            "chunkDecodes": 3527,
+            "decodePeak": 3,
+            "decodeInline": 337,
+            "decodeErrors": 0,
+            "meanMs": 14.953
+          },
+          "stopped": true
+        }
+      ],
+      "sha256": {
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234"
+      },
+      "anvil": {
+        "world": "rf-verify-r59o-auto",
+        "mode": "remote",
+        "dimensions": {
+          "overworld": {
+            "barrels": 64,
+            "emeralds": 2080,
+            "inventoryDigest": "20a7ec84684f7fe124cb3727d049734ab0b7da2f52fcafbcef989ecfd91e870b",
+            "items": 64,
+            "tags": 64
+          }
+        },
+        "files": 8,
+        "passed": true
+      }
+    },
+    "create": {
+      "mode": "create",
+      "profile": "r59o-create",
+      "mods": [
+        "balm-forge-1.20.1-7.3.44.jar",
+        "Clumps-forge-1.20.1-12.0.0.4.jar",
+        "create-1.20.1-6.0.8.jar",
+        "FarmersDelight-1.20.1-1.3.4.jar",
+        "ferritecore-6.0.1-forge.jar",
+        "Jade-1.20.1-Forge-11.13.4.jar",
+        "modernfix-forge-5.29.0+mc1.20.1.jar",
+        "regionforge-1.20.1-0.5.9.jar",
+        "waystones-forge-1.20.1-14.1.21.jar"
+      ],
+      "world": "rf-verify-r59o-create",
+      "runs": [
+        {
+          "restart": false,
+          "readyMs": 10876,
+          "boot": {
+            "plan": "MODDED",
+            "skipped": 22,
+            "page": false,
+            "tracking": false
+          },
+          "sand": 784,
+          "water": 784,
+          "endPortal": true,
+          "machineOutputs": 256,
+          "furnaces": 3,
+          "entities": 3,
+          "modChecks": [
+            "cooked_rice",
+            "wooden_basket",
+            "warp_plate",
+            "create_motor_shaft_and_reversed_gear"
+          ],
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "stats": {
+            "dimensions": "unreviewed-mods",
+            "liveGuard": "unreviewed-mods",
+            "regionBatches": 10,
+            "regions": 40,
+            "regionPeak": 3,
+            "blocks": 3128,
+            "fluids": 7840,
+            "errors": 0,
+            "machineBatches": 0,
+            "machineTicks": 0,
+            "callbackBatches": 0,
+            "callbackGroups": 0,
+            "callbackPeak": 0,
+            "blockCallbacks": 0,
+            "fluidCallbacks": 0,
+            "callbackOwnerCalls": 0,
+            "animalTicks": 0,
+            "itemTicks": 0,
+            "entityPeak": 0,
+            "randomBatches": 0,
+            "hopperTransfers": 0,
+            "circuitCallbacks": 0,
+            "fallingTicks": 0,
+            "orbTicks": 0,
+            "cookSteps": 0,
+            "cookFrames": 0,
+            "cookWaits": 0,
+            "cookInvalidations": 0,
+            "cookRejected": 0,
+            "clockSteps": 0,
+            "clockErrors": 0,
+            "clockPending": 0,
+            "worldBatches": 0,
+            "worldPeak": 0,
+            "workerTicks": 0,
+            "portals": 0,
+            "levelTicks": "",
+            "modPending": 0,
+            "modGroups": 0,
+            "modCommitted": 0,
+            "modSkipped": 0,
+            "modErrors": 0,
+            "parallelReads": true,
+            "chunkDecodes": 0,
+            "decodePeak": 0,
+            "decodeInline": 0,
+            "decodeErrors": 0,
+            "meanMs": 11.161
+          },
+          "stopped": true
+        },
+        {
+          "restart": true,
+          "readyMs": 9745,
+          "boot": {
+            "plan": "MODDED",
+            "skipped": 22,
+            "page": false,
+            "tracking": false
+          },
+          "machineOutputs": 256,
+          "furnaces": 3,
+          "entities": 3,
+          "modChecks": [
+            "cooked_rice",
+            "wooden_basket",
+            "warp_plate",
+            "create_motor_shaft_and_reversed_gear"
+          ],
+          "persisted": true,
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "stats": {
+            "dimensions": "unreviewed-mods",
+            "liveGuard": "unreviewed-mods",
+            "regionBatches": 0,
+            "regions": 0,
+            "regionPeak": 0,
+            "blocks": 0,
+            "fluids": 0,
+            "errors": 0,
+            "machineBatches": 0,
+            "machineTicks": 0,
+            "callbackBatches": 0,
+            "callbackGroups": 0,
+            "callbackPeak": 0,
+            "blockCallbacks": 0,
+            "fluidCallbacks": 0,
+            "callbackOwnerCalls": 0,
+            "animalTicks": 0,
+            "itemTicks": 0,
+            "entityPeak": 0,
+            "randomBatches": 0,
+            "hopperTransfers": 0,
+            "circuitCallbacks": 0,
+            "fallingTicks": 0,
+            "orbTicks": 0,
+            "cookSteps": 0,
+            "cookFrames": 0,
+            "cookWaits": 0,
+            "cookInvalidations": 0,
+            "cookRejected": 0,
+            "clockSteps": 0,
+            "clockErrors": 0,
+            "clockPending": 0,
+            "worldBatches": 0,
+            "worldPeak": 0,
+            "workerTicks": 0,
+            "portals": 0,
+            "levelTicks": "",
+            "modPending": 0,
+            "modGroups": 0,
+            "modCommitted": 0,
+            "modSkipped": 0,
+            "modErrors": 0,
+            "parallelReads": true,
+            "chunkDecodes": 656,
+            "decodePeak": 3,
+            "decodeInline": 15,
+            "decodeErrors": 0,
+            "meanMs": 9.576
+          },
+          "stopped": true
+        }
+      ],
+      "sha256": {
+        "balm-forge-1.20.1-7.3.44.jar": "c9dc421214fa3eccdcd5ad4d8974a422acef09396f5ee0f6250ae44cf5902810",
+        "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+        "create-1.20.1-6.0.8.jar": "6fbb910c367dbce8e4fc7e5bf64b6edd4de980906ed00af8e47e4af843c0d9b0",
+        "FarmersDelight-1.20.1-1.3.4.jar": "34f03eb671ea1ca579b00c98e4541404cb96d1a292014aed9cc5eb45ad8afbce",
+        "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+        "Jade-1.20.1-Forge-11.13.4.jar": "4b9c7ca7794e728d003fb94b2e579a5bde6ec9cc3c2f965e1209876baab423d3",
+        "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+        "waystones-forge-1.20.1-14.1.21.jar": "fd6fe3c645328ea7be5bc6723d02c881e34650e0cbd4527ba59e42fa4cbe3c80"
+      },
+      "anvil": {
+        "world": "rf-verify-r59o-create",
+        "mode": "remote",
+        "dimensions": {
+          "overworld": {
+            "barrels": 64,
+            "emeralds": 2080,
+            "inventoryDigest": "20a7ec84684f7fe124cb3727d049734ab0b7da2f52fcafbcef989ecfd91e870b",
+            "items": 64,
+            "tags": 64
+          }
+        },
+        "files": 8,
+        "passed": true
+      }
+    },
+    "mods": {
+      "mode": "mods",
+      "profile": "r59o-mods",
+      "mods": [
+        "balm-forge-1.20.1-7.3.44.jar",
+        "Clumps-forge-1.20.1-12.0.0.4.jar",
+        "FarmersDelight-1.20.1-1.3.4.jar",
+        "ferritecore-6.0.1-forge.jar",
+        "Jade-1.20.1-Forge-11.13.4.jar",
+        "modernfix-forge-5.29.0+mc1.20.1.jar",
+        "regionforge-1.20.1-0.5.9.jar",
+        "waystones-forge-1.20.1-14.1.21.jar"
+      ],
+      "world": "rf-verify-r59o-mods",
+      "runs": [
+        {
+          "restart": false,
+          "readyMs": 9233,
+          "boot": {
+            "plan": "MODDED",
+            "skipped": 22,
+            "page": false,
+            "tracking": false
+          },
+          "sand": 784,
+          "water": 784,
+          "endPortal": true,
+          "machineOutputs": 256,
+          "furnaces": 3,
+          "entities": 3,
+          "modChecks": [
+            "cooked_rice",
+            "wooden_basket",
+            "warp_plate"
+          ],
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "stats": {
+            "dimensions": "unreviewed-mods",
+            "liveGuard": "unreviewed-mods",
+            "regionBatches": 10,
+            "regions": 40,
+            "regionPeak": 3,
+            "blocks": 3128,
+            "fluids": 7840,
+            "errors": 0,
+            "machineBatches": 0,
+            "machineTicks": 0,
+            "callbackBatches": 0,
+            "callbackGroups": 0,
+            "callbackPeak": 0,
+            "blockCallbacks": 0,
+            "fluidCallbacks": 0,
+            "callbackOwnerCalls": 0,
+            "animalTicks": 0,
+            "itemTicks": 0,
+            "entityPeak": 0,
+            "randomBatches": 0,
+            "hopperTransfers": 0,
+            "circuitCallbacks": 0,
+            "fallingTicks": 0,
+            "orbTicks": 0,
+            "cookSteps": 0,
+            "cookFrames": 0,
+            "cookWaits": 0,
+            "cookInvalidations": 0,
+            "cookRejected": 0,
+            "clockSteps": 0,
+            "clockErrors": 0,
+            "clockPending": 0,
+            "worldBatches": 0,
+            "worldPeak": 0,
+            "workerTicks": 0,
+            "portals": 0,
+            "levelTicks": "",
+            "modPending": 0,
+            "modGroups": 0,
+            "modCommitted": 0,
+            "modSkipped": 0,
+            "modErrors": 0,
+            "parallelReads": true,
+            "chunkDecodes": 0,
+            "decodePeak": 0,
+            "decodeInline": 0,
+            "decodeErrors": 0,
+            "meanMs": 11.832
+          },
+          "stopped": true
+        },
+        {
+          "restart": true,
+          "readyMs": 8206,
+          "boot": {
+            "plan": "MODDED",
+            "skipped": 22,
+            "page": false,
+            "tracking": false
+          },
+          "machineOutputs": 256,
+          "furnaces": 3,
+          "entities": 3,
+          "modChecks": [
+            "cooked_rice",
+            "wooden_basket",
+            "warp_plate"
+          ],
+          "persisted": true,
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "stats": {
+            "dimensions": "unreviewed-mods",
+            "liveGuard": "unreviewed-mods",
+            "regionBatches": 0,
+            "regions": 0,
+            "regionPeak": 0,
+            "blocks": 0,
+            "fluids": 0,
+            "errors": 0,
+            "machineBatches": 0,
+            "machineTicks": 0,
+            "callbackBatches": 0,
+            "callbackGroups": 0,
+            "callbackPeak": 0,
+            "blockCallbacks": 0,
+            "fluidCallbacks": 0,
+            "callbackOwnerCalls": 0,
+            "animalTicks": 0,
+            "itemTicks": 0,
+            "entityPeak": 0,
+            "randomBatches": 0,
+            "hopperTransfers": 0,
+            "circuitCallbacks": 0,
+            "fallingTicks": 0,
+            "orbTicks": 0,
+            "cookSteps": 0,
+            "cookFrames": 0,
+            "cookWaits": 0,
+            "cookInvalidations": 0,
+            "cookRejected": 0,
+            "clockSteps": 0,
+            "clockErrors": 0,
+            "clockPending": 0,
+            "worldBatches": 0,
+            "worldPeak": 0,
+            "workerTicks": 0,
+            "portals": 0,
+            "levelTicks": "",
+            "modPending": 0,
+            "modGroups": 0,
+            "modCommitted": 0,
+            "modSkipped": 0,
+            "modErrors": 0,
+            "parallelReads": true,
+            "chunkDecodes": 862,
+            "decodePeak": 3,
+            "decodeInline": 5,
+            "decodeErrors": 0,
+            "meanMs": 8.111
+          },
+          "stopped": true
+        }
+      ],
+      "sha256": {
+        "balm-forge-1.20.1-7.3.44.jar": "c9dc421214fa3eccdcd5ad4d8974a422acef09396f5ee0f6250ae44cf5902810",
+        "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+        "FarmersDelight-1.20.1-1.3.4.jar": "34f03eb671ea1ca579b00c98e4541404cb96d1a292014aed9cc5eb45ad8afbce",
+        "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+        "Jade-1.20.1-Forge-11.13.4.jar": "4b9c7ca7794e728d003fb94b2e579a5bde6ec9cc3c2f965e1209876baab423d3",
+        "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+        "regionforge-1.20.1-0.5.9.jar": "e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234",
+        "waystones-forge-1.20.1-14.1.21.jar": "fd6fe3c645328ea7be5bc6723d02c881e34650e0cbd4527ba59e42fa4cbe3c80"
+      },
+      "anvil": {
+        "world": "rf-verify-r59o-mods",
+        "mode": "remote",
+        "dimensions": {
+          "overworld": {
+            "barrels": 64,
+            "emeralds": 2080,
+            "inventoryDigest": "20a7ec84684f7fe124cb3727d049734ab0b7da2f52fcafbcef989ecfd91e870b",
+            "items": 64,
+            "tags": 64
+          }
+        },
+        "files": 8,
+        "passed": true
+      }
+    }
+  }
+}

@@ -9,6 +9,7 @@ import {spawnSync} from 'node:child_process';
 import {loadTrials,profiles,guarded,withLibrary,withChat,inventory,receipt,selectedPlugins,dualLogin,regression,knownPlatform,utilityMods} from './common-profiles.mjs';
 import {verifyCrowd,quantiles,population} from './common-load.mjs';
 import {rejectionLabels} from './auth-failures.mjs';
+import {verifyAudience,audienceCounts} from './viewer-proof.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const file=name=>path.join(root,name);
@@ -16,11 +17,11 @@ const target=file('common-results.json');
 const json=f=>JSON.parse(fs.readFileSync(f,'utf8'));
 const sha=data=>createHash('sha256').update(data).digest('hex');
 const names=[
-    'regionforge-1.20.1-0.5.8.jar',
+    'regionforge-1.20.1-0.5.9.jar',
     'soil-plugins-installer.jar',
-    'soil-plugin-api-1.20.1-0.1.4.jar',
-    'soil-plugins-1.20.1-0.1.4.jar',
-    'soil-runtime-1.20.1-0.1.4.jar',
+    'soil-plugin-api-1.20.1-0.1.5.jar',
+    'soil-plugins-1.20.1-0.1.5.jar',
+    'soil-runtime-1.20.1-0.1.5.jar',
     'test-soilcheck.jar',
     'test-region-roundtrip.jar',
     'test-interop.jar',
@@ -90,7 +91,7 @@ function buildHashes(probes=true) {
 function validateBuild(build) {
     assert.deepEqual(Object.keys(build).sort(),[...names].sort());
     for(const digest of Object.values(build))assert.match(digest,/^[0-9a-f]{64}$/);
-    assert.equal(build[names[0]],'07d364073f014d2126a6568410aab016e6c8492194a874ba341a0fe73d1bf089');
+    assert.equal(build[names[0]],'e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234');
     const lines=fs.readFileSync(file('public-plugins.lock'),'utf8').split(/\r?\n/).filter(l=>l.startsWith('runtime '));
     assert.deepEqual(lines.sort(),selectedPlugins('full-stack').map(e=>['runtime',e.sha256,e.name,e.url].join(' ')).sort());
     const profilesDir='runtime-resources/META-INF/soil-profiles/';
@@ -105,7 +106,7 @@ function validateBuild(build) {
         for(const line of libs)assert.match(line,/^runtime [a-f0-9]{64} [A-Za-z0-9.+_-]+\.jar https:\/\/[^\s]+$/);
     }
 }
-const versions={minecraft:'1.20.1',forge:'47.4.32',java:17,regionForge:'0.5.8',pluginBridge:'0.1.4'};
+const versions={minecraft:'1.20.1',forge:'47.4.32',java:17,regionForge:'0.5.9',pluginBridge:'0.1.5'};
 function recordProfile(mode,dir,build) {
     const local=json(dir(mode,'common.json'));
     if(loadTrials.includes(mode)) {
@@ -173,8 +174,17 @@ function recordRegression([fixture,run],dir,build) {
     assert.equal(row.checks,row.mark.length);
     for(const marker of ['WITNESS async-to-owner','Bukkit and Paper chat edits, cancellation and restricted viewers',
             'no permission or cancellation bypass'])assert.ok(row.mark.includes(marker),marker);
+    let audience;
     if (fixture==='bridge') {
-        for (const marker of ['WITNESS terrain calls returned','WITNESS terrain owner redirect and shared chunk',
+        assert.equal(new Set(row.mark).size,row.mark.length,'duplicate bridge marker');
+        audience=verifyAudience(row.viewerTrace,row.playerChat,fs.readFileSync(dir(fixture,'plugin-'+run+'.log'),'utf8'));
+        for (const marker of ['solo recipient reset and unchanged filter excluded console',
+                'oversized Bukkit, Paper and private changes stopped before delivery',
+                'two-player Paper audience, renderer and console isolation',
+                'previous player could not observe a new session attachment',
+                'pending private render excluded the same account after reconnect',
+                'broken and oversized renderer discarded before delivery, next message arrived',
+                'WITNESS terrain calls returned','WITNESS terrain owner redirect and shared chunk',
                 'WITNESS terrain event cancelled','SOIL_ASYNC_PROOF','all temporary chunk tickets released','SOIL_RETURN_PROOF'])
             assert.ok(row.mark.includes(marker),marker);
         assert.ok(row.mark.includes('WITNESS stored terrain '+(row.returning?'restored':'marked')));
@@ -188,7 +198,7 @@ function recordRegression([fixture,run],dir,build) {
         assert.deepEqual(row.bad,[knownPlatform]);
         assert.ok(row.mark.includes('WITNESS Essentials running and alias expanded'));
     } else assert.deepEqual(row.bad,[]);
-    return {fixture,run,checks:row.checks,...(fixture==='bridge'?{chunks:row.asyncChunks}:{}),inventorySha256:receipt(row.sha256),strictPass:row.bad.length===0,
+    return {fixture,run,checks:row.checks,...(fixture==='bridge'?{chunks:row.asyncChunks,audience}:{}),inventorySha256:receipt(row.sha256),strictPass:row.bad.length===0,
         platformWarnings:row.bad.length,code:row.code};
 }
 function check(proof) {
@@ -215,10 +225,10 @@ function check(proof) {
     regression.forEach(([fixture,run],i)=>{
         const {inventorySha256,checks,...row}=regressions[i];
         assert.equal(inventorySha256,receipt(regressionFiles(fixture,build)),fixture+' inventory');
-        const expectedChecks={bridge:68,default:60,external:60,regional:67,common:64,worldedit:65,extras:70,
+        const expectedChecks={bridge:74,default:60,external:60,regional:67,common:64,worldedit:65,extras:70,
             guard:run==='store'?93:86,forgeperms:run==='store'?100:93,luckperms:run==='store'?93:86};
         assert.equal(checks,expectedChecks[fixture],fixture+' '+run+' check count');
-        assert.deepEqual(row,{fixture,run,...(fixture==='bridge'?{chunks:chunkResults(run==='returning')}:{}),
+        assert.deepEqual(row,{fixture,run,...(fixture==='bridge'?{chunks:chunkResults(run==='returning'),audience:audienceCounts}:{}),
             strictPass:fixture!=='extras',platformWarnings:fixture==='extras'?1:0,code:0});
     });
     assert.equal(exampleBundles.length,2);
@@ -239,43 +249,86 @@ function check(proof) {
         rejectionLabels.length,'refused starts,',regressions.length,'regressions (one legacy warning)');
 }
 
-const args=process.argv.slice(2);
-const inspect=args[0]==='--inspect';
-if(args[0]==='--record'||inspect) {
-    assert.equal(args.length,2,'Expected parent directory of r-<profile> disposable fixtures');
-    const parent=fs.realpathSync(args[1]);
-    function dir(mode,name) {
-        const root=path.join(parent,'r-'+mode);
-        assert.equal(fs.realpathSync(root),root);
-        assert.equal(fs.readFileSync(path.join(root,'.regionforge-test-only'),'utf8').trim(),'Disposable test server.');
-        const entry=path.join(root,'test-results',name);
-        assert.equal(fs.realpathSync(entry),entry);
-        return entry;
-    }
-    const build=buildHashes();
-    const output={...versions,sha256:build,profiles:profiles.map(p=>recordProfile(p,dir,build)),
-        crowd:loadTrials.map(mode=>recordProfile(mode,dir,build)),
-        authFailures:recordProfile(extras[0],dir,build),regressions:regression.map(item=>recordRegression(item,dir,build)),
-        exampleBundles:extras.slice(1).map(f=>json(dir(f,'examples.json')))};
-    check(output);
-    if(inspect) {
-        const published=json(target);
-        check(published);
-        const comparable=run=>({...run,crowd:run.crowd.map(({load,...scenario})=>scenario),
-            exampleBundles:run.exampleBundles.map(row=>({...row,elapsedMs:0}))});
-        assert.deepEqual(comparable(output),comparable(published));
-        console.log('PASS local results match the published summaries, excluding measured timings, checked independently');
-    } else fs.writeFileSync(target,JSON.stringify(output,null,2)+'\n');
-} else {
-    assert.ok(args[0]==='--check' && (args.length===1||(args.length===2&&args[1]==='--build')),
-        'Use --check [--build], --inspect <parent> or --record <parent>');
-    const proof=json(target);
-    check(proof);
-    if(args[1]==='--build') {
-        for(const [name,value] of Object.entries(buildHashes(false)))assert.equal(proof.sha256[name],value,name);
-        console.log('PASS release build and regression fixture hashes');
-    }
+// A targeted checkpoint is separate from the full release report. Derive
+// it from both real starts, reusing the inventory, audience and log checks.
+function checkpoint(args) {
+    const target=file('../docs/results/v0.5.9-o-plugins.json');
+    const artifacts=[...deployment,...names.slice(5,11).filter(n=>n!=='test-region-roundtrip.jar')];
+    const runs=[['bridge','first'],['bridge','returning']];
+    const record=args[0]==='--record-snapshot';
+    assert.equal(args.length,record?3:1,'Expected --check-snapshot or --record-snapshot <bridge> <full-utility>');
+    let proof;
+    if(record) {
+        const roots={bridge:fs.realpathSync(args[1]),'full-utility':fs.realpathSync(args[2])};
+        assert.notEqual(roots.bridge,roots['full-utility']);
+        function dir(mode,name) {
+            const root=roots[mode];
+            const marker=path.join(root,'.regionforge-test-only');
+            assert.equal(fs.realpathSync(marker),marker);
+            assert.equal(fs.readFileSync(marker,'utf8').trim(),'Disposable test server.');
+            const local=mode==='bridge'?name.replace('plugin-first.','plugin-initial.').replace('plugin-returning.','plugin-restart.'):name;
+            const entry=path.join(root,'test-results',local);
+            assert.equal(fs.realpathSync(entry),entry);
+            return entry;
+        }
+        const build=Object.fromEntries(artifacts.map(n=>[n,sha(fs.readFileSync(file((n===names[0]?'../build/':'build/')+n)))]));
+        proof={...versions,sha256:build,profile:recordProfile('full-utility',dir,build),
+            regressions:runs.map(item=>recordRegression(item,dir,build))};
+    } else proof=json(target);
+    const build=proof.sha256;
+    assert.deepEqual(Object.keys(build).sort(),artifacts.sort());
+    for(const digest of Object.values(build))assert.match(digest,/^[0-9a-f]{64}$/);
+    assert.equal(receipt(build),'1b6982829946b2e89160feee688ddfb206ecf1252338f804b83f5fbe972327be');
+    const inventorySha256=receipt(regressionFiles('bridge',build));
+    assert.deepEqual(proof,{...versions,sha256:build,profile:proofFor('full-utility',build),
+        regressions:runs.map(([fixture,run])=>({fixture,run,checks:74,chunks:chunkResults(run==='returning'),
+            audience:audienceCounts,inventorySha256,strictPass:true,platformWarnings:0,code:0}))});
+    if(record)fs.writeFileSync(target,JSON.stringify(proof,null,2)+'\n',{flag:'wx'});
+    console.log('PASS development build O, bridge and full-utility, initial and restart. Full plugin suite not implied.');
 }
-const bundle=spawnSync(process.execPath,[file('test/bundle.mjs'),'--check'],{stdio:'inherit',windowsHide:true});
-if(bundle.error)throw bundle.error;
-assert.equal(bundle.status,0);
+
+function releaseReport(args) {
+    const inspect=args[0]==='--inspect';
+    if(args[0]==='--record'||inspect) {
+        assert.equal(args.length,2,'Expected parent directory of r-<profile> disposable fixtures');
+        const parent=fs.realpathSync(args[1]);
+        function dir(mode,name) {
+            const root=path.join(parent,'r-'+mode);
+            assert.equal(fs.realpathSync(root),root);
+            assert.equal(fs.readFileSync(path.join(root,'.regionforge-test-only'),'utf8').trim(),'Disposable test server.');
+            const entry=path.join(root,'test-results',name);
+            assert.equal(fs.realpathSync(entry),entry);
+            return entry;
+        }
+        const build=buildHashes();
+        const output={...versions,sha256:build,profiles:profiles.map(p=>recordProfile(p,dir,build)),
+            crowd:loadTrials.map(mode=>recordProfile(mode,dir,build)),
+            authFailures:recordProfile(extras[0],dir,build),regressions:regression.map(item=>recordRegression(item,dir,build)),
+            exampleBundles:extras.slice(1).map(f=>json(dir(f,'examples.json')))};
+        check(output);
+        if(inspect) {
+            const published=json(target);
+            check(published);
+            const comparable=run=>({...run,crowd:run.crowd.map(({load,...scenario})=>scenario),
+                exampleBundles:run.exampleBundles.map(row=>({...row,elapsedMs:0}))});
+            assert.deepEqual(comparable(output),comparable(published));
+            console.log('PASS local results match the published summaries, excluding measured timings, checked independently');
+        } else fs.writeFileSync(target,JSON.stringify(output,null,2)+'\n');
+    } else {
+        assert.ok(args[0]==='--check' && (args.length===1||(args.length===2&&args[1]==='--build')),
+            'Use --check [--build], --inspect <parent> or --record <parent>');
+        const proof=json(target);
+        check(proof);
+        if(args[1]==='--build') {
+            for(const [name,value] of Object.entries(buildHashes(false)))assert.equal(proof.sha256[name],value,name);
+            console.log('PASS release build and regression fixture hashes');
+        }
+    }
+    const bundle=spawnSync(process.execPath,[file('test/bundle.mjs'),'--check'],{stdio:'inherit',windowsHide:true});
+    if(bundle.error)throw bundle.error;
+    assert.equal(bundle.status,0);
+}
+
+const args=process.argv.slice(2);
+if(args[0]==='--record-snapshot'||args[0]==='--check-snapshot')checkpoint(args);
+else releaseReport(args);

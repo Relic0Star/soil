@@ -13,12 +13,12 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
                        boolean entityTicks, int minEntities, boolean independentTasks, boolean itemMerges, int minMergeItems,
                        boolean scheduledCallbacks, int minCallbacks, boolean independentFurnaces, boolean idleVillagers,
                        boolean randomTicks, int minRandomTicks, boolean circuits, boolean hopperTransfers, boolean fastTracking, boolean trackingWindow, boolean entityDataIndex, boolean goalPlayerFilter,
-                       boolean settledPoiReads, boolean leaseChunkCache, boolean playerClocks, boolean campfireClocks, boolean entityClocks, boolean sectionQueries, boolean fastPackets, boolean centerFirst, boolean blockEntityClocks, boolean blockPages, boolean ownerBatching, boolean spawnCandidates, boolean adaptiveDispatch, boolean walkNeighbours, boolean emptyFluidFinish, boolean supportLookup, boolean chunkDelta, boolean movementScan, boolean drySectionScan, boolean paletteCounts, boolean skipStoredHeights, boolean prepareCounts, boolean retainPages, boolean borderSearch, boolean localCaps, boolean spawnTables, boolean expandedPages,
+                       boolean settledPoiReads, boolean leaseChunkCache, boolean playerClocks, boolean campfireClocks, boolean entityClocks, boolean sectionQueries, boolean fastPackets, boolean centerFirst, boolean arrivalHolds, boolean blockEntityClocks, boolean blockPages, boolean ownerBatching, boolean spawnCandidates, boolean adaptiveDispatch, boolean walkNeighbours, boolean emptyFluidFinish, boolean supportLookup, boolean chunkDelta, boolean movementScan, boolean drySectionScan, boolean paletteCounts, boolean uniformSectionWrites, boolean mixedSectionWrites, boolean parallelFlush, boolean paceSaves, boolean randomIndex, boolean skipStoredHeights, boolean prepareCounts, boolean retainPages, boolean borderSearch, boolean localCaps, boolean spawnTables, boolean expandedPages,
                        int loginBudget, Compatibility.Review review) {
     private static final Pattern MOD_ID = Pattern.compile("[a-z][a-z0-9_]{1,63}");
     private static final Set<String> BUILT_INS = Set.of("minecraft", "forge", "regionforge");
     public static final String DEFAULTS = """
-            # RegionForge 0.5.8 / Forge 1.20.1. Restart after changing this file.
+            # RegionForge 0.5.9 / Forge 1.20.1. Restart after changing this file.
             # 0 = choose from CPU count. 1 disables parallel region preparation.
             enabled=true
             workers=0
@@ -38,9 +38,12 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
             # Contiguous vanilla grass, farmland and crop random ticks.
             # Vanilla still chooses chunks, positions, weather and speed.
             parallel-random-ticks=true
+            # Cache only the absence of both random callbacks at a position.
+            # Empty Forge only. Vanilla still samples every random position.
+            random-tick-index=true
             min-random-ticks=16
 
-            # Decode detached chunk data in memory. No parallel file writes.
+            # Decode detached chunk data in memory.
             parallel-chunk-reads=true
 
             # Full ticks for isolated groups of supported vanilla entities.
@@ -92,6 +95,15 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
             # Fold repeated local ids when loading a block section. The original
             # palette, counters and callbacks remain authoritative.
             section-palette-counts=true
+            # In unmodded automatic mode, encode an identical block palette
+            # once instead of expanding it to a temporary 4096-entry array.
+            uniform-section-writes=true
+            # Optimize the numeric block palette conversion during an owner-thread save.
+            mixed-section-writes=true
+            # Allow distinct vanilla region files to be written in parallel during a synchronous flush.
+            parallel-region-flush=true
+            # Pre-save dirty overworld chunks on the owner thread before the normal checkpoint.
+            paced-autosave=true
             # A fully restored chunk has no missing heightmaps to prime.
             skip-stored-heightmaps=true
             # Count detached packed IDs on the bounded decoder pool.
@@ -146,6 +158,9 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
             # Visit the same destination chunks center-first on distant moves only.
             # Fallback for safe/off or any third-party mod. No extra load ticket.
             center-first-transfers=true
+            # Keep up to 16 destinations briefly during large same-tick
+            # teleports. Stock worlds only. Never persists a force-load.
+            arrival-holds=true
             # Retain the original player, ticket and entity handling. Only
             # visit chunks that enter or leave a view after a small move.
             chunk-watch-delta=true
@@ -227,10 +242,10 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
                 flag(p,"settled-poi-reads",true), flag(p,"lease-chunk-cache",true),
                 flag(p,"player-clocks",true), flag(p,"independent-campfires",true), flag(p,"entity-clocks",true),
                 flag(p,"small-section-queries",true), flag(p,"fast-packet-compression",false),
-                flag(p,"center-first-transfers",true), flag(p,"block-entity-clocks",true), flag(p,"block-page-cache",true), flag(p,"owner-batching",true),
+                flag(p,"center-first-transfers",true), flag(p,"arrival-holds",true), flag(p,"block-entity-clocks",true), flag(p,"block-page-cache",true), flag(p,"owner-batching",true),
                 flag(p,"spawn-player-filter",true), flag(p,"adaptive-entity-batches",false),
                 flag(p,"walk-neighbour-filter",true), flag(p,"empty-fluid-finish",true),
-                flag(p,"supporting-block-search",true), flag(p,"chunk-watch-delta",true), flag(p,"movement-block-search",true), flag(p,"dry-section-filter",true), flag(p,"section-palette-counts",true), flag(p,"skip-stored-heightmaps",true), flag(p,"prepare-section-counts",true), flag(p,"protect-hot-pages",true), flag(p,"chunk-border-search",true), flag(p,"local-mob-cap-scan",true), flag(p,"reuse-spawn-tables",true), flag(p,"expanded-block-cache",false),
+                flag(p,"supporting-block-search",true), flag(p,"chunk-watch-delta",true), flag(p,"movement-block-search",true), flag(p,"dry-section-filter",true), flag(p,"section-palette-counts",true), flag(p,"uniform-section-writes",true), flag(p,"mixed-section-writes",true), flag(p,"parallel-region-flush",true), flag(p,"paced-autosave",true), flag(p,"random-tick-index",true), flag(p,"skip-stored-heightmaps",true), flag(p,"prepare-section-counts",true), flag(p,"protect-hot-pages",true), flag(p,"chunk-border-search",true), flag(p,"local-mob-cap-scan",true), flag(p,"reuse-spawn-tables",true), flag(p,"expanded-block-cache",false),
                 integer(p,"login-approvals-per-tick",0,0,16), Compatibility.Review.parse(p));
     }
     public SortedSet<String> untrusted(Collection<String> installed) {
@@ -240,7 +255,7 @@ public record Settings(boolean enabled, int workers, int cellChunks, int minQueu
         return Collections.unmodifiableSortedSet(rest);
     }
     public static Settings disabled() {
-        return new Settings(false, 1, 4, 8, 256, false, false, 1, Set.of(), false, 96, false, false, 8, false, false, 8, false, 64, false, false, false, 16, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, 0, Compatibility.Review.strict());
+        return new Settings(false, 1, 4, 8, 256, false, false, 1, Set.of(), false, 96, false, false, 8, false, false, 8, false, 64, false, false, false, 16, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, 0, Compatibility.Review.strict());
     }
     private static int integer(Properties p, String key, int fallback, int min, int max) {
         int i;

@@ -9,14 +9,31 @@ import {cases} from '../test/integration/cases.mjs';
 import {reportModel} from './report-model.mjs';
 import {validationData} from './validation-data.mjs';
 import {verifyHealth} from '../test/integration/tick-health.mjs';
-const output='docs/results/v0.5.8', mod='regionforge-1.20.1-0.5.8.jar';
+import {checkStorageCase} from './storage-cases.mjs';
+const output='docs/results/v0.5.9', mod='regionforge-1.20.1-0.5.9.jar';
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const encode=o=>JSON.stringify(o,null,2)+'\n';
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hash=p=>digest(fs.readFileSync(p));
 const report='docs/BENCHMARK.html', indexFile=path.join(output,'index.json');
-const [action='--check',work='.work',prefix='r58',...override]=process.argv.slice(2);
-assert.ok(['--collect','--partial','--check','--render'].includes(action),'Unknown report action');
+const [action='--check',work='.work',prefix='r59',...override]=process.argv.slice(2);
+assert.ok(['--collect','--partial','--check','--render','--check-snapshot'].includes(action),'Unknown report action');
+
+// A hash authenticates the payload only relative to this index. Match the
+// metadata against the actual suite too, including individual rerun prefixes.
+function verifyPlan(test){
+    const {sha256,...fields}=test;
+    assert.match(sha256,/^[a-f0-9]{64}$/);
+    assert.ok(Array.isArray(fields.args));
+    const arg=fields.args[fields.script==='verify'||fields.script==='benchmark'?1:0];
+    assert.ok(typeof arg==='string'&&arg.endsWith('-'+fields.id),'Unexpected profile ID');
+    const prefix=arg.slice(0,-fields.id.length-1);
+    assert.match(prefix,/^[a-z0-9-]{1,30}$/);
+    const plan=cases(prefix).find(t=>t.id===fields.id);
+    assert.ok(plan);
+    if(plan.script==='benchmark')plan.audit='machines';
+    assert.deepEqual(fields,plan);
+}
 
 function validate(test,r,meta){
     const name=test.id;
@@ -52,6 +69,12 @@ function validate(test,r,meta){
     const first=r.runs?.[0], next=r.runs?.[1];
     const probes=test.mode==='probe';
     switch(test.script){
+    case 'packing':
+    case 'arrivals':
+    case 'tick-index':
+    case 'autosave':
+        checkStorageCase(test.script,test.mode,r);
+        break;
     case 'cpu': {
         const active=test.mode==='auto';
         assert.equal(r.runs.length,1);
@@ -580,7 +603,8 @@ function validate(test,r,meta){
         assert.deepEqual(Object.keys(first.checks).sort(),['campfires','dimensions','entities','furnaces','hoppers','machines','random','scheduled']);
         for (const [feature,blockers] of Object.entries(first.checks)) {
             assert.equal(blockers==='clear',(feature==='campfires' && first.campfire) || (feature==='furnaces' && first.furnace));
-            if(expected==='mismatch')assert.ok(blockers.split(',').includes('jade'));
+            if(expected==='mismatch')assert.deepEqual(blockers.split(',').sort(),
+                ['clumps','ferritecore','jade','mixinextras','modernfix']);
         }
         assert.ok(r.policy.includes('trusted-mods='));
         if(!scoped) {
@@ -598,6 +622,11 @@ function validate(test,r,meta){
         assert.equal(next.machineOutputs,256);
         for(const run of r.runs){
             const s=run.stats;
+            if(test.mode!=='baseline'){
+                const extended=r.mods.length>1;
+                assert.deepEqual(run.boot,{plan:extended?'MODDED':'STANDARD',skipped:extended?22:0,
+                    page:!extended,tracking:!extended});
+            }
             assert.equal(s.errors+s.decodeErrors+s.clockErrors,0);
             assert.equal(s.modErrors,test.mode==='api'?3:0);
             if(test.mode==='api')assert.equal(s.modCommitted,15);
@@ -811,6 +840,33 @@ function checkRetry(r,parallel) {
         assert.equal(final.retryOwnerDraws,final.retrySerial+4);
     }
 }
+// The development checkpoint is an explicit subset, never an input to
+// --collect, the published index, or a release verification.
+if(action==='--check-snapshot'){
+    assert.equal(process.argv.length,3,'No alternate folder or profile for the archived snapshot');
+    const snapshot=json('docs/results/v0.5.9-o.json');
+    assert.deepEqual(Object.keys(snapshot).sort(),['binaries','data','profile']);
+    assert.equal(snapshot.profile,'r59o');
+    const binaries={
+        modSha256:'e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234',
+        probeSha256:'72a17094589a0b36dd778180a7a011e267743013eb381e140b4480fc9d6559a3',
+        setupSha256:'6101115f3516b76eca962826cad2faca39b852ebefd1f8ecb6aa99aea5fabc52'
+    };
+    assert.deepEqual(snapshot.binaries,binaries);
+    const selected=cases(snapshot.profile).filter(t=>
+        ['packing','arrivals','tick-index','autosave'].includes(t.script)||
+        ['pages','pages-pressure','pages-off','auto','mods','create','utility','additional','strict-three','feature-only'].includes(t.id));
+    assert.equal(selected.length,25);
+    assert.deepEqual(Object.keys(snapshot.data).sort(),selected.map(t=>t.id).sort());
+    for(const plan of selected){
+        const record=snapshot.data[plan.id];
+        assert.equal(record.world,plan.world);
+        assert.equal(record.profile,snapshot.profile+'-'+plan.id);
+        validate(plan,record,binaries);
+    }
+    console.log('PASS',selected.length,'targeted development cases for build O. Full release suite not implied.');
+    process.exit(0);
+}
 const data={};
 function compareHeights() {
     const ids=['palette','palette-base','palette-guard','palette-off','heightmaps-off','prepared-off','prepared-direct'];
@@ -822,7 +878,7 @@ if(action==='--collect'||action==='--partial'){
     const revisions=Object.fromEntries(override.map(x=>x.split('=')));
     const planned=cases(prefix);
     for(const k of Object.keys(revisions))assert.ok(planned.some(t=>t.id===k),k);
-    meta={version:'0.5.8',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
+    meta={version:'0.5.9',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
         probeSha256:hash('build/regionforgeprobe.jar'),setupSha256:hash('build/regionforge-setup.jar'),cases:[]};
     for(const ref of planned){
         const version=revisions[ref.id]??prefix;
@@ -846,7 +902,9 @@ if(action==='--collect'||action==='--partial'){
         if(test.audit)value.anvil=json(path.join(dir,test.world+'-anvil.json'));
         validate(test,value,meta);
         data[plan.id]=value;
-        meta.cases.push({...test,sha256:digest(encode(value))});
+        const indexed={...test,sha256:digest(encode(value))};
+        verifyPlan(indexed);
+        meta.cases.push(indexed);
     }
     compareHeights();
     if(action==='--partial'){
@@ -858,9 +916,10 @@ if(action==='--collect'||action==='--partial'){
     fs.writeFileSync(indexFile,encode(meta));
 }else{
     meta=json(indexFile);
-    assert.equal(meta.version,'0.5.8');
+    assert.equal(meta.version,'0.5.9');
     assert.deepEqual(meta.cases.map(t=>t.id),cases().map(t=>t.id));
     for(const test of meta.cases){
+        verifyPlan(test);
         const file=path.join(output,test.id+'.json');
         assert.equal(hash(file),test.sha256);
         data[test.id]=json(file);

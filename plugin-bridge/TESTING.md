@@ -1,6 +1,12 @@
 # 构建与复测
 
-请在完整仓库根目录执行。使用 64 位 JDK 17、Node.js 20 或更高版本和 npm。首次获取依赖需要 HTTPS 连接。下例使用 PowerShell，Linux 可用 `sh plugin-bridge/build.sh /绝对路径/Forge` 构建兼容层。
+> 当前源码为尚未发布的 Soil 0.5.9-dev O 与兼容层 0.1.5。下文列出复测方法，实际完成的实服项目见[开发进度](../docs/PROGRESS.md)。[常用插件历史摘要](common-results.json)和[离线报告](../docs/PLUGINS.html)对应已发布的 Soil 0.5.8 与兼容层 0.1.4。CMILib 用例只测公开库，CMI 本体尚未实测。
+
+请在完整仓库根目录执行。使用 64 位 JDK 17、Node.js 22 或更高版本和 npm。首次获取依赖需要 HTTPS 连接。下例使用 PowerShell，Linux 可用 `sh plugin-bridge/build.sh /绝对路径/Forge` 构建兼容层。
+
+## 定向实服记录
+
+在仓库根目录执行 `node plugin-bridge/test/common-report.mjs --check-snapshot` 可离线复核[开发构建 O 的匿名摘要](../docs/results/v0.5.9-o-plugins.json)。该检查只涵盖 `bridge` 和 `full-utility` 的首次启动及重启，校验测试文件摘要、聊天接收者、区块请求计数和混装检查项。完整插件回归另行执行。
 
 ## 构建及快速检查
 
@@ -13,13 +19,19 @@ node plugin-bridge/test/installer.mjs
 npm ci --prefix test/integration --ignore-scripts
 ```
 
-只生成安装器时可以直接构建桥接模块。若存在 `build/regionforge-1.20.1-0.5.8-dev.jar`，构建时会额外生成区域往返测试模组。`-Target fixtures` 只编译插件材料，`-Target test` 再执行 JVM 测试，默认 `build` 还生成重映射后的运行文件和安装器。每次完整构建都要检查退出码与日志末尾的安装器摘要。构建缓存目录为 `plugin-bridge/downloads/`，输出位于 `plugin-bridge/build/`。
+只生成安装器时可以直接构建桥接模块。若存在 `build/regionforge-1.20.1-0.5.9-dev.jar`，构建时会额外生成区域往返测试模组。`-Target fixtures` 只编译插件材料，`-Target test` 再执行 JVM 测试，默认 `build` 还生成重映射后的运行文件和安装器。每次完整构建都要检查退出码与日志末尾的安装器摘要。构建缓存目录为 `plugin-bridge/downloads/`，输出位于 `plugin-bridge/build/`。
 
-- `BridgeTest` 使用真实 API 类和隔离运行环境，包含故意在启用时抛错的测试插件，验证单个插件的失败能够回滚。
-- `ScheduleTest` 检查服务端线程、任务顺序、取消、玩家重新登录、异步回调和停用后的行为。
-- `LifecycleTest` 检查依赖冲突、Paper bootstrap、加载器可见范围、线程池和元数据清理。
-- `InterconnectTest` 检查来源地址、复制、队列、延迟回复、超时、撤权和端点失效。
-- `TranslationTest` 在本机模拟就绪前排队、停止时取消、重新启用、写入失败、完整更新和旧缓存保护。它不连接上游，也不依赖第三方插件。
+兼容层 0.1.5 的以下六组离线 Java 测试共 **371 项通过**。若要复跑这些检查和示例测试，可用 `.\plugin-bridge\build.ps1 -Forge $forge -Target test`。首次构建需先准备依赖。
+
+- `BridgeTest`（93 项）使用真实 Bukkit、Spigot 和 Paper API 类检查插件回滚、只读遍历和显式筛选收件人、普通格式、空值、超长内容、渲染失败及后续正常消息。
+- `ScheduleTest`（22 项）检查服务端线程、任务顺序、取消、玩家重新登录、异步回调和停用后的行为。
+- `LifecycleTest`（45 项）检查依赖冲突、Paper bootstrap、加载器可见范围、线程池和元数据清理。
+- `InterconnectTest`（82 项）检查通信、超时、撤权与端点失效。使用可替换的 Bukkit 委托和模拟 Forge 处理器验证附件清理、同名原生节点、异步查询时机、旧连接失效和权限源退订后再注册。
+- `TranslationTest`（45 项）在本机模拟就绪前排队、停止时取消、重新启用、写入失败、完整更新和旧缓存保护。它不连接上游，也不依赖第三方插件。
+- `ChunkRequestsTest`（84 项）模拟共享请求、取消、超时、存储读取失败和迟到回调，检查容量与票据回收。
+
+以下示例和安装器检查另计。上述 371 项不包含真实 Minecraft 服务端、第三方权限插件热重载或多人负载。
+
 - `RulesTest` 验证 SoilPlaceholders 的配置边界、按玩家隔离的实时查询、失效清理与异步拒绝。兼容层测试和构建需要锁定的 PlaceholderAPI 2.11.6，只在编译示例时添加到类路径。
 - `QuietPeriodTest` 验证 SoilQuietStop 的两个等待条件、撤销、重复操作和停用清理。
 - `test/installer.mjs` 在构建目录内创建临时安装布局，验证运行库、幂等安装、冲突处理与原文件保留。
@@ -30,11 +42,20 @@ npm ci --prefix test/integration --ignore-scripts
 
 另用新解压的包进行联网安装。未同意 EULA 时直接运行启动脚本应退出，不能创建世界。先运行 `--install` 和 `--verify`，`plugins/` 必须为空，`mods/` 只有核心。自行阅读并同意 EULA 后，仅在隔离的测试副本启动，保存关服并重启。检查 `regionforge status` 中的维度保护和区域线程。再手动提供原件，在另一轮启服前校验 16 个运行库和对应认证依赖，确认启动器不会添加第三方插件。
 
-## 0.1.4 常用插件复测
+## 聊天收件人与重连
 
-只读检查可以在源码根目录直接执行 `node plugin-bridge/test/common-report.mjs --check`。完成前述构建后加 `--build`，将 15 份本机构建产物逐一与[匿名结果](common-results.json)的 SHA-256 比较。两个 CMILib 测试插件由准备脚本使用对应版本编译，完整的本地实服检查还会核对它们。`node plugin-bridge/test/bundle.mjs --check --historical` 可单独复核 0.1.1 的旧示例记录。
+运行 `node plugin-bridge/test/viewer-proof-test.mjs` 可离线检查[投递记录的判定规则](test/viewer-proof.mjs)。它使用模拟记录，不会连接 Minecraft。
 
-使用 `node tools/PluginReport.mjs --check` 可复算[离线实服报告](../docs/PLUGINS.html)中的延迟分位数、tick 明细和功能检查数量。更新正式实测记录后先执行 `node tools/PluginReport.mjs --write`，再重复校验。
+实服 `bridge` 用例先让发送者单独在线，分别清空并重建 Bukkit 收件人集合、显式筛选但保留所有玩家，检查控制台未收到副本。再加入旁观者，核对公开与定向消息、逐人渲染、取消和异常恢复。暂停一次定向渲染，让旁观者离开再以同一 UUID 重连，核对旧玩家的权限已失效、新连接未收到旧消息，随后公开消息只到达一次。还要核对超长内容和多余的系统消息副本。EssentialsXChat 的昵称、颜色和前缀另用 `essentials-chat` 等组合复测。
+
+## 分版本复核测试记录
+
+- 复核 0.1.4 的[匿名实服记录](common-results.json)时，请在 [Soil v0.5.8](https://github.com/Relic0Star/soil/releases/tag/v0.5.8) 对应的源码目录执行 `node plugin-bridge/test/common-report.mjs --check`，再用 `node tools/PluginReport.mjs --check` 复算[离线报告](../docs/PLUGINS.html)。`node plugin-bridge/test/common-report.mjs --check --build` 还要求本地具有同一版本的构建产物。
+- 复核 0.1.1 的示例记录时，可在当前源码目录执行 `node plugin-bridge/test/bundle.mjs --check --historical`。此时示例摘要取自 [0.1.1 的存档](test-results.json)。
+
+当前源码的 `common-report.mjs --check`、`bundle.mjs --check` 和 `PluginReport.mjs --check` 默认要求 0.1.5 的摘要。仓内仍保留 0.1.4 的数据，直接运行会因版本或构建摘要不匹配而失败。请勿将旧记录改写为新版结果。
+
+## 0.1.5 常用插件复测
 
 单独复现八插件组合时，在已完成构建、安装协议客户端依赖的仓库根目录执行以下操作。`$forge` 必须是配套的空 Forge 专用服，测试目录必须从未使用。
 
@@ -90,18 +111,20 @@ EssentialsX 的[版本检查](https://github.com/EssentialsX/Essentials/blob/2.2
 
 ### Paper 区块与传送回归
 
-完整实服复测在同一个 `bridge` 目录依次执行 `first` 与 `returning`。首次会在未加载的新区块写入绿宝石方块。重启后调用 `getChunkAtAsync` 并关闭生成，检查相同坐标、相同方块。两次均验证未知坐标返回空、共享请求取消隔离、事件重定向仅触发一次和取消传送。关服后再核对实际区块文件。普通区块和传送票据均需释放，读盘、失败与超时计数会进入 `common-results.json`。
+完整实服复测在同一个 `bridge` 目录依次执行 `first` 与 `returning`。首次会在未加载的新区块写入绿宝石方块。重启后调用 `getChunkAtAsync` 并关闭生成，检查相同坐标、相同方块。两次均验证未知坐标返回空、共享请求取消隔离、事件重定向仅触发一次和取消传送。关服后再核对实际区块文件。普通区块和传送票据均需释放。请检查各测试副本中的读盘、失败与超时计数。只有汇总新一轮完整记录时才会更新 `common-results.json`。
 
 ### 完整实服复测
 
 ```powershell
-node plugin-bridge/test/common-suite.mjs --prepare .work/compat-012 $forge
+node plugin-bridge/test/common-suite.mjs --prepare .work/compat-015 $forge
 # 所有副本仍为 eula=false。自行阅读并同意 EULA 后，分别确认后再运行
-node plugin-bridge/test/common-suite.mjs --run .work/compat-012
-node plugin-bridge/test/common-report.mjs --inspect .work/compat-012
+node plugin-bridge/test/common-suite.mjs --run .work/compat-015
+# 结果保留在各副本的 test-results/ 目录中
 ```
 
-准备阶段会建立 27 个独立副本并占用数 GiB。首次运行需要可访问上游公开文件。可在 `$forge` 后提供已校验的完整缓存，包含插件和 AuthMe 对应私有依赖。基础桥接库由构建阶段下载到 `plugin-bridge/downloads/`。缓存完整时还可执行 `node plugin-bridge/test/installer.mjs --authme`，离线检查两个版本的认证依赖、两个安装预设、重复安装、混装冲突和原件保护。`--inspect` 核对各副本的结果与本机构建摘要，单独校验耗时样本，允许不同机器和测试轮次的测量值变化。仅维护者更新已复核的实测记录时使用 `--record`。
+准备阶段会建立 27 个独立副本并占用数 GiB。首次运行需要可访问上游公开文件。可在 `$forge` 后提供已校验的完整缓存，包含插件和 AuthMe 对应私有依赖。基础桥接库由构建阶段下载到 `plugin-bridge/downloads/`。缓存完整时还可执行 `node plugin-bridge/test/installer.mjs --authme`，离线检查两个版本的认证依赖、两个安装预设、重复安装、混装冲突和原件保护。
+
+`node plugin-bridge/test/common-report.mjs --inspect .work/compat-015` 还会与仓内的已发布摘要逐项比较，要求版本和构建匹配。现有 0.1.4 摘要不能用来验收 0.1.5。复查本地测试时先查看每个脚本的退出状态和各副本的 `test-results/`。仅在完整复测并审核后，维护者才在独立副本用 `--record` 更新摘要，再用 `node tools/PluginReport.mjs --write` 生成报告，最后复核两者。两条写入命令都会覆盖对应文件。
 
 测试服务端只在回环地址临时使用离线协议。两轮之间沿用同一存档和数据库。测试 Java 进程临时传入 `-Dluckperms.auto-install-translations=false`，避免为每个新副本重复请求整套翻译包。此参数不写入交付包。AuthMe 测试副本关闭地理位置查询，多客户端副本只为本地同地址的测试账号调整注册数量。CMILib 测试副本采用英文并关闭自动语言下载与更新。常用插件组保留并按完整文本逐次核对 EssentialsX 对混合平台的警告，额外异常仍会失败。旧 `extras` 控制组保留严格的非零退出，并检查只有该已知警告、游戏正常关闭且命令与别名检查通过。
 
@@ -124,7 +147,7 @@ node plugin-bridge/test/integration.mjs .work/soil-regional regional first
 | 准备组合 | 运行模式 | 重点 |
 | --- | --- | --- |
 | `default` | `default` | Forge 原有默认权限处理器 |
-| `bridge` | `bridge` | `soilplugins:bridge`、声明节点、显式授权、撤权和映射 |
+| `bridge` | `bridge` | `soilplugins:bridge`、声明节点、显式授权、撤权、映射、定向聊天与重连、区块和传送 |
 | `external` | `external` | 额外 Forge 模组提供的独立测试处理器，验证原选择得到保留 |
 | `regional` | `regional` | 一次请求触发两条独立区域时钟，记录并发、主线程进刻与结果返回。最少两条区域工作线程 |
 | `common` | `common` | Vault、PlaceholderAPI、Player 扩展和进退服插件。换运行名再测一次以验证回访 |
@@ -167,10 +190,11 @@ node plugin-bridge/test/prepare.mjs $forge .work/samples-b luckperms-bundle
 # 服主在两份隔离副本确认 EULA 后分别运行
 node plugin-bridge/test/bundle.mjs .work/samples-f forgeperms
 node plugin-bridge/test/bundle.mjs .work/samples-b luckperms
-node plugin-bridge/test/bundle.mjs --check
+# 两组结果分别保存在各自的 test-results/examples.json
 ```
 
-每个进程使用一个非 OP 协议客户端，检查 `/soilwhere`、占位符、原生节点与别名的权限诊断。三个阶段依次为初始允许、个人明确拒绝、撤销个人拒绝。检查玩家不能触发关服，在玩家退出并保存后从控制台启动一次空服等待。每次成功后只在本地 `test-results/examples.json` 写入摘要，`--check` 用于核对随源码提供的两份脱敏结果，无须另装客户端依赖。
+每个进程使用一个非 OP 协议客户端，检查 `/soilwhere`、占位符、原生节点与别名的权限诊断。三个阶段依次为初始允许、个人明确拒绝、撤销个人拒绝。检查玩家不能触发关服，在玩家退出并保存后从控制台启动一次空服等待。每次成功后只在本地 `test-results/examples.json` 写入摘要。`bundle.mjs --check` 读取仓内摘要，不会检查这两个本地目录。参见[分版本复核测试记录](#分版本复核测试记录)。
+
 ### 权限占位符
 
 ```powershell

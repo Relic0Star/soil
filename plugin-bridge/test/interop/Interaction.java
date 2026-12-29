@@ -65,6 +65,21 @@ public final class Interaction extends JavaPlugin implements Listener {
                 getLogger().info("WITNESS bukkit muted");
             }
             case "soil-chat-legacy" -> e.setMessage("Bukkit edited");
+            case "soil-chat-solo-reset" -> {
+                if(e.getRecipients().size()!=1) throw new AssertionError("expected only the sender");
+                e.getRecipients().clear();
+                e.getRecipients().add(e.getPlayer());
+                getLogger().info("WITNESS solo reset");
+            }
+            case "soil-chat-solo-filter" -> {
+                if(e.getRecipients().removeIf(p->p!=e.getPlayer())) throw new AssertionError("unexpected other player");
+                getLogger().info("WITNESS solo filter");
+            }
+            case "soil-chat-large-bukkit" -> {
+                e.setMessage("Oversized Bukkit "+"x".repeat(65536));
+                getLogger().info("WITNESS solo large Bukkit");
+            }
+            case "soil-chat-bukkit-private","soil-chat-reopen" -> e.getRecipients().removeIf(p->p!=e.getPlayer());
             case "soil-chat-permission" -> {
                 e.setCancelled(true);
                 UUID player=e.getPlayer().getUniqueId();

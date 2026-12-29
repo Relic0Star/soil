@@ -25,8 +25,17 @@ public interface Bridge extends AutoCloseable {
     record ServerInfo(String motd, String address, int port, int capacity, int view, int simulation,
                       boolean online, boolean hardcore, String gameMode) {}
     record Sender(UUID player, Consumer<String> output, boolean admin) {}
-    record Chat(boolean cancelled, String message,String display,boolean formatted) {
-        public Chat(boolean cancelled,String message) { this(cancelled,message,null,false); }
+    // Null targets retain native broadcast. Inside a selection, an absent
+    // viewer receives nothing and a null rendering retains the shared line.
+    record ChatView(String rendered) {}
+    record ChatTargets(Map<UUID,ChatView> players,ChatView console) {
+        public ChatTargets { players=Map.copyOf(players); }
+    }
+    record Chat(boolean cancelled, String message,String display,boolean formatted,ChatTargets targets) {
+        public Chat(boolean cancelled,String message) { this(cancelled,message,null,false,null); }
+        public Chat(boolean cancelled,String message,String display,boolean formatted) {
+            this(cancelled,message,display,formatted,null);
+        }
     }
     record ObjectiveInfo(boolean readOnly,boolean hearts) {}
     record TeamInfo(String name,String display,String prefix,String suffix,String color,Set<String> entries) {

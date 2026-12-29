@@ -1,4 +1,6 @@
-# RegionForge 0.5.8 运维说明
+# RegionForge 0.5.9-dev O 运维说明
+
+本文对应开发构建 O。公开发行版仍为 [v0.5.8](https://github.com/Relic0Star/soil/releases/tag/v0.5.8)。本轮验证范围见[开发进度](PROGRESS.md)。[E5 实测](SERVER-TESTING.md)和[离线图表](E5.html)保留了截至构建 J 的 32 轮历史记录，不能用来推断 O 的 60 人表现。0.5.8 的记录见[旧版实测](SERVER-TESTING-058.md)。
 
 ## 第一次开服
 
@@ -54,6 +56,41 @@ execute in minecraft:the_nether run regionforge prepare check 80 -40
 - 传送完成后执行 `regionforge prepare clear`，它会清理全服所有维度的准备队列。排队项立即取消，已持有的票据保留 40 刻，再逐刻释放。待 `draining=0` 后确认 `releaseErrors=0`。多个管理员共用此队列，清理前请相互确认。
 - `regionforge off` 和关服会立即撤销本功能的票据。既有玩家加载、模组票据和原版 `forceload` 记录不受影响。原版卸载与存盘仍需时间。
 
+## 批量传送、随机刻与存盘
+
+下表六项在 `config/regionforge.properties` 中都默认为 `true`，旧配置缺少的项也取默认值。修改后重启。它们只在 `auto` 模式、仅安装 Forge 和区域核心时可用。进入 `safe` 或 `off`、加载插件兼容层或其他模组后均不启用，信任名单不能解除此限制。请在存档副本上逐项调整，先记下诊断值，再比较同一进程中操作前后的差值。切换模式不会清零累计次数。
+
+| 开关 | 控制台命令 | 怎么判断 |
+| --- | --- | --- |
+| `arrival-holds` | `regionforge arrivals` | `candidates` 为本刻候选数，`held` 为当前持票数，`accepted` 和 `released` 为累计成功次数 |
+| `random-tick-index` | `regionforge randomindex` | 同时需要 `parallel-random-ticks=true`。看 `indexHits`、`indexProbes` 和 `mismatches` |
+| `uniform-section-writes` | `regionforge packing` | `active` 表示允许检查单一状态段，`uniform` 是确认单一的次数，`mixed` 是未通过该检查的次数 |
+| `mixed-section-writes` | `regionforge packing` | `encoding` 表示允许优化普通编码。看 `converted` 和 `compacted` 各自的增量 |
+| `parallel-region-flush` | `regionforge writes` | `writeBatches` 和 `chunksWritten` 统计并行批次及批内条目，`writePeak` 为同时工作的写入通道峰值 |
+| `paced-autosave` | `regionforge autosave` | `saveScans`、`saveChecks`、`saveWrites` 分别统计快照、检查和写入，`savePending` 是当前待查坐标数 |
+
+### 诊断区块段编码
+
+两项编码开关相互独立。要完全恢复原版编码，请同时将两项设为 `false`。只关闭单一状态检查时，`active=false` 与 `encoding=true` 可以同时出现。`uniform` 和 `mixed` 不再增长，另两个计数仍可能增长。只关闭 `mixed-section-writes` 时，`mixed` 仍可增长。
+
+- 主线程只处理原版方块状态容器和注册表。能确认整段只有一种状态时只写调色板。调色板中残留未使用的其他状态也会转入普通编码。
+- `converted` 记录临时编号转换次数。4,096 格的原编号均在 0 至 255 时，按原版遍历顺序首次遇到每个编号才调用原转换器，其后复用结果。条件不符时原样交给原版转换。
+- `compacted` 记录 4 位打包次数。输出恰好为 4,096 格、每格 4 位时写为 256 个长整数，其他位宽沿用原版。转换和打包分别判断，同一段可能命中两项，不能相加计算区块数。生物群系、网络压缩和存档格式保持不变。
+
+### 传送与随机刻
+
+同一刻至少 4 个不同的合格目的地区块才触发自动持票。目标必须在当前有效维度的世界边界内，已由 `prepare` 准备就绪的目标不重复持票。最多保留 16 个，满 60 刻后每刻释放一个。进入 `safe` 或 `off` 会清理自动票据，手动准备队列按上节规则处理。注册出错时会尝试撤销可能已加入的票据，失败项不计入成功次数。无错误时应满足 `held = accepted - released`。`failed` 或 `releaseErrors` 增长后，本次运行停用自动持票。
+
+随机刻索引在主线程检查原版区块段。`randomTickSpeed` 为 1 至 512 时，只有全部抽样位置都确定不触发方块或流体随机刻，才可按原版推进位置种子并跳过整轮查询。主线程单点改动只增加可能触发更新的标记，其他线程改动使索引页失效。索引失效或有任一位置无法确认时，从原种子走原版流程。前 256 次命中和此后命中总数为 1,024 整数倍时复核，发现差异即停用索引。
+
+### 同步写盘与提前存盘
+
+区域文件并行写入要求 `server.properties` 中的 `sync-chunk-writes=true`、至少两个有效工作线程和同批至少两个区域文件。`active=true` 只说明当前允许尝试并行。删除、共享同一份 NBT 或坐标不符的条目仍按原版处理。每批最多 32 项，同一文件始终串行。通道数包含原 I/O 线程，最多为工作线程数与 4 中的较小值。提交异常时，每条通道只能被认领一次，全部完成后按原提交顺序通知结果。`writeInline` 统计由原 I/O 线程接手的额外通道，关停期间也可能增长，无需手动重放。除关闭线程池时的正常拒绝外，提交、写入或结果通知出错会计入 `writeErrors` 并停用后续并行写入。
+
+主线程按每 6,000 刻一个周期检查主世界可见区块。在第 400 刻开始首轮检查。第 1,650 和 4,800 刻若上一轮已结束，就再取一次快照。超过 65,536 个区块坐标时跳过该轮，每刻最多检查 48 个。首轮每刻最多写 3 次，后两轮最多 2 次。预算分别为 1.5 和 0.9 毫秒，已经开始的单次原生写入可能超过预算。第 5,950 刻起丢弃未处理的坐标，保留原版定时存盘。`save-off` 期间暂停提前写入并丢弃待查坐标。`savePeak` 是每刻提前写入的峰值。`middleScans` 增长而 `middleWrites` 不变可能只是中段检查时区块已干净。`saveErrors` 增长后本次运行停止提前存盘。
+
+若出现票据或存盘错误，或 `mismatches` 增长，保留日志和备份，在隔离副本用 `regionforge safe` 缩小范围。正常关服用 `stop` 并等待全部维度保存。强制存盘的耗时独立于活动阶段的 TPS，需单独计时。不要为压低耗时关闭看门狗或强制结束正在写盘的进程。
+
 ## 单独测量一次活动
 
 先执行 `regionforge health mark`，记下返回的数字。活动结束后执行 `regionforge health since <数字>`，用实际值替换尖括号及其中的文字。响应涵盖标记后已完成的开刻间隔。长时间观察时，把每次返回的新 `cursor` 用于下一次查询，减少重复计数。
@@ -82,7 +119,7 @@ execute in minecraft:the_nether run regionforge prepare check 80 -40
 
 [玩家负载图表](PLAYERS.html)分开显示短窗口和进服阶段的数据。测得 20 TPS 仍可能出现单次长刻。先用 `regionforge health` 确认发生在登录、集体传送、稳定活动还是保存阶段，再决定是否调整。切换权限方案时，先备份存档和插件数据，逐条验证普通玩家的允许与拒绝。两种 LuckPerms 版本不能同时安装。具体选择见[互通说明](../plugin-bridge/INTEROP.md)。
 
-如有大量玩家刚刚退出，检查控制台中是否有待处理的权限或命令列表更新。E5 上一次 Forge 版 LuckPerms 测试在世界保存后又等了 60 秒，并报告工作线程超时。关服前停止新连接，等待玩家退出，用 `list`、`soilplugins channels` 确认在线人数与桥接消息均已清空，执行 `save-all flush` 并等到保存完成。后一个诊断命令仅适用于安装了插件兼容层的服务端，无法查询第三方插件自身的任务队列。
+如有大量玩家刚刚退出，检查控制台中是否有待处理的权限或命令列表更新。E5 历史记录中的一次 Forge 版 LuckPerms 测试在世界保存后又等了 60 秒，并报告工作线程超时。关服前停止新连接，等待玩家退出，用 `list`、`soilplugins channels` 确认在线人数与桥接消息均已清空，执行 `save-all flush` 并等到保存完成。后一个诊断命令仅适用于安装了插件兼容层的服务端，无法查询第三方插件自身的任务队列。
 
 选装 [SoilQuietStop](../plugin-bridge/examples/quietstop/README.md) 后，可在控制台执行 `soilquietstop start`，让空服继续运行至少 60 刻和 3 秒，再请求普通关服。等待中可执行 `soilquietstop status` 或 `soilquietstop cancel`。新预登录或加入会取消请求，端口依然开放。未安装该插件时可手动留出等待时间，确认人数后执行普通 `stop`。务必检查保存日志、线程错误与进程状态。
 ## 怎样看占用了多少个逻辑核
@@ -142,7 +179,7 @@ execute in minecraft:the_nether run regionforge prepare check 80 -40
 | `spawnExcluded` | 从候选列表排除的总人数，包含原版可能提前返回而根本不会访问的玩家。不能据此推算实际节省的比较次数 |
 | `trackingAbsent` | 超出视距且确认该连接没有配对，因而省下的解绑检查次数。记录尚未建立、可能存在配对或哈希冲突时仍交给原版 |
 | `liveGuard` | `open` 表示相关模组条件允许，`partial` 表示只允许部分实时更新。两者仍需通过配置、负载和对象类型检查 |
-| `regionforge compat` | 逐项列出尚未审查的模组 ID。`clear` 表示当前项通过模组审查，功能实际是否运行还要查看状态和计数变化 |
+| `regionforge compat` | 先显示实际模组集合和注入状态，再逐项列出尚未审查的模组 ID。`clear` 表示当前项通过模组审查，实际运行情况还要查看状态和计数变化 |
 | `regionforge player 玩家名` | 查看当前连接的维度、区块、区域与累计区域步数。`routeVersion` 在换区块或重新绑定时增加 |
 | `residentCount` / `residentSteps` | 正在维护的常驻任务数和累计发布步数，含玩家定时器与营火。不能换算成整服 TPS |
 | `residentStale` / `residentErrors` | 已丢弃的迟到结果和执行异常。跨区后旧结果被丢弃是预期行为，异常持续增加需排查 |
@@ -198,7 +235,13 @@ execute in minecraft:the_nether run regionforge prepare check 80 -40
 | `dimension-workers` | 2 | 次维度工作线程数，范围 1 至 8 |
 | `cell-chunks` | 4 | 基础区域边长，范围 1 至 64 个区块。实体最小边长 8，植被与计划刻回调最小边长 4 |
 | `trusted-mods` | 空 | 经服主审查的精确模组 ID，逗号分隔。包含内嵌依赖 ID，不支持通配符 |
-| `parallel-chunk-reads` | true | 在最多 4 条工作线程上解压和解析独立内存中的区块数据。磁盘写入与外置区块文件保持原有顺序 |
+| `parallel-chunk-reads` | true | 在最多 4 条工作线程上解压和解析独立内存中的区块数据。外置区块文件沿用原读取流程 |
+| `arrival-holds` | true | 为同刻成批到达的目的地区块短暂持票，手动准备队列单独管理 |
+| `random-tick-index` | true | 依赖 `parallel-random-ticks`，仅跳过已确认无需随机更新的查询 |
+| `uniform-section-writes` | true | 对已确认单一状态的方块段省去编号数组 |
+| `mixed-section-writes` | true | 在普通方块段编码中分别优化临时编号转换和 4 位打包 |
+| `parallel-region-flush` | true | 同步写盘时允许不同区域文件并行写入，单文件顺序不变 |
+| `paced-autosave` | true | 在主世界分批提前检查并保存可写区块，保留原版定时存盘 |
 | `scheduled-ticks` | true | 允许计划刻队列准备，同时作为下方计划刻回调的前置开关 |
 | `min-queue-size` / `min-batch` | 8 / 256 | 单队列和总批次的准备门槛，范围分别为 1 至 65536、2 至 65536 |
 | `parallel-scheduled-callbacks` / `min-callbacks` | true / 64 | 只处理整批均属已支持类别的水流、重力方块或电路。混入其他类别的整批保持原版执行 |
@@ -247,7 +290,25 @@ execute in minecraft:the_nether run regionforge prepare check 80 -40
 
 ## 按功能检查模组
 
-先在控制台运行 `regionforge compat`。默认严格配置下，第三方模组只要有一个未通过某项审查，该项就保持关闭。`trusted-mods` 会影响全部八项，建议始终留空。单项审查只适合已检查相应回调线程、共享变量及存档行为的组合。只有包含内嵌依赖在内的全部 ID 都通过该项审查时才会放行。
+### 启动前只读清点
+
+在源码根目录用 JDK 17 运行下列命令，将示例目录换成计划开服的 `mods` 目录。
+
+```powershell
+java tools/ForgeInventory.java "D:/Forge-1.20.1/mods"
+```
+
+[ForgeInventory](../tools/ForgeInventory.java) 只读检查目录顶层的 JAR 元数据，不加载模组类，不解包到磁盘，也不修改配置。优先检查 `unreadable`、`duplicateIds` 和 `requiredNotSeen`。`requiredWithNestedCandidate` 表示在一层已声明的 JarJar 内嵌依赖中找到了同名候选，版本和依赖关系仍由 Forge 解析。`hints` 中的 Mixin 资源只说明文件存在。退出码 `0` 表示清点时没有不可读的 JAR，`1` 表示有文件无法读取，`2` 表示参数或目录有问题。清点结果不授予任何并行权限。
+
+### 启动后核对注入与保护
+
+开发构建 O 按 Forge 实际发现的模组 ID 选择注入。基础组合为 `minecraft`、`forge`、`regionforge`。发现额外 ID 时，启动日志应包含 `bootMixins=MODDED vanillaHooksSkipped=22`，即从 73 个服务端 Mixin 中保留 51 个。若启动时还拿不到完整清单，`UNKNOWN` 会保留注入，运行期再按实际模组和已生效的接口判断。修改模组后要重启。
+
+`regionforge compat` 的 `forgeModSet`、`pageHook`、`trackingHook` 和 `vanillaOptimizations` 分别显示模组组合、方块页接口、追踪接口和基础组合专用优化是否满足启动条件。额外模组存在时，最后一项应为 `false`。独立的线程保护和其他功能仍按下表逐项判断。
+
+自定义计划刻队列保留原顺序和处理方式。区块读取遇到自定义待写映射时交回原版读取。遇到自定义流、外置流或不支持的编码时，解码工作留在原 I/O 线程。类型检查无法识别所有直接改写原版类的模组。若怀疑区块读取冲突，可在存档副本中设置 `parallel-chunk-reads=false` 后重启复测。
+
+默认严格配置下，第三方模组只要有一个未通过某项审查，该项就保持关闭。`trusted-mods` 会影响全部八项，建议始终留空。单项审查只适合已检查相应回调线程、共享变量及存档行为的组合。只有包含内嵌依赖在内的全部 ID 都通过该项审查时才会放行。
 
 | 功能后缀 | 控制范围 |
 |---|---|
@@ -275,7 +336,7 @@ execute in minecraft:the_nether run regionforge prepare check 80 -40
 
 ## 加模组与排错
 
-使用 ModernFix 5.29.0 时，如果日志提示 `@Redirect conflict. Skipping regionforge.mixins.json:SpawnTableMixin`，说明 Soil 让出了刷怪列表构建。请核对跳过的是 Soil 的可选注入，并确认服务端出现 `Done`。若出现 `InjectionError`、未能启动或跳过的是其他注入点，保留日志并继续排查。开发版 0.5.0 和 0.5.1 在此组合下存在启动冲突，请升级到 0.5.2 或更新版本。
+在 O 的 `MODDED` 模式下，`SpawnTableMixin` 已在启动阶段跳过。旧版或启动清单不可用时，ModernFix 5.29.0 可能提示 `@Redirect conflict. Skipping regionforge.mixins.json:SpawnTableMixin`。请核对跳过的是 Soil 的可选注入，并确认服务端出现 `Done`。若出现 `InjectionError`、启动失败或跳过其他注入点，请保留日志并继续排查。开发版 0.5.0 和 0.5.1 在此组合下存在启动冲突，请升级到 0.5.2 或更新版本。
 
 1. 先停服备份世界、配置与模组列表。在副本中装上目标模组与依赖，保留空的 `trusted-mods`，验证登录、装置、传送、保存和重启。
 2. `unreviewed-mods` 是正常保护。先检查日志列出的模组 ID。若要放开直接世界更新，需确认这些模组可处理不同区域、不同维度上的并发 Forge 回调。不要照抄测试服的名单，升级任何模组后重新验证。
@@ -298,7 +359,7 @@ execute in minecraft:the_nether run regionforge prepare check 80 -40
 
 ## 方块页缓存与淘汰
 
-在仅安装 RegionForge 的自动模式下，`block-page-cache=true` 允许缓存经常读取的方块状态。默认 `protect-hot-pages=true` 会给近期命中过的页面一次保留机会。淘汰游标提前 96 个槽位清除旧的使用标记，只有随后再次命中的页才受保护。标记只改变淘汰次序，读取内容仍受原有失效机制保护。
+在仅安装 RegionForge 的自动模式下，`block-page-cache=true` 允许缓存经常读取的方块状态。默认 `protect-hot-pages=true` 会给近期命中过的页面一次保留机会。淘汰游标提前 96 个槽位清除旧的使用标记，只有随后再次命中的页才受保护。标记只改变淘汰次序，读取内容仍受原有失效机制保护。O 在新建页时复用本次解码的方块状态。已淘汰的页由主线程在下次未命中时清理引用，旧页上的迟到结果不会写入新页。
 
 - `regionforge status` 中的 `blockPageProtected` 表示当前策略是否生效，`blockPageSaved` 是自开服以来跳过淘汰的次数。不能把它当作命中率。
 - 默认最多保留 512 页。可设置 `expanded-block-cache=true` 后重启，以 2,048 页做对照。使用压缩对象指针时，满载的引用数组从约 8 MiB 增至约 32 MiB。未压缩时约为 16 MiB 和 64 MiB，另有数组头、管理对象及尚未回收的旧页。该开关不会预先分配所有页面。

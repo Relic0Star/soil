@@ -28,7 +28,22 @@ final class Interconnect implements Connector,AutoCloseable {
     private Subscription binding;
     private boolean closed;
     private record Route(Port port,Handler handler,AsyncHandler async) {}
-    private record Source(Port port,PermissionSource source) {}
+    // A provider can unsubscribe another provider while checking a node.
+    // An iteration snapshot may outlive that registration, even if the very
+    // same callback is installed again before the next query.
+    private final class Source implements Subscription {
+        final Port port;
+        final PermissionSource source;
+        boolean active=true;
+        Source(Port port,PermissionSource source) { this.port=port;this.source=source; }
+        @Override public void close() {
+            runtime.owner();
+            if (!active) return;
+            active=false;
+            providers.remove(this);
+            hasProviders=!providers.isEmpty();
+        }
+    }
     @FunctionalInterface private interface Action<T> { void run(CompletableFuture<T> result) throws Exception; }
     private record Deferred(Port sender,Route route,CompletableFuture<byte[]> target,CompletableFuture<byte[]> response,
                             long deadline) {
@@ -187,18 +202,14 @@ final class Interconnect implements Connector,AutoCloseable {
             var source=new Source(this,Objects.requireNonNull(provider));
             hasProviders=true;
             providers.add(source);
-            return ()->{
-                runtime.owner();
-                providers.removeIf(p->p==source);
-                hasProviders=!providers.isEmpty();
-            };
+            return source;
         }
     }
     Decision explicit(UUID player,String node) {
         Decision result=Decision.UNSET;
         if (providers.isEmpty()) return result;
         for (var provider:List.copyOf(providers)) {
-            if (!provider.port.active) continue;
+            if (!provider.active || !provider.port.active) continue;
             try {
                 Decision next=Objects.requireNonNull(PluginAccess.call(provider.port.loader,
                     ()->provider.source.check(player,node)));

@@ -8,6 +8,16 @@ import java.util.function.Predicate;
  * A worker receives only Work, never the live source or the owner wrapper.
  */
 public final class PreparedQueue<T> extends AbstractQueue<T> {
+    /**
+     * Check exact types before making even a size or iterator call. The outer
+     * priority queue and the ready deque may both be replaced by a mod.
+     */
+    public static boolean supportsTickQueues(Queue<?> containers, Comparator<?> order, Queue<?> ready) {
+        return containers != null && containers.getClass() == PriorityQueue.class
+                && ready != null && ready.getClass() == ArrayDeque.class
+                && order != null && ((PriorityQueue<?>) containers).comparator() == order;
+    }
+
     /** Static so it cannot capture the owner or the original PriorityQueue. */
     public static final class Work<T> {
         private PriorityQueue<T> heap;

@@ -3,6 +3,7 @@ package check.paper;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
+import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.*;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -19,6 +20,8 @@ public final class PaperCheck extends JavaPlugin implements Listener {
     }
     // This command is intercepted only in the disposable integration fixture.
     private int redirects;
+    private volatile java.util.concurrent.CountDownLatch replacement;
+    private volatile Player previousObserver;
     @EventHandler public void redirect(PlayerTeleportEvent e) {
         if (e.getCause()!=PlayerTeleportEvent.TeleportCause.PLUGIN || e.getTo()==null) return;
         if (e.getTo().getBlockX()==810) throw new AssertionError("cancelled async teleport reached event");
@@ -85,11 +88,76 @@ public final class PaperCheck extends JavaPlugin implements Listener {
             }
             case "soil-chat-paper" -> e.message(Component.text("Paper edited",NamedTextColor.GREEN));
             case "soil-chat-no-viewers" -> e.viewers().clear();
+            case "soil-chat-large-paper","soil-chat-large-direct" -> {
+                boolean direct=e.signedMessage().message().endsWith("-direct");
+                if(direct)e.viewers().removeIf(v->v!=e.getPlayer());
+                e.message(Component.text((direct?"Oversized direct ":"Oversized Paper ")+"x".repeat(65536)));
+                getLogger().info("WITNESS solo large "+(direct?"direct":"Paper"));
+            }
+            case "soil-chat-solo-reset","soil-chat-solo-filter","soil-chat-bukkit-private","soil-chat-reopen" -> {
+                if (e.viewers().size()!=1) throw new AssertionError("legacy restriction lost");
+                if (e.signedMessage().message().equals("soil-chat-reopen")) e.viewers().add(Bukkit.getConsoleSender());
+            }
+            case "soil-chat-only-me" -> e.viewers().removeIf(a->a!=e.getPlayer());
+            case "soil-chat-only-console" -> e.viewers().removeIf(a->a!=Bukkit.getConsoleSender());
+            case "soil-chat-foreign" -> e.viewers().add(net.kyori.adventure.audience.Audience.empty());
+            case "soil-chat-render-failure" -> e.renderer((source,display,body,viewer)->{
+                // Fail after computing all player variants. No variant may
+                // leak before the delivery plan has been accepted as a whole.
+                if(viewer==Bukkit.getConsoleSender()) throw new IllegalArgumentException("fixture renderer");
+                return Component.text("Incomplete audience");
+            });
+            case "soil-chat-render-null" -> e.renderer((source,display,body,viewer)->null);
+            case "soil-chat-render-large" -> e.renderer((source,display,body,viewer)->Component.text("x".repeat(65536)));
+            case "soil-chat-render" -> e.renderer((source,display,body,viewer)->{
+                String name=viewer instanceof Player p?p.getName():"console";
+                return Component.text("View-"+name+" ").append(body);
+            });
+            case "soil-chat-render-private" -> {
+                e.viewers().removeIf(a->a!=e.getPlayer());
+                e.renderer((source,display,body,viewer)->Component.text("Private "+source.getName()));
+            }
+            case "soil-chat-held" -> {
+                e.viewers().removeIf(v->!(v instanceof Player p) || !p.getName().equals("SoilAudience"));
+                if(e.viewers().size()!=1)throw new AssertionError("missing private recipient");
+                e.renderer((source,display,body,viewer)->{
+                    if(Bukkit.isPrimaryThread())throw new AssertionError("blocking on the owner");
+                    var wait=new java.util.concurrent.CountDownLatch(1);
+                    previousObserver=(Player)viewer;
+                    replacement=wait;
+                    try {
+                        getLogger().info("WITNESS holding private renderer");
+                        if(!wait.await(22,java.util.concurrent.TimeUnit.SECONDS))
+                            throw new AssertionError("timed out waiting for the next connection");
+                        getLogger().info("WITNESS private renderer resumed");
+                        return Component.text("Previous session only");
+                    } catch(InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError("interrupted renderer",ex);
+                    } finally { replacement=null;previousObserver=null; }
+                });
+            }
             case "soil-chat-paper-muted" -> e.setCancelled(true);
         }
     }
     @EventHandler public void join(PlayerJoinEvent e) {
         var p=e.getPlayer();
+        var wait=replacement;
+        if(wait!=null && p.getName().equals("SoilAudience")){
+            try {
+                Player old=previousObserver;
+                String key="soil.test.reconnected";
+                var attachment=p.addAttachment(this,key,true);
+                try {
+                    if(old==null || old==p || old.isOnline() || !old.getUniqueId().equals(p.getUniqueId())
+                            || !p.hasPermission(key) || !p.isPermissionSet(key)
+                            || old.hasPermission(key) || old.isPermissionSet(key))
+                        throw new AssertionError("stale permission wrapper");
+                    getLogger().info("WITNESS previous observer permissions retired");
+                } finally { attachment.remove(); }
+                getLogger().info("WITNESS replacement observer joined");
+            } finally { wait.countDown(); }
+        }
         p.sendMessage(Component.text("WITNESS adventure " + p.getName(), NamedTextColor.GREEN));
         p.getScheduler().run(this, task -> {
             if (!Bukkit.isPrimaryThread()) throw new AssertionError("entity scheduler");

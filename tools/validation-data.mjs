@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {storageProof} from './report-model.mjs';
 
 const count=n=>n.toLocaleString('en-US');
 const millis=n=>(Math.round(n*1000+1e-8)/1000).toFixed(3);
@@ -19,6 +20,12 @@ export function validationData(model,data,legacyReads){
         '## 本次实测',
         '',
         '**'+tests.length+' 组通过**，其中 '+audited+' 组另读停服存档。生产模组 SHA-256 为 `'+model.sha+'`。',
+        '',
+        '### 区块写入、传送与随机刻',
+        '',
+        ...storageProof(data).map(([title,headline,detail])=>'- **'+title+'**　'+headline+'。'+detail),
+        '',
+        '这 15 组重启测试与 E5 的长测分别统计。区块段写入和分批存盘测试各自读取停服存档，未重复计入上方单独运行存档审计的组数。',
         '',
         '### 玩家计时、营火与模组边界',
         '',

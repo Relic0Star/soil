@@ -1,6 +1,6 @@
 # 兼容层 0.1.1 历史实测记录
 
-> 本页保留旧版本结果，包含当时未通过的项目。0.1.4 的 [EssentialsX、AuthMe 和 CMILib 验收](COMMON.md)与[实服摘要](common-results.json)另列。旧版 EssentialsX 组合在 0.1.4 仍触发上游的混合服警告。
+> 本页保留兼容层 0.1.1 的结果，包含当时未通过的项目。已发布的 Soil 0.5.8 与兼容层 0.1.4 另有[常用插件验收](COMMON.md)、[匿名实服摘要](common-results.json)和[离线报告](../docs/PLUGINS.html)。尚未发布的 Soil 0.5.9-dev O 与兼容层 0.1.5 已通过[六组离线 Java 测试](TESTING.md)，共 371 项。本轮实服范围见[开发进度](../docs/PROGRESS.md)。CMILib 的结果仅适用于公开库，CMI 本体尚未实测。
 
 环境为专用服务端 Minecraft 1.20.1、Forge 47.4.32、RegionForge 0.5.7、Java 17。测试从空 Forge 目录创建隔离副本。使用 [锁定版本的第三方插件](test/plugins.json)、[测试插件](test/) 和 [Forge 验证模组](test-mod/src/check/mod/ModWitness.java)。参阅[复测步骤](TESTING.md)和[构建摘要与分组结果](test-results.json)。
 
@@ -59,7 +59,7 @@
 | 个人设置原生节点为 false | 只返回拒绝 | false / false | DENY | UNSET / DENY |
 | 撤销个人拒绝 | 返回本人的坐标 | true / true | ALLOW | UNSET / UNSET |
 
-`explicit` 代表插件侧的直接决定。Forge 版 LuckPerms 在原生处理器中作出拒绝，因此插件侧仍是 `UNSET`。两条路径下，最终权限、占位符和实际命令结果都同步改变。缺失的映射目标始终显示 `false`，未配置的占位符保持原文。玩家无法执行关服。玩家退出后核查通信队列，确认保存完成再从控制台启动一次延迟关服。复核命令为 `node plugin-bridge/test/bundle.mjs --check`。
+`explicit` 代表插件侧的直接决定。Forge 版 LuckPerms 在原生处理器中作出拒绝，因此插件侧仍是 `UNSET`。两条路径下，最终权限、占位符和实际命令结果都同步改变。缺失的映射目标始终显示 `false`，未配置的占位符保持原文。玩家无法执行关服。玩家退出后核查通信队列，确认保存完成再从控制台启动一次延迟关服。复核命令为 `node plugin-bridge/test/bundle.mjs --check --historical`。
 ## 启用分批时的登录拒绝
 
 在单独的 `bridge` 测试服设置 `login-approvals-per-tick=1`，通过 62 个里程碑。第一个客户端正常进入并退出，第二个收到插件的预登录拒绝消息。客户端没有进入游戏，服务端也未触发对应登录事件。额外队列共处理 2 个任务，正常放行 1 个，连接已结束 1 个，无积压、溢出或检查错误。

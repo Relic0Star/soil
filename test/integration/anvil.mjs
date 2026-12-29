@@ -60,5 +60,24 @@ export function openTestSave(root,world){
             }
         }
     }
-    return {read,entityChunks,get fileCount(){return files.size}};
+    // Expose only the validated terrain files belonging to this disposable
+    // save. Other test callers still open just their requested chunks.
+    function* regionFiles(){
+        for(const dimension of ['','DIM-1','DIM1']){
+            const dir=path.join(base,dimension,'region');
+            if(!fs.existsSync(dir))continue;
+            assert.equal(fs.realpathSync(dir),dir);
+            for(const name of fs.readdirSync(dir).sort()){
+                const parsed=name.match(/^r\.(-?\d+)\.(-?\d+)\.mca$/);
+                assert.ok(parsed,'Unexpected terrain storage');
+                const rx=Number(parsed[1]),rz=Number(parsed[2]);
+                assert.ok(Number.isSafeInteger(rx)&&Number.isSafeInteger(rz)&&Math.abs(rx)<60000&&Math.abs(rz)<60000);
+                assert.equal(name,'r.'+rx+'.'+rz+'.mca');
+                const key=path.join(dir,name);
+                if(!files.has(key))files.set(key,fs.readFileSync(regular(key)));
+                yield {dimension,rx,rz,data:files.get(key)};
+            }
+        }
+    }
+    return {read,entityChunks,regionFiles,get fileCount(){return files.size}};
 }

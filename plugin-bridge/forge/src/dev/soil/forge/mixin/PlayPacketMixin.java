@@ -1,6 +1,11 @@
 package dev.soil.forge.mixin;
 
 import dev.soil.forge.PacketHooks;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.network.chat.*;
+import net.minecraft.server.level.ServerPlayer;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,12 +16,40 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * and teleport confirmations continue through the native protocol. */
 @Mixin(value=ServerGamePacketListenerImpl.class,remap=false)
 abstract class PlayPacketMixin {
+    @Unique private CompletableFuture<?> soil$decoration;
+    @Unique private PlayerChatMessage soil$message;
+    @Shadow private void m_243086_(PlayerChatMessage message) { throw new AssertionError(); }
+
+    @Redirect(method="m_244887_",at=@At(value="INVOKE",target=
+            "Lnet/minecraft/network/chat/ChatDecorator;m_236961_(Lnet/minecraft/server/level/ServerPlayer;"+
+            "Lnet/minecraft/network/chat/Component;)Ljava/util/concurrent/CompletableFuture;"),require=1)
+    private CompletableFuture<Component> soil$decorate(ChatDecorator original,ServerPlayer player,Component input) {
+        return PacketHooks.decorate(original,player,input);
+    }
+
+    // The Forge 47.4.32 callback keeps the literal lambda name and passes
+    // the decorator before the original signed message and filter future.
+    @Redirect(method="lambda$handleChat$8",at=@At(value="INVOKE",target=
+            "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;m_243086_("+
+            "Lnet/minecraft/network/chat/PlayerChatMessage;)V"),require=1)
+    private void soil$ready(ServerGamePacketListenerImpl listener,PlayerChatMessage message,
+                            CompletableFuture<?> decorator,PlayerChatMessage original,
+                            CompletableFuture<?> filter,Void ignored) {
+        if (listener!=(Object)this) throw new IllegalStateException("Chat listener mismatch");
+        var previous=soil$decoration;
+        var prior=soil$message;
+        soil$decoration=decorator;
+        soil$message=message;
+        try { m_243086_(message); }
+        finally { soil$decoration=previous;soil$message=prior; }
+    }
+
     @Redirect(method="m_243086_",at=@At(value="INVOKE",target=
             "Lnet/minecraft/server/players/PlayerList;m_243049_(Lnet/minecraft/network/chat/PlayerChatMessage;"+
             "Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/network/chat/ChatType$Bound;)V"),require=1)
     private void soil$chat(net.minecraft.server.players.PlayerList list,net.minecraft.network.chat.PlayerChatMessage message,
             net.minecraft.server.level.ServerPlayer player,net.minecraft.network.chat.ChatType.Bound type) {
-        PacketHooks.broadcast(list,message,player,type);
+        PacketHooks.broadcast(list,message,player,type,soil$message==message?soil$decoration:null);
     }
     @ModifyVariable(method="m_243119_",at=@At("HEAD"),argsOnly=true,ordinal=0,require=1)
     private net.minecraft.network.protocol.Packet<?> soil$inventory(net.minecraft.network.protocol.Packet<?> packet) {

@@ -3,6 +3,7 @@ package dev.regionforge.runtime;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.regionforge.RegionForge;
+import dev.regionforge.core.ArrivalHolds;
 import dev.regionforge.core.ChunkWarmup;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -25,9 +26,12 @@ public final class DestinationPrep {
     private static final int RADIUS = 2;
     private static final TicketType<ChunkPos> TYPE = TicketType.create("regionforge_prepare",
             Comparator.comparingLong((ChunkPos p) -> p.toLong()), ChunkWarmup.TICKET_TIMEOUT);
+    private static final TicketType<ChunkPos> ARRIVAL = TicketType.create("regionforge_arrival",
+            Comparator.comparingLong((ChunkPos p) -> p.toLong()), ArrivalHolds.TICKET_TIMEOUT);
     private record Target(ServerLevel level, ChunkPos pos) {}
     private final MinecraftServer server;
     private final ChunkWarmup<Target> queue;
+    private final ArrivalHolds<Target> arrivals;
     private boolean enabled;
 
     DestinationPrep(MinecraftServer server, boolean enabled) {
@@ -50,6 +54,21 @@ public final class DestinationPrep {
                 RegionForge.LOG.warn("[RegionForge] Preparation failed for {} {}",key.level.dimension().location(),key.pos,error);
             }
         });
+        arrivals = new ArrivalHolds<>(new ArrivalHolds.Driver<>() {
+            @Override public boolean eligible(Target key) {
+                return !queue.isReady(key) && live(key);
+            }
+            @Override public void acquire(Target key) {
+                key.level.getChunkSource().addRegionTicket(ARRIVAL,key.pos,1,key.pos);
+            }
+            @Override public void release(Target key) {
+                key.level.getChunkSource().removeRegionTicket(ARRIVAL,key.pos,1,key.pos);
+            }
+            @Override public void failure(Target key,RuntimeException error) {
+                RegionForge.LOG.warn("[RegionForge] Disabled arrival holds after a ticket failure in {} {}",
+                        key.level.dimension().location(),key.pos,error);
+            }
+        });
     }
 
     private boolean live(Target target) {
@@ -60,12 +79,16 @@ public final class DestinationPrep {
         return border.isWithinBounds(x + 0.5,z + 0.5) && border.isWithinBounds(x + 15.5,z + 15.5);
     }
 
-    void tick() { queue.tick(); }
+    void tick() { arrivals.tick(); queue.tick(); }
+    void arriving(ServerLevel level, ChunkPos pos) { arrivals.observe(new Target(level,pos)); }
+    void clearArrivals() { arrivals.reset(); }
+    boolean arrivalsHealthy() { return arrivals.healthy(); }
+    String arrivalsStatus() { return arrivals.snapshot().describe(); }
     void setEnabled(boolean value) {
         enabled = value;
         if (!enabled) queue.reset();
     }
-    void close() { enabled = false; queue.close(); }
+    void close() { enabled = false; arrivals.close(); queue.close(); }
 
     public static LiteralArgumentBuilder<CommandSourceStack> command() {
         var root = Commands.literal("prepare").requires(source -> source.hasPermission(4))

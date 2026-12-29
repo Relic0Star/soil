@@ -13,8 +13,8 @@ const args=process.argv.slice(2);
 const checking=args[0]==='--check';
 const historical=checking && args[1]==='--historical';
 const proof=checking ? JSON.parse(fs.readFileSync(new URL(historical?'../test-results.json':'../common-results.json',import.meta.url),'utf8')) : null;
-const version=historical?'0.1.1':'0.1.4';
-const core=historical?'0.5.7':'0.5.8';
+const version=historical?'0.1.1':'0.1.5';
+const core=historical?'0.5.7':'0.5.9';
 const manifest=JSON.parse(fs.readFileSync(new URL('plugins.json',import.meta.url),'utf8'));
 const libs=fs.readFileSync(new URL('../dependencies.lock',import.meta.url),'utf8')
     .split(/\r?\n/).filter(l=>l.startsWith('runtime ')).map(l=>l.split(/\s+/));

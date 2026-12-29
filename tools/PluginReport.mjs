@@ -31,6 +31,12 @@ const largest=max(rows.map(t=>t.workP95));
 const accounts=sum(trials.filter(p=>!p.restart),p=>p.sessions);
 const rejected=evidence.authFailures.rejected.length;
 const failed=evidence.regressions.filter(p=>!p.strictPass);
+const viewerRuns=evidence.regressions.filter(p=>p.fixture==='bridge');
+assert.equal(viewerRuns.length,2);
+const replacement=sum(viewerRuns,r=>r.audience.replacement);
+const solo=sum(viewerRuns,r=>r.audience.solo);
+const oversized=sum(viewerRuns,r=>r.audience.oversizedShared);
+assert.equal(replacement,2);
 assert.equal(failed.length,1);
 assert.equal(failed[0].fixture,'extras');
 
@@ -179,6 +185,8 @@ ${sections}
 <p class="caption">EssentialsX、Spawn 和 Chat 使用 2.21.2，预设中的 AuthMe 为 5.7.0，CMILib 为 1.6.1.6。6.1.0 Spigot Legacy 仅作实验。</p>
 <ul>
 <li>双人测试核对未登录玩家的移动、聊天、物品与命令限制，登录后再测飞行权限隔离、转账、传送和私信。</li>
+<li>仅发送者在线时，插件用两种方式限定收件人。两次启动共 ${solo} 条消息只送达本人，控制台未收到副本。另拦截 ${oversized} 条超长的 Bukkit 或 Paper 消息改写，随后发送的正常消息均已送达。</li>
+<li>Paper 聊天在首次启动和重启后各测一次。收件人断线重连时，旧私聊没有送到新连接。新连接共收到 ${replacement} 条后续公开消息，控制台也按接收范围显示内容。渲染器抛出异常、返回空值或输出过长时，整条消息被丢弃。</li>
 <li>八插件与 Clumps、FerriteCore、Jade、ModernFix 同服运行时，核心仍对未经审核的模组保留维度并行限制。此组合单独做功能测试。</li>
 <li>认证故障测试中，缺少或重复插件、缺少或改动依赖、额外依赖这 ${rejected} 种情况都在服务端就绪前停止启动。</li>
 <li>另有 ${evidence.regressions.length} 次基础回归，${evidence.regressions.length-failed.length} 次严格通过。两种权限后端的独立示例组合也完成撤权、占位符查询和等待关服。</li>

@@ -49,8 +49,6 @@ for(const [i,t] of trials.entries()){
         assert.ok(t.firstTick<6000&&t.intervals.at(-1)[0]>12000);
     }
 }
-const page=renderTravel(result);
-const report='docs/TRAVEL.html';
 if(fromLab){
     fs.mkdirSync(path.dirname(destination),{recursive:true});
     // Keep the numeric timeline compact while leaving fields readable.
@@ -58,9 +56,9 @@ if(fromLab){
         line=>JSON.stringify(JSON.parse(line)));
     assert.deepEqual(JSON.parse(text),result);
     fs.writeFileSync(destination,text+'\n');
-    fs.writeFileSync(report,page);
+    fs.writeFileSync('docs/TRAVEL.html',renderTravel(result));
 }else{
-    assert.equal(fs.readFileSync(report,'utf8').replaceAll('\r\n','\n'),page,'Travel report is stale');
+    assert.equal(sha(fs.readFileSync('docs/TRAVEL.html','utf8').replaceAll('\r\n','\n')),sha(renderTravel(result)));
 }
 for(const t of trials.filter(t=>t.players===60)){
     const s=t.summary;

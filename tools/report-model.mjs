@@ -1,5 +1,24 @@
 import assert from 'node:assert/strict';
 
+const storageNames={packing:'区块段写入',arrivals:'批量传送','tick-index':'随机刻索引',autosave:'分批存盘'};
+export function storageProof(results){
+    const [pack,restart]=results.packing.runs;
+    const [travel,fresh]=results.arrivals.runs;
+    const actions=results['tick-index'].runs;
+    const [running,paused]=results.autosave.runs;
+    const sum=key=>actions.reduce((n,r)=>n+r[key],0).toLocaleString('en-US');
+    return [
+        [storageNames.packing,'每次核对 '+pack.verified+' 个位置和 '+restart.disk.sections+' 个区块段',
+            '两次停服后分别读取调色板和方块数据。自动、单独启用两项编码、全部禁用及模组保护的结果均与空 Forge 一致。重启后重排 '+restart.counters.converted+' 段，按四位编码写入 '+restart.counters.compacted+' 段。'],
+        [storageNames.arrivals,'同一刻到达 '+travel.first.held+' 个远区',
+            '检查相同区块、分散到达和手动预加载。切到安全模式后剩余 '+travel.safe.held+' 个临时票据。持票停服后重启，残留 '+fresh.fresh.held+' 个，手动强制加载仍保留。'],
+        [storageNames['tick-index'],sum('updates')+' 次更新，'+sum('indexProbes')+' 次原版对照',
+            '检查红石矿石熄灭、熔岩源和重启读档。两轮索引命中 '+sum('indexHits')+' 次，比对差异 '+sum('mismatches')+' 次。另测关闭配置与额外模组保护。'],
+        [storageNames.autosave,'每轮复查 '+running.verified+' 个区块',
+            '首轮提前写入 '+running.after.saveWrites+' 次，单刻最多 '+running.after.savePeak+' 次。重启后执行 save-off，观察期提前写入 '+paused.after.saveWrites+' 次。恢复并强制存盘后核对方块和箱内绿宝石数量。']
+    ];
+}
+
 // Keep the offline view small. Full summaries and inventory digests live in docs/results.
 export function reportModel(meta,results) {
     const scenarios=[];
@@ -43,7 +62,9 @@ export function reportModel(meta,results) {
     const topology=results.topology.runs;
     const [resident,reloaded]=results.residents.runs;
     const scoped=results.utility.runs[0];
+    const storage=storageProof(results);
     const proof=[
+        ...storage,
         ['逻辑核占用','400 只牛，5 秒和 60 秒两种窗口','按实际时长核算 JVM、主线程、区域、独立时钟、维度与解码的 CPU 时间。核对 safe、off、重新开启以及未审查模组。'],
         ['跨区实体可见性','4 名玩家，108 个盔甲架','每轮核对四名玩家看到的全部实体。切换模式时跨区，随后一人掉线重连。对照空 Forge、单独关闭跟踪窗口和未审查模组。'],
         ['实体调度采样','每轮 512 只动物','2 和 4 个区域线程各自比较 16 对批次。核对每只动物繁殖冷却与游戏刻的差值。逐批次只走一条执行路径，另测关闭和模组保护。'],
@@ -83,9 +104,10 @@ export function reportModel(meta,results) {
         const {workers,batched,samples}=results[id].runs[0];
         return {workers,batched,samples};
     });
-    const names={palette:'区块段计数',drybox:'无流体区块段',borders:'区块交界处的碰撞',sweep:'移动碰撞',watch:'视野区块更新',support:'脚下支撑方块',modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',blockjobs:'方块实体任务',packets:'网络压缩与区块顺序',sections:'小范围实体查询',goals:'原版生物选目标',entities:'随实体移动的任务',residents:'玩家和营火时钟',compatibility:'分项模组兼容',verify:'空服与模组',live:'实体与掉落物',topology:'动态合并与拆分',crossover:'仅实体并行',isolation:'阻塞隔离',furnaces:'独立熔炉',physics:'水流与重力',
+    const names={...storageNames,palette:'区块段计数',drybox:'无流体区块段',borders:'区块交界处的碰撞',sweep:'移动碰撞',watch:'视野区块更新',support:'脚下支撑方块',modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',blockjobs:'方块实体任务',packets:'网络压缩与区块顺序',sections:'小范围实体查询',goals:'原版生物选目标',entities:'随实体移动的任务',residents:'玩家和营火时钟',compatibility:'分项模组兼容',verify:'空服与模组',live:'实体与掉落物',topology:'动态合并与拆分',crossover:'仅实体并行',isolation:'阻塞隔离',furnaces:'独立熔炉',physics:'水流与重力',
         plants:'植被随机刻',hoppers:'漏斗与比较器',circuits:'红石时序',village:'工作站',launch:'启动脚本',players:'协议客户端',benchmark:'性能采样'};
     const tests=meta.cases.map(t=>({id:t.id,group:t.id.startsWith("dispatch-")?"实体调度采样":names[t.script],mode:t.mode,audit:Boolean(t.audit)}));
+    for(const t of tests)assert.ok(t.group,'Unlabelled test case '+t.id);
     return {version:meta.version,forge:meta.forge,game:meta.game,sha:meta.modSha256,scenarios,proof,tests,
         flight:results.flight.flight,flightAnimals:results.flight.runs[0].expected,crossover,
         audited:tests.filter(t=>t.audit).length,stress:{mobs:results.long.aiMobs,rounds:results.long.rounds}};

@@ -41,6 +41,13 @@ public final class EngineTest {
         assertions += new WorkerScopeTest().run();
         assertions += new LoginPacerTest().run();
         assertions += new ChunkWarmupTest().run();
+        assertions += new ArrivalHoldsTest().run();
+        assertions += new FlushGroupTest().run();
+        assertions += new SavePacerTest().run();
+        assertions += new SectionEncodingTest().run();
+        assertions += new BootMixinsTest().run();
+        assertions += new TickQueueGuardTest().run();
+        assertions += new RegionReadGuardTest().run();
         assertions += new RegionPackingTest().run();
         assertions += new CapScanTest().run();
         assertions += new SpawnTableTest().run();
@@ -53,6 +60,7 @@ public final class EngineTest {
         assertions += new LandingOrderTest().run();
         assertions += new ChunkDeltaTest().run();
         assertions += new BlockPagesTest().run();
+        assertions += new TickIndexTest().run();
         assertions += new PageRetentionTest().run();
         assertions += new ExpandedPageTest().run();
         System.out.println("PASS bounded second chance for hot pages, rotating readers, saturated pool and FIFO control");
@@ -429,6 +437,32 @@ public final class EngineTest {
         timedDispatch.setProperty("adaptive-entity-batches","true");
         check(Settings.parse(timedDispatch,8).adaptiveDispatch(),"enable entity timing");
         check(a.paletteCounts() && !Settings.disabled().paletteCounts(),"palette count defaults");
+        check(a.uniformSectionWrites() && !Settings.disabled().uniformSectionWrites(),"uniform saves default and bypass");
+        check(a.paceSaves() && !Settings.disabled().paceSaves(),"paced autosave default and bypass");
+        check(a.parallelFlush() && !Settings.disabled().parallelFlush(),"flush default and bypass");
+        check(a.randomIndex() && !Settings.disabled().randomIndex(),"random lookup default and bypass");
+        var conservative=new Properties();
+        conservative.setProperty("random-tick-index","false");
+        conservative.setProperty("parallel-region-flush","false");
+        conservative.setProperty("paced-autosave","false");
+        var noIndex=Settings.parse(conservative,8);
+        check(!noIndex.randomIndex() && !noIndex.parallelFlush() && !noIndex.paceSaves() && noIndex.randomTicks()
+                && noIndex.blockPages() && noIndex.uniformSectionWrites(),"independent read and write controls");
+        check(a.arrivalHolds() && !Settings.disabled().arrivalHolds(),"arrival defaults and bypass");
+        var noHolds=new Properties();
+        noHolds.setProperty("arrival-holds","false");
+        check(!Settings.parse(noHolds,8).arrivalHolds() && Settings.parse(noHolds,8).uniformSectionWrites(),
+                "arrival holds switch is independent");
+        check(a.mixedSectionWrites() && !Settings.disabled().mixedSectionWrites(),"mixed saves default and bypass");
+        var remapOff=new Properties();
+        remapOff.setProperty("mixed-section-writes","false");
+        var plainMap=Settings.parse(remapOff,8);
+        check(!plainMap.mixedSectionWrites()&&plainMap.uniformSectionWrites(),"mixed saves have their own switch");
+        var mixedOnly=new Properties();
+        mixedOnly.setProperty("uniform-section-writes","false");
+        var vanillaPack=Settings.parse(mixedOnly,8);
+        check(!vanillaPack.uniformSectionWrites() && vanillaPack.mixedSectionWrites() && vanillaPack.paletteCounts() && vanillaPack.prepareCounts(),
+                "save packing can be disabled independently of read optimization");
         var paletteGate=new Properties();
         paletteGate.setProperty("section-palette-counts","false");
         var withoutPalette=Settings.parse(paletteGate,8);
@@ -498,7 +532,7 @@ public final class EngineTest {
         check(!Settings.parse(tracking, 8).fastTracking(), "tracking is independently switchable");
         check(!Settings.disabled().circuits() && !Settings.disabled().randomTicks(), "disabled live callbacks");
         for (String key : List.of("entity-ticks","idle-villagers","independent-tasks","independent-item-merges","independent-furnaces",
-                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","local-mob-cap-scan","reuse-spawn-tables","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish","supporting-block-search","chunk-watch-delta","movement-block-search","dry-section-filter","section-palette-counts","skip-stored-heightmaps","prepare-section-counts")) {
+                "parallel-scheduled-callbacks","parallel-circuits","parallel-random-ticks","hopper-transfers","fast-tracking","settled-poi-reads","lease-chunk-cache","owner-batching","spawn-player-filter","local-mob-cap-scan","reuse-spawn-tables","adaptive-entity-batches","walk-neighbour-filter","empty-fluid-finish","supporting-block-search","chunk-watch-delta","movement-block-search","dry-section-filter","section-palette-counts","uniform-section-writes","skip-stored-heightmaps","prepare-section-counts")) {
             p.clear(); p.setProperty(key,"unsafe");
             expect(IllegalArgumentException.class,()->Settings.parse(p,8));
         }

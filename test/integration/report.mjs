@@ -32,6 +32,7 @@ assert.equal(data.tests.length,plan.length);
 assert.equal(ui.caseCount.textContent,plan.length);
 assert.equal(ui.audits.textContent,plan.filter(t=>t.audit).length+' 组另查存档文件');
 const labels=new Map(Object.entries({
+    packing:'区块段写入',arrivals:'批量传送','tick-index':'随机刻索引',autosave:'分批存盘',
     palette:'区块段计数',drybox:'无流体区块段',borders:'区块交界处的碰撞',sweep:'移动碰撞',watch:'视野区块更新',
     support:'脚下支撑方块',modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',
     cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',dispatch:'实体调度采样'
@@ -47,7 +48,12 @@ for(const [i,t] of plan.entries()){
     assert.deepEqual(ui.tests.children[i].children.slice(0,4).map(cell=>cell.textContent),
         [row.id,row.group,row.mode,row.audit?'已核对':'—']);
 }
-assert.equal(data.proof.length,34);
+assert.equal(data.proof.length,38);
+for(const script of ['packing','arrivals','tick-index','autosave']){
+    const label=labels.get(script);
+    assert.equal(data.tests.filter(t=>t.group===label).length,script==='packing'?6:3);
+    assert.equal(data.proof.filter(([title])=>title===label).length,1);
+}
 assert.equal(new Set(data.proof.map(p=>p[0])).size,data.proof.length);
 assert.ok(data.proof.some(([title])=>title==='实体调度采样'));
 assert.deepEqual(ui.proofs.children.map(card=>card.children.map(field=>field.textContent)),data.proof);

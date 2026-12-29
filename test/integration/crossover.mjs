@@ -16,7 +16,7 @@ assert.ok(mode==='auto'||timing&&['disabled','guard'].includes(mode));
 assert.ok([2,4].includes(workers));
 const root=fs.realpathSync(dir);
 const {session,save,results}=lab(root,profile,mode,pages?'page-cost':'crossover');
-assert.deepEqual(results.mods,['regionforge-1.20.1-0.5.8.jar',...(mode==='guard'?['regionforgeprobe.jar']:[])]);
+assert.deepEqual(results.mods,['regionforge-1.20.1-0.5.9.jar',...(mode==='guard'?['regionforgeprobe.jar']:[])]);
 const policy=['workers='+workers,'parallel-dimensions=off','independent-tasks=false',
     'scheduled-ticks=false','parallel-chunk-reads=false','machine-ticks=false',
     'parallel-scheduled-callbacks=false','parallel-random-ticks=false','entity-ticks='+!pages,

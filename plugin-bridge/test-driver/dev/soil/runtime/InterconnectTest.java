@@ -19,11 +19,131 @@ final class InterconnectTest {
         }
         throw new AssertionError("Expected "+expected.getName());
     }
+    private static void providerLifetime(BridgeTest host,PluginRuntime runtime,Endpoint plugin,Endpoint mod) throws Exception {
+        var stale=new AtomicReference<Subscription>();
+        var replaced=new AtomicReference<Subscription>();
+        var calls=new AtomicInteger();
+        PermissionSource lookup=(id,node)->{
+            if (!node.equals("case.source")) return Decision.UNSET;
+            host.require(host.primary(),"queries run on the server thread");
+            calls.incrementAndGet();
+            return Decision.ALLOW;
+        };
+        var first=mod.permissions((id,node)->{
+            if (node.equals("case.source") && replaced.get()==null) {
+                stale.get().close();
+                replaced.set(plugin.permissions(lookup));
+            }
+            return Decision.UNSET;
+        });
+        stale.set(plugin.permissions(lookup));
+        var request=CompletableFuture.supplyAsync(()->mod.hasPermissionAsync(host.user,"case.source"))
+                .get(2,TimeUnit.SECONDS);
+        host.cycle(runtime);
+        host.require(!request.get(1,TimeUnit.SECONDS) && calls.get()==0,
+                "a closed source and its replacement are both skipped for the in-flight query");
+        stale.get().close();
+        host.require(mod.explicitPermission(host.user,"case.source")==Decision.ALLOW && calls.get()==1,
+                "stale close cannot remove the new subscription to the same provider");
+        first.close();
+        replaced.get().close();
+        host.require(!runtime.bus.hasProviders() && mod.explicitPermission(host.user,"case.source")==Decision.UNSET,
+                "last unsubscribe clears callback and published provider state");
+    }
+    // Providers may install a different PermissibleBase and later restore the
+    // original one. Only the owner thread may re-index a delegate's attachments.
+    private static void delegateLifetime(BridgeTest host,PluginRuntime bridge,Endpoint mod,Plugin plugin) throws Exception {
+        var player=Bukkit.getPlayer(host.user);
+        var permission=org.bukkit.craftbukkit.entity.CraftHumanEntity.class.getDeclaredField("perm");
+        if (!permission.trySetAccessible()) throw new AssertionError("player delegate");
+        var initial=(org.bukkit.permissions.PermissibleBase)permission.get(player);
+        var temporary=new org.bukkit.permissions.PermissibleBase(player) {
+            @Override public Set<org.bukkit.permissions.PermissionAttachmentInfo> getEffectivePermissions() {
+                if (!host.primary()) throw new AssertionError("worker enumerated delegate permissions");
+                return super.getEffectivePermissions();
+            }
+        };
+        var original=player.addAttachment(plugin,"case.original",true);
+        var removals=new AtomicInteger();
+        original.setRemovalCallback(a->removals.incrementAndGet());
+        try {
+            host.require(mod.explicitPermission(host.user,"case.original")==Decision.ALLOW &&
+                    player.hasPermission("case.original"),"initial attachment visible");
+            var vanilla=new org.bukkit.permissions.PermissibleBase(player);
+            permission.set(player,vanilla);
+            try {
+                host.require(vanilla.hasPermission("soil.welcome") &&
+                        mod.explicitPermission(host.user,"soil.welcome")==Decision.UNSET,
+                        "a plain replacement delegate does not turn Bukkit defaults into Forge grants");
+            } finally {
+                permission.set(player,initial);
+                vanilla.clearPermissions();
+            }
+            host.require(mod.hasPermission(host.user,"case.original"),"re-index initial delegate");
+            var pending=mod.hasPermissionAsync(host.user,"case.original");
+            permission.set(player,temporary);
+            host.require(!CompletableFuture.supplyAsync(()->player.hasPermission("case.original")).get(2,TimeUnit.SECONDS),
+                    "worker rejects attachment snapshot from the previous delegate");
+            host.cycle(bridge);
+            host.require(!pending.get(1,TimeUnit.SECONDS) && !player.hasPermission("case.original") &&
+                    mod.explicitPermission(host.user,"case.original")==Decision.UNSET,
+                    "queued and synchronous checks use the current delegate");
+            var added=player.addAttachment(plugin,"case.temporary",true);
+            added.setRemovalCallback(a->removals.incrementAndGet());
+            host.require(player.hasPermission("case.temporary") &&
+                    mod.explicitPermission(host.user,"case.temporary")==Decision.ALLOW,"replacement grant");
+            permission.set(player,initial);
+            host.require(!CompletableFuture.supplyAsync(()->player.hasPermission("case.temporary")).get(2,TimeUnit.SECONDS),
+                    "retired delegate no longer feeds the worker snapshot");
+            host.require(!mod.hasPermission(host.user,"case.temporary") &&
+                    mod.explicitPermission(host.user,"case.temporary")==Decision.UNSET &&
+                    mod.explicitPermission(host.user,"case.original")==Decision.ALLOW,
+                    "restoring the delegate also restores its own grants");
+            host.require(added.remove() && !added.remove() && !temporary.hasPermission("case.temporary") &&
+                    removals.get()==1,"remove an attachment still owned by an inactive delegate exactly once");
+            host.require(CompletableFuture.supplyAsync(()->player.hasPermission("case.original")).get(2,TimeUnit.SECONDS),
+                    "owner republishes the restored grant");
+            var forwarded=player.addAttachment(plugin,"case.forwarded",true);
+            var routed=new AtomicInteger();
+            var facade=new org.bukkit.permissions.PermissibleBase(player) {
+                @Override public void removeAttachment(PermissionAttachment a) {
+                    if (a!=forwarded) { super.removeAttachment(a);return; }
+                    routed.incrementAndGet();
+                    initial.removeAttachment(a);
+                }
+            };
+            permission.set(player,facade);
+            try {
+                host.require(forwarded.remove() && routed.get()==1 && !initial.hasPermission("case.forwarded"),
+                        "an active delegate can take over an existing attachment");
+            } finally {
+                permission.set(player,temporary);
+                facade.clearPermissions();
+            }
+            bridge.disablePlugin(plugin);
+            permission.set(player,initial);
+            host.require(!initial.hasPermission("case.original") && !mod.hasPermission(host.user,"case.original")
+                    && removals.get()==2,"disabling the plugin cleans attachments on the original delegate");
+        } finally {
+            permission.set(player,initial);
+            temporary.clearPermissions();
+        }
+    }
     public static void main(String[] args) throws Exception {
         Path out=Path.of(args[0]),dir=Files.createTempDirectory(out,"interop-");
         Files.createDirectory(dir.resolve("plugins"));
         Files.copy(out.resolve("test-bukkit.jar"),dir.resolve("plugins/bukkit.jar"));
+        var nativeRule=new AtomicReference<>(Decision.UNSET);
+        var present=new AtomicBoolean(true);
         var host=new BridgeTest(dir) {
+            @Override public dev.soil.contract.Bridge.User user(UUID id) {
+                if (!primary()) throw new AssertionError("worker touched live player");
+                return present.get() ? super.user(id) : null;
+            }
+            @Override public List<UUID> online() { return present.get() ? super.online() : List.of(); }
+            @Override public boolean nativeRoute(String key) {
+                return key.equals("soil.welcome") && nativeRule.get()!=Decision.UNSET;
+            }
             @Override public boolean loadedMod(String name) { return name.equals("soilcheck"); }
             @Override public List<PermissionLink> permissionLinks() {
                 return java.util.stream.IntStream.range(0,14)
@@ -32,7 +152,9 @@ final class InterconnectTest {
             @Override public String permissionName(String node) { return node.equals("check.native") ? "check.alias" : node; }
             @Override public String mappedPermission(String key) { return key.equals("check.alias") ? "check.native" : null; }
             @Override public Decision forgePermission(UUID player,String node) {
+                if (!primary()) throw new AssertionError("worker entered native permission resolver");
                 return switch(node) {
+                    case "soil.welcome" -> nativeRule.get();
                     case "check.allowed" -> Decision.ALLOW;
                     case "check.forbidden" -> Decision.DENY;
                     default -> Decision.UNSET;
@@ -48,6 +170,19 @@ final class InterconnectTest {
             var player=Bukkit.getPlayer(host.user);
             var port=Soil.plugin(plugin);
             var mod=Soil.mod("soilcheck");
+            providerLifetime(host,bridge,port,mod);
+            var grant=player.addAttachment(plugin,"soil.welcome",true);
+            nativeRule.set(Decision.DENY);
+            host.require(!bridge.pluginPermission(host.user,"soil.welcome") &&
+                    !mod.hasPermission(host.user,"soil.welcome"),"same-name native denial applies to the exported plugin node");
+            var ownerRule=CompletableFuture.supplyAsync(()->mod.hasPermissionAsync(host.user,"soil.welcome"))
+                    .get(2,TimeUnit.SECONDS);
+            nativeRule.set(Decision.ALLOW);
+            host.cycle(bridge);
+            host.require(ownerRule.get(1,TimeUnit.SECONDS) && bridge.pluginPermission(host.user,"soil.welcome"),
+                    "the owner evaluates the native decision at execution");
+            grant.remove();
+            nativeRule.set(Decision.UNSET);
             var catalog=port.permissionLinks();
             host.require(catalog.size()==14 && catalog.equals(mod.permissionLinks()),"same immutable node catalog");
             fails(UnsupportedOperationException.class,()->catalog.remove(0));
@@ -242,6 +377,19 @@ final class InterconnectTest {
             host.require(mod.channels().stream().noneMatch(c->c.address().startsWith("plugin:")),"retired channels disappear");
             fails(IllegalStateException.class,()->port.listen("late",(sender,data)->data));
             fails(NoSuchElementException.class,()->mod.call("plugin:soilwelcome/reply",source));
+            bridge.enablePlugin(plugin);
+            delegateLifetime(host,bridge,mod,plugin);
+            var offline=mod.hasPermissionAsync(host.user,"check.allowed");
+            bridge.quit(host.user);
+            present.set(false);
+            try {
+                host.cycle(bridge);
+                host.require(!offline.get(1,TimeUnit.SECONDS) && !mod.hasPermission(host.user,"check.allowed"),
+                        "offline player does not reach a native resolver");
+            } finally { present.set(true); }
+            var next=Bukkit.getPlayer(host.user);
+            host.require(next!=player && !player.isOnline() && mod.hasPermission(host.user,"check.allowed") &&
+                    !mod.hasPermission(host.user,"case.original"),"fresh login does not inherit retired attachments");
             mod.listenAsync("held",(s,v)->new CompletableFuture<>());
             List<CompletableFuture<byte[]>> held=new ArrayList<>();
             for (int i=0;i<64;i++) held.add(mod.request("mod:soilcheck/held",new byte[0]));

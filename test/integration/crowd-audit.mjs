@@ -32,7 +32,19 @@ export function inspectCrowdSave(root,r){
     assert.equal(stats.steps,stats.positions*40);
     const save=openTestSave(root,'rf-crowd-'+r.label);
     const areas=count/4,barrels=layout!=='chests',chains=barrels?8:4;
-    const bottom=barrels?-55:-60,capacity=layout==='soak'?1728:320;
+    const normal=r.terrain==='normal';
+    if(normal){
+        assert.ok(r.view===4||r.view===6);
+        assert.equal(r.floor,300);
+        assert.equal(layout,'soak');
+        assert.equal(stats.travel,'prepare');
+    } else {
+        assert.ok(r.terrain===undefined||r.terrain==='flat');
+        assert.ok(r.floor===undefined||r.floor===-60);
+        assert.ok(r.view===undefined||r.view===4);
+    }
+    const floor=normal?300:-60;
+    const bottom=barrels?floor+5:floor,capacity=layout==='soak'?1728:320;
     const container=barrels?'barrel':'chest';
     assert.equal(farm.areas,areas);
     assert.equal(farm.cows,areas*24);
@@ -52,7 +64,7 @@ export function inspectCrowdSave(root,r){
         assert.ok(entity.Health>0&&!entity.NoAI&&entity.PersistenceRequired);
         assert.equal(entity.UUID.length,4);
         const [x,y,z]=entity.Pos,dx=x-320*(index%3),dz=z-320*Math.floor(index/3);
-        assert.ok(dx>=-7&&dx<7&&dz>=9&&dz<19&&y>=-60&&y< -57,'escaped cow');
+        assert.ok(dx>=-7&&dx<7&&dz>=9&&dz<19&&y>=floor&&y<floor+3,'escaped cow');
         assert.deepEqual(chunk.Position,[Math.floor(x/16),Math.floor(z/16)]);
         const uuid=JSON.stringify(entity.UUID);
         assert.ok(!ids.has(uuid),'duplicate cow');
