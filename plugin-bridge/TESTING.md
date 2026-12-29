@@ -19,11 +19,18 @@ npm ci --prefix test/integration --ignore-scripts
 - `ScheduleTest` 检查服务端线程、任务顺序、取消、玩家重新登录、异步回调和停用后的行为。
 - `LifecycleTest` 检查依赖冲突、Paper bootstrap、加载器可见范围、线程池和元数据清理。
 - `InterconnectTest` 检查来源地址、复制、队列、延迟回复、超时、撤权和端点失效。
+- `TranslationTest` 在本机模拟就绪前排队、停止时取消、重新启用、写入失败、完整更新和旧缓存保护。它不连接上游，也不依赖第三方插件。
 - `RulesTest` 验证 SoilPlaceholders 的配置边界、按玩家隔离的实时查询、失效清理与异步拒绝。兼容层测试和构建需要锁定的 PlaceholderAPI 2.11.6，只在编译示例时添加到类路径。
 - `QuietPeriodTest` 验证 SoilQuietStop 的两个等待条件、撤销、重复操作和停用清理。
 - `test/installer.mjs` 在构建目录内创建临时安装布局，验证运行库、幂等安装、冲突处理与原文件保留。
 
-## 0.1.2 常用插件复测
+## 发行空服验证
+
+完整构建核心与兼容层后，`node plugin-bridge/test/server-setup.mjs $forge` 在新建目录运行离线验证。需准备完整测试缓存，包括支持的 AuthMe 原件和私有运行库。测试涵盖 EULA 拒绝、缺失依赖、重复安装、用户文件保护、待启用与已启用状态、缺少认证插件时拒绝启动，以及校验失败时保留原文件。测试不会启动游戏。单一 ZIP 的打包命令见[发布流程](../docs/DEVELOPMENT.md)。
+
+另用新解压的包进行联网安装。未同意 EULA 时直接运行启动脚本应退出，不能创建世界。先运行 `--install` 和 `--verify`，`plugins/` 必须为空，`mods/` 只有核心。自行阅读并同意 EULA 后，仅在隔离的测试副本启动，保存关服并重启。检查 `regionforge status` 中的维度保护和区域线程。再手动提供原件，在另一轮启服前校验 16 个运行库和对应认证依赖，确认启动器不会添加第三方插件。
+
+## 0.1.3 常用插件复测
 
 只读检查可以在源码根目录直接执行 `node plugin-bridge/test/common-report.mjs --check`。完成前述构建后加 `--build`，将 15 份本机构建产物逐一与[匿名结果](common-results.json)的 SHA-256 比较。两个 CMILib 测试插件由准备脚本使用对应版本编译，完整的本地实服检查还会核对它们。`node plugin-bridge/test/bundle.mjs --check --historical` 可单独复核 0.1.1 的旧示例记录。
 
@@ -62,6 +69,10 @@ node plugin-bridge/test/common.mjs .work/check-full full-stack
 按 [简体中文设置](COMMON.md#启用简体中文) 另建八插件测试服。为排除系统语言影响，测试 JVM 保留 `-Duser.language=en`。在插件自行取得简体中文语言文件后，将 CMILib 的 `LanguageDownload` 设为 `false`，使用已有文件。首次加入的非 OP 测试玩家先确认 `/list` 受限，随后注册并检查中文注册和登录提示。授予 `essentials.ping`，检查 `/essentials:ping` 的回复。执行 `/logout` 后，同一命令应再次被拦截。使用 `/l` 登录并再次检查回复。
 
 控制台执行 `cmil help` 和 `cmil reload`，分别检查中文子命令说明与重载回执。正常保存并重启，改用已注册账号登录，重复普通指令、登出与重新登录测试。此项使用 CMILib 动态下载的语言文件，单独记录，不纳入固定摘要或主矩阵。
+
+### 翻译刷新中断和恢复
+
+用 LuckPerms Bukkit 5.5.103 原件，保留 `auto-install-translations` 默认值。删除测试数据前先备份，优先使用新建目录。等服务端就绪且 `plugins/LuckPerms/translations/repository/` 中出现 `.soil-translations-*.part`，执行 `save-all flush`，收到确认后执行 `stop`。检查进程退出、旧缓存和时间戳，并确认没有遗留的临时文件。重新启动同一份存档，等自动更新完成，核对语言文件和状态文件，再启动一次确认缓存命中。可用 `-Dsoil.plugins.disableLuckPermsTranslationsAdapter=true` 做上游行为对照。该选项只停用适配，不关闭翻译。
 
 ### 关服时的版本查询
 

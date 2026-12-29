@@ -1,10 +1,16 @@
-# Soil 0.1.2 常用插件安装与验收
+# Soil 0.1.3 常用插件安装与验收
 
 适用环境为 Minecraft 1.20.1、Forge 47.4.32、64 位 Java 17，区域核心版本为 0.5.7。优先在全新目录试开，保留正版验证和本机监听。**CMI 本体尚未验证，安装选项仅提供公开的 CMILib 库。**
 
-## 选择安装内容
+## 使用 GitHub 空服包
 
-下载 Soil 的 `Soil-1.20.1-0.5.7-plugins-0.1.2.zip`，完整解压到新目录。脚本先准备或校验 Forge，再从公开来源取得所选文件。安装器会核对文件名与 SHA-256，安装过程中不启动游戏，不修改 `eula.txt` 或 `server.properties`。
+[下载 v0.5.7](https://github.com/Relic0Star/soil/releases/tag/v0.5.7) 后将 `Soil-1.20.1-0.5.7-server.zip` 解压到空目录，按 `开服说明.txt` 完成首次启动。包内没有第三方插件，`plugins/` 为空时不会加载兼容层。添加插件前先停服、备份，把自己信任的原件和插件依赖放入 `plugins/`。查看下文版本和限制，尤其不要混装两种 LuckPerms。
+
+使用 `start.bat --install` 或 `sh start.sh --install` 只准备依赖。首次检测到插件 JAR 时，启动器会补齐校验过的 16 个运行库，并将兼容模块移入 `mods/`。手动提供支持的 AuthMe 原件后，还会补齐它的私有运行库。`--verify` 只验证现有文件。启用后使用随包的启动脚本，核对 `soilplugins` 的结果。空服没有此命令。
+
+## 从源码复现开发者测试组合
+
+以下安装器、脚本和预设仅随维护者本地构建的 `--plugins` 开发包生成。GitHub 空服包不提供这些命令。需要复测时，请先按[构建说明](https://github.com/Relic0Star/soil/blob/develop/plugin-bridge/TESTING.md)准备独立测试目录。脚本校验文件名与 SHA-256，安装时不启动游戏，不修改 `eula.txt` 或 `server.properties`。
 
 | 选项 | 安装结果 | 使用场景 |
 |---|---|---|
@@ -83,15 +89,19 @@ CMILib 和 EssentialsX 的专用适配只匹配指定版本和 SHA-256，在内�
 
 两个锁定版本均保留 EssentialsX 的版本检查。如果关服撤销了排队中的查询任务，正在等它返回的插件工作线程现在可以响应关服中断。
 
-在独立的 `--common` 空服上，保留 `online-mode=true` 和插件默认配置。第一次启动后，确认 8 个插件启用，执行 `save-all flush`，收到保存确认后立即 `stop`。一次对照测试中，LuckPerms 获取翻译包时出现 `Timed out waiting for the LuckPerms worker thread pool to terminate`。世界和插件完成保存后，下载使用的网络线程还在等待。从 `stop` 到 Java 自行退出共约 385 秒，退出码为 0，严格日志检查失败。耗时随网络和缓存变化。这次快速关服对照单独记录，未计入下方的功能和并发测试。
+0.1.2 曾在 LuckPerms 首次获取翻译时触发线程池超时。世界已保存，但从 `stop` 到 Java 退出约用了 385 秒，严格日志检查失败。
 
-请等 Java 自行退出再重启或复制存档。临时测试服如果不需要自动下载，可在启动前往 `user_jvm_args.txt` 单独加一行 `-Dluckperms.auto-install-translations=false`，测试结束后移除。同一版本的独立测试服添加这一行后，快速关服用时约 4 秒，没有该超时，插件配置文件仍保留原值。若要长期关闭自动下载，可在停服后将 `plugins/LuckPerms/config.yml` 的 `auto-install-translations` 设为 `false`，保留已有翻译。需要时可重新启用，或使用 [`/lp translations install`](https://luckperms.net/wiki/Locale-and-Translations) 由管理员手动更新。
+0.1.3 对校验过的 LuckPerms Bukkit 5.5.103 原件延后提交自动翻译任务，等世界和插件就绪后交回原调度器执行。下载先写临时文件，完成后再逐个替换语言文件。下载期间关服会取消当前请求，未完成的批次不会推进刷新时间。手动翻译命令、权限数据保存和其他版本保持原流程。可用 `-Dsoil.plugins.disableLuckPermsTranslationsAdapter=true` 单独停用这项适配。
+
+独立测试服保留正版验证和默认翻译设置，预热了 LuckPerms 的依赖库。八插件首次启动时，保存后在 8 个临时文件仍待处理时关服，2.664 秒后正常退出。重启后完成 34 个语言文件的更新，再次重启复用了缓存。另一组六插件测试在 5 个临时文件仍待处理时关服，原有的两个语言文件和过期时间戳逐字节不变。这些是单次本机观察，网络、磁盘和停服时机不同，耗时也会不同。
+
+请等 Java 自行退出再重启或复制存档。临时测试服可以在 `user_jvm_args.txt` 单独增加 `-Dluckperms.auto-install-translations=false` 关闭自动下载，复测后移除。管理员仍可使用 [`/lp translations install`](https://luckperms.net/wiki/Locale-and-Translations) 手动更新。
 
 预设未提供 MaxMind 账户资料。AuthMe 缺少该配置时会提示停用 GeoIP 保护，第一次启动还可能报告缺少 `GeoLite2-Country.mmdb`。需要地域限制的服主应先自行配置并另行验证。
 
 ## 测试条件和记录
 
-插件空服包内的 `docs/PLUGINS.html` 可直接离线打开，包含整套组合的功能检查数与四轮响应明细。
+源码内的 [docs/PLUGINS.html](../docs/PLUGINS.html) 可直接离线打开，包含各组合的功能检查数与四轮响应明细。
 
 实服回归使用回环地址的临时空服、原版协议客户端和独立测试账号。测试脚本临时使用离线协议，暂停自动下载 LuckPerms 翻译包和 CMILib 语言文件，关闭 AuthMe 地理位置查询，并在结束时恢复服务端根配置。EssentialsX 的更新检查保持开启。未复测公网连接、正版聊天签名、跨服代理或带生产模组的长期负载。不要将测试副本中的网络、认证或注册数量设置复制到正式服。
 
@@ -101,13 +111,13 @@ CMILib 和 EssentialsX 的专用适配只匹配指定版本和 SHA-256，在内�
 
 | 存档与阶段 | 认证 p50 / p95 / 最大值 | 命令 p50 / p95 / 最大值 | 最低 TPS | tick 工作耗时 p95 的最高值 |
 |---|---|---|---:|---:|
-| A 首次注册 | 114 / 150 / 151 ms | 2 / 5 / 6 ms | 19.99 | 4.81 ms |
-| A 重启登录 | 90 / 100 / 100 ms | 3 / 6 / 8 ms | 20.00 | 5.00 ms |
-| B 首次注册 | 119 / 135 / 135 ms | 3 / 5 / 7 ms | 19.99 | 6.76 ms |
-| B 重启登录 | 88 / 101 / 102 ms | 3 / 7 / 8 ms | 20.00 | 6.45 ms |
+| A 首次注册 | 123 / 152 / 152 ms | 3 / 5 / 7 ms | 20.00 | 6.29 ms |
+| A 重启登录 | 82 / 103 / 103 ms | 3 / 7 / 8 ms | 20.00 | 6.19 ms |
+| B 首次注册 | 125 / 151 / 151 ms | 3 / 5 / 7 ms | 19.99 | 6.42 ms |
+| B 重启登录 | 68 / 103 / 104 ms | 3 / 7 / 8 ms | 20.00 | 6.53 ms |
 
 JVM 可见 4 个处理器，最大堆 1850 MiB。使用本机超平坦空服，视距和模拟距离均为 4。每轮满员后按至少 105 tick 的间隔取六个最近 100 tick 的窗口，共 24 个窗口。没有窗口出现超过 100 ms 的 tick 间隔。命令包含 `/essentials:ping` 和 `/balance`，认证从客户端发出指令开始计时。不能用这些数字推算公网延迟、生产服容量或旧主机的长期 TPS。
 
-本轮还修复了一个真实的并发注册问题。原先 4 个新账号同时注册时，曾连续两次出现其中 1 个账号超时。现在两个已锁定版本的 AuthMe 在允许接入前就完成注册服务初始化，账号验证和持久化继续由 AuthMe 处理。修复后两次 24 人注册和重启登录均完成，未重发失败指令。
+0.1.2 修复了一个真实的并发注册问题。原先 4 个新账号同时注册时，曾连续两次出现其中 1 个账号超时。现在两个已锁定版本的 AuthMe 在允许接入前就完成注册服务初始化，账号验证和持久化继续由 AuthMe 处理。修复后两次 24 人注册和重启登录均完成，未重发失败指令。
 
 [匿名结果与构建摘要](https://github.com/Relic0Star/soil/blob/develop/plugin-bridge/common-results.json)和[复测步骤](https://github.com/Relic0Star/soil/blob/develop/plugin-bridge/TESTING.md)随源码提供。旧版 0.1.1 的多人数据保留在原报告中。

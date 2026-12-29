@@ -8,7 +8,7 @@ import java.util.stream.*;
 public final class BridgeBuild {
     private static final Path DIR = Path.of("plugin-bridge");
     private static final Path OUTPUT = DIR.resolve("build").toAbsolutePath();
-    private static final String RELEASE = "1.20.1-0.1.2";
+    private static final String RELEASE = "1.20.1-0.1.3";
     private static final String RUNTIME = "soil-runtime-" + RELEASE + ".jar";
     private static final String MOD = "soil-plugins-" + RELEASE + ".jar";
     private static final Path CACHE = DIR.resolve("downloads");
@@ -196,7 +196,7 @@ public final class BridgeBuild {
             Build.compile(Build.files(DIR.resolve("test-driver"),".java"),driver,cp);
             cp.add(driver);
             Files.writeString(OUTPUT.resolve("test-classpath.txt"),Build.cp(cp));
-            for (String name:List.of("BridgeTest","ScheduleTest","LifecycleTest","InterconnectTest")) {
+            for (String name:List.of("BridgeTest","ScheduleTest","LifecycleTest","InterconnectTest","TranslationTest")) {
                 if (!Files.exists(driver.resolve("dev/soil/runtime/" + name + ".class"))) continue;
                 Build.tool("soil-"+name,"-ea","-Dfile.encoding=UTF-8","-Duser.language=en","-cp",Build.cp(cp),"dev.soil.runtime."+name,OUTPUT.toString());
                 System.out.print(Files.readString(Build.BUILD.resolve("soil-"+name+".log")));
@@ -305,7 +305,7 @@ public final class BridgeBuild {
     }
     private static void installer() throws Exception {
         var output=classes("install");
-        Build.compile(List.of(DIR.resolve("Install.java")),output,List.of());
+        Build.compile(List.of(DIR.resolve("BridgeLibraries.java"),DIR.resolve("Install.java")),output,List.of());
         Files.copy(DIR.resolve("dependencies.lock"),output.resolve("dependencies.lock"));
         Files.copy(DIR.resolve("public-plugins.lock"),output.resolve("public-plugins.lock"));
         var profileDir=Path.of("META-INF/soil-profiles");
@@ -326,6 +326,34 @@ public final class BridgeBuild {
         var file=OUTPUT.resolve("soil-plugins-installer.jar");
         Build.jar(file,output);
         System.out.println("Built " + file.getFileName()+" SHA-256 "+Install.sha(file));
+    }
+    static void serverSetup() throws Exception {
+        var core=Build.BUILD.resolve(Build.RELEASE+".jar");
+        if (!Files.isRegularFile(core,LinkOption.NOFOLLOW_LINKS)) {
+            System.out.println("Build the core first to also generate the server-only setup.");
+            return;
+        }
+        var out=classes("server-setup");
+        var setup=Path.of("tools/installer");
+        Build.compile(List.of(setup.resolve("Setup.java"),DIR.resolve("BridgeLibraries.java"),
+                DIR.resolve("ServerSetup.java")),out,List.of());
+        for (var name:List.of("libraries.tsv","runtime.tsv"))
+            Files.writeString(out.resolve(name),Files.readString(setup.resolve(name)).replace("\r\n","\n"));
+        var entries=Files.readAllLines(DIR.resolve("dependencies.lock")).stream()
+                .filter(line->line.startsWith("runtime ")).toList();
+        if (entries.size()!=16) throw new IOException("Review the new runtime library list before packaging");
+        Files.writeString(out.resolve("dependencies.lock"),String.join("\n",entries)+"\n");
+        var sums=new StringBuilder();
+        for (var jar:List.of(core,OUTPUT.resolve(MOD),OUTPUT.resolve(RUNTIME))) {
+            String dir=jar.getFileName().toString().equals(RUNTIME)?"soil-libs/":"mods/";
+            sums.append(Install.sha(jar)).append(' ').append(dir).append(jar.getFileName()).append('\n');
+        }
+        Files.writeString(out.resolve("server-files.sha256"),sums);
+        Files.createDirectories(out.resolve("META-INF"));
+        Files.writeString(out.resolve("META-INF/MANIFEST.MF"),"Manifest-Version: 1.0\r\nMain-Class: ServerSetup\r\n\r\n");
+        var jar=OUTPUT.resolve("soil-server-setup.jar");
+        Build.jar(jar,out);
+        System.out.println("Built "+jar.getFileName()+" SHA-256 "+Install.sha(jar));
     }
     public static void main(String[] args) throws Exception {
         if (Runtime.version().feature()!=17 || args.length<1 || args.length>2)
@@ -353,5 +381,6 @@ public final class BridgeBuild {
         regionalTest();
         whereExample();
         installer();
+        serverSetup();
     }
 }

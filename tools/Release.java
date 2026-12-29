@@ -91,6 +91,9 @@ class Release {
         for (var path : files(from)) copy(path, to.resolve(from.relativize(path)));
     }
     static void archive(Path target, String parent, Map<String,Path> inputs) throws Exception {
+        archive(target,parent,inputs,Map.of());
+    }
+    static void archive(Path target,String parent,Map<String,Path> inputs,Map<String,byte[]> generated) throws Exception {
         try (var out = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(target, StandardOpenOption.CREATE_NEW)))) {
             out.setLevel(9);
             for (var entry : inputs.entrySet()) {
@@ -105,6 +108,13 @@ class Release {
                 Files.copy(entry.getValue(),out);
                 out.closeEntry();
             }
+            for (var entry:generated.entrySet()) {
+                var e=new ZipEntry(parent+"/"+entry.getKey());
+                e.setTimeLocal(FIXED);
+                out.putNextEntry(e);
+                out.write(entry.getValue());
+                out.closeEntry();
+            }
         }
         System.out.println(target.getFileName() + "  " + Files.size(target) + " bytes");
     }
@@ -114,6 +124,7 @@ class Release {
         Path base=ROOT.resolve("plugin-bridge");
         if (Files.isSymbolicLink(base)) throw new IOException("Linked bridge source");
         for (String name:List.of(".gitattributes",".gitignore","BridgeBuild.java","Install.java","build.ps1","build.sh",
+                "BridgeLibraries.java","ServerSetup.java","server/SERVER-ONLY.txt",
                 "dependencies.lock","public-plugins.lock","README.md","COMMON.md","NOTICE.md","INTEROP.md",
                 "TESTING.md","VALIDATION.md","test-results.json","common-results.json",
                 "server/install-plugins.bat","server/install-plugins.sh","server/INSTALL-PLUGINS.txt")) {
@@ -175,11 +186,59 @@ class Release {
         if (p.waitFor() != 0) throw new IOException("Failed to validate local installation");
     }
 
+    // The public server ZIP has a fixed inventory. No test server, plugin
+    // catalog, installer preset, example, source bundle or report is copied.
+    static Map<String,Path> serverBinaries() {
+        var bridge=ROOT.resolve("plugin-bridge/build");
+        String runtime="soil-runtime-1.20.1-0.1.3.jar", mod="soil-plugins-1.20.1-0.1.3.jar";
+        return Map.of("mods/"+MOD,BUILD.resolve(MOD),SETUP,bridge.resolve("soil-server-setup.jar"),
+                "soil-libs/"+runtime,bridge.resolve(runtime),"soil-libs/bridge/"+mod,bridge.resolve(mod));
+    }
+    static void serverArchive(Path target,Map<String,Path> binaries) throws Exception {
+        var files=new TreeMap<>(binaries);
+        files.put("LICENSE",ROOT.resolve("LICENSE"));
+        files.put("\u5f00\u670d\u8bf4\u660e.txt",ROOT.resolve("plugin-bridge/server/SERVER-ONLY.txt"));
+        for (String name:List.of("start.bat","start.sh","start-forge-only.bat","eula.txt","server.properties",
+                "user_jvm_args.txt","defaultconfigs/forge-server.toml")) files.put(name,ROOT.resolve("server").resolve(name));
+        for (var file:files.values()) if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Missing regular server file "+file);
+        var settings=new Properties();
+        for (String name:List.of("eula.txt","server.properties")) {
+            try (var reader=Files.newBufferedReader(files.get(name))) { settings.load(reader); }
+        }
+        for (var pair:Map.of("eula","false","server-ip","127.0.0.1","online-mode","true","enable-rcon","false",
+                "enable-query","false").entrySet()) if (!pair.getValue().equals(settings.getProperty(pair.getKey())))
+            throw new IOException("Invalid default setting "+pair.getKey());
+        var generated=new TreeMap<String,byte[]>();
+        generated.put("plugins/",new byte[0]);
+        try (var cl=new URLClassLoader(new java.net.URL[]{BUILD.resolve(MOD).toUri().toURL()})) {
+            String defaults=(String)cl.loadClass("dev.regionforge.core.Settings").getField("DEFAULTS").get(null);
+            generated.put("config/regionforge.properties",defaults.getBytes(StandardCharsets.UTF_8));
+        }
+        for (var name:List.of("start.bat","start.sh","start-forge-only.bat")) {
+            String text=Files.readString(files.remove(name)).replace("\r\n","\n");
+            if (name.endsWith(".bat")) text=text.replace("\n","\r\n");
+            generated.put(name,text.getBytes(StandardCharsets.UTF_8));
+        }
+        archive(target,"Soil-1.20.1",files,generated);
+    }
+    static void serverOnly(Path out) throws Exception {
+        var binaries=serverBinaries();
+        String proof=Files.readString(ROOT.resolve("plugin-bridge/common-results.json"));
+        for (var jar:binaries.values()) {
+            if (!Files.isRegularFile(jar,LinkOption.NOFOLLOW_LINKS) ||
+                    !proof.contains("\""+jar.getFileName()+"\": \""+hash(jar)+"\""))
+                throw new IOException("Untested server binary. Check the release test results for "+jar.getFileName());
+        }
+        var zip=out.resolve("Soil-"+VERSION+"-server.zip");
+        serverArchive(zip,binaries);
+        System.out.println(hash(zip)+"  "+zip.getFileName());
+    }
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 3 || (args.length>=2 && args[1].startsWith("--"))
-                || (args.length==3 && !"--plugins".equals(args[2])))
-            throw new IllegalArgumentException("java tools/Release.java <Forge-server-directory> [new-output-directory] [--plugins]");
-        boolean withPlugins=args.length==3;
+                || (args.length==3 && !Set.of("--plugins","--server-only").contains(args[2])))
+            throw new IllegalArgumentException("java tools/Release.java <Forge-server-directory> [new-output-directory] [--plugins|--server-only]");
+        boolean withPlugins=args.length==3 && args[2].equals("--plugins");
         Path base = Path.of(args[0]).toRealPath();
         Path out = Path.of(args.length >= 2 ? args[1] : "dist").toAbsolutePath().normalize();
         if (Files.exists(out)) throw new IOException("Choose a new output folder. Existing servers are never overwritten: " + out);
@@ -187,6 +246,7 @@ class Release {
             throw new IOException("Cannot package into own source directory");
         if (out.startsWith(base.resolve("libraries"))) throw new IOException("Invalid output under libraries");
         Files.createDirectories(out);
+        if (args.length==3 && args[2].equals("--server-only")) { serverOnly(out); return; }
         var local = out.resolve(NAME);
         tree(ROOT.resolve("server"),local);
         copy(ROOT.resolve("LICENSE"), local.resolve("LICENSE"));
@@ -216,7 +276,7 @@ class Release {
             // Keep the original empty distribution and preinstalled tree unchanged.
             var bridge=ROOT.resolve("plugin-bridge");
             var installer=bridge.resolve("build/soil-plugins-installer.jar");
-            var api=bridge.resolve("build/soil-plugin-api-1.20.1-0.1.2.jar");
+            var api=bridge.resolve("build/soil-plugin-api-1.20.1-0.1.3.jar");
             String evidence=Files.readString(bridge.resolve("common-results.json"));
             var whereMod=bridge.resolve("build/soilwhere-mod.jar");
             var wherePlugin=bridge.resolve("build/soilwhere-plugin.jar");
@@ -239,7 +299,7 @@ class Release {
                 copy(bridge.resolve("server").resolve(file),normalized);
                 optional.put(file,normalized);
             }
-            Path bundle=out.resolve("Soil-"+VERSION+"-plugins-0.1.2.zip");
+            Path bundle=out.resolve("Soil-"+VERSION+"-plugins-0.1.3.zip");
             archive(bundle,"Soil-1.20.1",optional);
             outputs.add(bundle);
             outputs.add(example(out,"SoilWhere-1.0.0","where",

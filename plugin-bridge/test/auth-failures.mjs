@@ -60,7 +60,7 @@ export function authFailures({root,original,inspect,regular,read,run}) {
         assert.ok(log.includes(reason),label+' expected cause');
         assert.ok(log.includes('Required AuthMe plugin or its pinned libraries are missing or invalid'),label+' provider required');
         assert.ok(log.includes('Soil plugin bridge initialization failed'),label+' startup must fail');
-        assert.doesNotMatch(log,/Done \(|Soil plugins 0[.]1[.]2 [|] enabled=|joined the game/);
+        assert.doesNotMatch(log,/Done \(|Soil plugins \d+[.]\d+[.]\d+ [|] enabled=|joined the game/);
         rejected.push(label);
         console.log('PASS',label,'refused before ready, originals restored');
     }

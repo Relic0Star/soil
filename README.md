@@ -1,18 +1,20 @@
-# Soil · RegionForge 0.5.7 开发版
+# Soil 0.5.7 · 多线程 Forge 服务端
 
-> 当前分支为 `develop`。这里的源码和测试记录对应 0.5.7 开发版。较早的 [v0.3.9 下载页](https://github.com/Relic0Star/soil/releases/tag/v0.3.9)不含本版改动和可选插件兼容层。模组 ID 保留 `regionforge`。
+> [下载 v0.5.7 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.7)，选择 `Soil-1.20.1-0.5.7-server.zip`。运行环境为 Minecraft Java 1.20.1、Forge 47.4.32 和 64 位 Java 17。模组 ID 保留 `regionforge`。
 
 0.5.7 核心已通过本机 132 组集成测试，其中 34 组另读停服存档。新增集中重连、登录拒绝和权限占位符测试。可在[实测和限制](docs/VALIDATION.md)与[交互图表](docs/BENCHMARK.html)中查看同一主世界、跨维度和串并行对照。
 
-**可选插件兼容层 0.1.2** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件的安装与验收](plugin-bridge/COMMON.md)。空服核心默认不安装兼容层。
+[查看 E5 空服 40 客户端对照与复测方法](docs/SERVER-TESTING.md)。超平坦世界、视距和模拟距离均为 4 时，满员移动阶段测到 20 TPS。集中传送到新区仍出现约一秒停顿，请结合最长 tick 间隔判断实际体验。
 
-需要 EssentialsX、AuthMe 或 CMILib 时，可在插件空服包解压目录运行 `install-plugins.bat --common` 或 `sh install-plugins.sh --common`。这会下载八个校验过的公开插件。CMI 本体尚未实测。请先核对[各版本的测试范围和已知限制](plugin-bridge/COMMON.md)。
+**可选插件兼容层 0.1.3** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件的安装与验收](plugin-bridge/COMMON.md)。空服默认不加载兼容层。
 
-[查看 0.1.2 常用插件与 24 人认证测试](docs/PLUGINS.html)，可切换响应耗时、展开每轮 tick 明细。另有[0.1.1 的 24 人和 40 人实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
+**包内没有第三方插件。** `plugins/` 为空，默认安装只准备 Forge 及其依赖。需要插件时，请停服、备份，再自行把可信插件和配套插件依赖放入 `plugins/`。下次使用启动脚本时会准备桥接运行库并启用兼容层，部分并行操作会受限。CMILib 已做局部验证，CMI 本体尚未实测。
 
-**权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.2 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
+[查看 0.1.3 常用插件与 24 人认证测试](docs/PLUGINS.html)，可切换响应耗时、展开每轮 tick 明细。另有[0.1.1 的 24 人和 40 人实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
 
-面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，随包只装 RegionForge，不带地图、整合包、测试模组或玩家资料。
+**权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.3 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
+
+面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，默认只加载 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
 同一主世界中，距离足够远的区域可以同时执行原版实体更新、作物生长、水流、掉落方块、部分红石和漏斗搬运。世界写入有明确的线程归属。玩家、任意第三方模组和全部区块没有各自独立的主循环。
 
@@ -20,13 +22,13 @@
 
 **0.3.7 修复模式切换。** 模组收到任务停止通知时，不能在回调中再次打开区域时钟。同批尚未开始的计算会停下。已开始的计算即使稍后返回，也不能写回世界。原命令完成后才可重新启用。使用独立任务 API 的服务器请优先升级。
 
-请先按[开发说明](docs/DEVELOPMENT.md)从源码构建。运行 `java tools/Build.java - test` 可独立执行核心测试。下方开服步骤适用于已构建的发行包。
+源码构建和本地复测请参阅[开发说明](docs/DEVELOPMENT.md)。运行 `java tools/Build.java - test` 可独立执行核心测试。
 
 ## 开服
 
-如果需要插件，请先解压 `Soil-1.20.1-0.5.7-plugins-0.1.2.zip` 到新目录，执行 `install-plugins.bat` 或 `sh install-plugins.sh`，按包内 `INSTALL-PLUGINS.txt` 安装，再从第 2 步继续。可独立选装 [SoilWhere 示例](plugin-bridge/examples/where/README.md)验证调用和撤权，也可以用 [SoilPlaceholders](plugin-bridge/examples/placeholders/README.md)把指定的权限结果显示到支持 PlaceholderAPI 的插件里。 维护时需要等待玩家离线和权限任务收尾，可选装 [SoilQuietStop](plugin-bridge/examples/quietstop/README.md)。
+请使用发行包内的 `start.bat` 或 `start.sh`。首次安装联网获取并校验 Forge 文件。`--install` 只准备依赖，`--verify` 只离线核对文件。请勿把新包覆盖到已有存档。
 
-1. 把 `RegionForge-1.20.1-0.5.7-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
+1. 将 `Soil-1.20.1-0.5.7-server.zip` 整包解压到空目录，进入 `Soil-1.20.1` 文件夹。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
 3. Windows 双击 `start.bat`。Linux 使用 `sh start.sh`。脚本需要 64 位 Java 17，可用 `JAVA17_HOME` 指定。默认堆内存为 1 至 4 GiB，可在 `user_jvm_args.txt` 调整。
 4. 控制台出现 `Done` 后，用 Java 版 1.20.1 连接 `127.0.0.1:25565`。首次开服生成普通地形生存世界，默认只接受本机连接并保留正版验证。

@@ -1,0 +1,31 @@
+Soil 0.5.7 空白服务端
+Minecraft Java 1.20.1  ·  Forge 47.4.32  ·  Java 17
+
+首次启动
+1. 将整个 Soil-1.20.1 目录解压到空位置。不要覆盖现有存档或服务端。
+2. 安装 64 位 Java 17。如系统有多个 Java，可将 JAVA17_HOME 指向 Java 17 安装目录。
+3. 阅读 https://aka.ms/MinecraftEULA 。仅在同意后将 eula.txt 中的 eula=false 改成 eula=true。
+4. Windows 运行 start.bat。Linux 在此目录运行 sh start.sh。首次启动需要联网安装 Forge 及其依赖。
+5. 看到 Done 后可连接 127.0.0.1:25565。控制台输入 regionforge health 检查负载，输入 stop 正常存档关服。
+
+本包默认只监听本机，启用正版验证，关闭 RCON 和查询。需要外部玩家接入时，请先配置白名单和防火墙。
+停服后编辑 server.properties，将 server-ip=127.0.0.1 改成 server-ip= 或指定本机的网卡地址。
+内存默认 1 至 4 GiB，在 user_jvm_args.txt 调整。并行设置在 config/regionforge.properties。
+分散且活跃的区域可以并行执行一部分任务。相邻区域会合并，未知模组和插件会限制并行范围。
+
+模组与可选的插件兼容层
+- 服务端没有预装第三方插件，也不会主动下载插件。停服备份后再添加自己信任的 1.20.1 Forge 模组到 mods/。
+- 插件目录 plugins/ 默认为空。兼容层 0.1.3 的 Forge 模块暂存在 soil-libs/bridge/，空服不加载它。
+- 确需插件时，停服后自行把受支持的 Bukkit、Spigot 或 Paper 插件及所需插件依赖放入 plugins/。
+  启动器会校验并补齐 16 个运行库，将本包的兼容模块移入 mods/。激活后不会因删除最后一个插件而自动关闭。
+  不要同时安装 Forge 版和 Bukkit 版 LuckPerms。部分 Bukkit API 尚未实现，先在存档副本验证实际功能。
+- 使用受支持的 AuthMe 原件时会按版本补齐私有运行库。存在 soil-libs/authme/ 时，缺少匹配的 AuthMe 将拒绝启动。
+  在正式开放前请实测注册、登录、权限和重连。CMILib 与 CMI 是不同项目，尚未实测付费的 CMI 本体。
+- 如需恢复纯 Forge 模组环境，停服并完整备份，再把兼容模块移回 soil-libs/bridge/，将 plugins/ 和
+  soil-libs/authme/ 一起移至服外。重新开放前确认登录验证和权限配置仍符合要求。
+
+命令行运行 start.bat --verify 或 sh start.sh --verify 只离线校验，不启动服务器。
+使用 --install 可以只准备依赖。校验失败时请核对文件版本和网络，不要覆盖存档或忽略错误。
+start-forge-only.bat 或 sh start.sh --forge-only 仅旁路 RegionForge 的并行引擎，已安装的模组仍然会加载。
+
+项目与兼容范围见 https://github.com/Relic0Star/soil/tree/v0.5.7

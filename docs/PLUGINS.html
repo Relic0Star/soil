@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Soil · 常用插件实测 0.1.2</title>
+<title>Soil · 常用插件实测 0.1.3</title>
 <style>
 :root{--ink:#192c2a;--dim:#526864;--accent:#016d58;--alert:#913921;--paper:#fff;--ground:#f6f6f1;--line:#d6ded7;--m-state:140ms;--m-ease:ease-out}
 *{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.65 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
@@ -63,13 +63,13 @@ footer code{overflow-wrap:anywhere;font-size:12px}code{font: .94em ui-monospace,
 <body>
 <main>
 <header>
-<div class="brand"><b>Soil</b><span>Forge 47.4.32 · Java 17 · 兼容层 0.1.2</span></div>
+<div class="brand"><b>Soil</b><span>Forge 47.4.32 · Java 17 · 兼容层 0.1.3</span></div>
 <div class="lead"><h1>常用插件实服验证</h1><nav aria-label="页内导航"><a href="#load">多人负载</a><a href="#checks">版本与功能</a><a href="#limits">开服须知</a></nav></div>
 <p class="lede">在 Minecraft 1.20.1 空服中同时启用 EssentialsX、Spawn、Chat、AuthMe、CMILib、LuckPerms、Vault 和 PlaceholderAPI，分别在两个全新数据库上注册、转账、重启和登录。</p>
 <div class="stats">
 <p><strong>19.99 TPS</strong>24 个 100 tick 窗口的最低值</p>
 <p><strong>24 个客户端</strong>分批进入后同时在线</p>
-<p><strong>6.76 ms</strong>tick 工作耗时 p95 峰值</p>
+<p><strong>6.53 ms</strong>tick 工作耗时 p95 峰值</p>
 </div>
 <p class="caution">本机超平坦短测，视距与模拟距离均为 4。未模拟公网、持续生成区块或大型机器。CMI 本体尚未测试。</p>
 </header>
@@ -79,21 +79,21 @@ footer code{overflow-wrap:anywhere;font-size:12px}code{font: .94em ui-monospace,
 <fieldset><legend>选择要比较的响应耗时</legend>
 <input type="radio" name="metric" id="auth" checked><label for="auth">注册与登录</label>
 <input type="radio" name="metric" id="cmd"><label for="cmd">日常命令</label>
-<figure data-picture class="chart auth" aria-labelledby="heading-auth" data-limit="150">
-<figcaption id="heading-auth">注册与登录的 p95 为 <strong>100–150 ms</strong></figcaption>
+<figure data-picture class="chart auth" aria-labelledby="heading-auth" data-limit="200">
+<figcaption id="heading-auth">注册与登录的 p95 为 <strong>103–152 ms</strong></figcaption>
 <p class="caption">从发送注册或登录指令到客户端收到成功提示。每轮 24 个样本，不含建立连接和等待上一批玩家的时间。</p>
 <div class="bars"><div class="bar peak"><div class="name">A · 首次注册</div>
-<div class="track"><div class="fill" style="width:100.00000%" aria-hidden="true"></div>
-<span class="value" style="left:100.00000%">150 ms</span></div></div>
+<div class="track"><div class="fill" style="width:76.00000%" aria-hidden="true"></div>
+<span class="value" style="left:76.00000%">152 ms</span></div></div>
 <div class="bar"><div class="name">A · 重启登录</div>
-<div class="track"><div class="fill" style="width:66.66667%" aria-hidden="true"></div>
-<span class="value" style="left:66.66667%">100 ms</span></div></div>
+<div class="track"><div class="fill" style="width:51.50000%" aria-hidden="true"></div>
+<span class="value" style="left:51.50000%">103 ms</span></div></div>
 <div class="bar"><div class="name">B · 首次注册</div>
-<div class="track"><div class="fill" style="width:90.00000%" aria-hidden="true"></div>
-<span class="value" style="left:90.00000%">135 ms</span></div></div>
+<div class="track"><div class="fill" style="width:75.50000%" aria-hidden="true"></div>
+<span class="value" style="left:75.50000%">151 ms</span></div></div>
 <div class="bar"><div class="name">B · 重启登录</div>
-<div class="track"><div class="fill" style="width:67.33333%" aria-hidden="true"></div>
-<span class="value" style="left:67.33333%">101 ms</span></div></div><div class="axis" aria-hidden="true"><span>0</span><span>37.5</span><span>75</span><span>112.5</span><span>150</span></div></div>
+<div class="track"><div class="fill" style="width:51.50000%" aria-hidden="true"></div>
+<span class="value" style="left:51.50000%">103 ms</span></div></div><div class="axis" aria-hidden="true"><span>0</span><span>50</span><span>100</span><span>150</span><span>200</span></div></div>
 <p class="caption">横轴从 0 开始，单位为毫秒。深色标出最高的 p95，数值相同的轮次一并标出。每轮的 p95 取排序后第 ⌈95% × 样本数⌉ 个值。</p>
 </figure>
 <figure data-picture class="chart cmd" aria-labelledby="heading-cmd" data-limit="8">
@@ -102,9 +102,9 @@ footer code{overflow-wrap:anywhere;font-size:12px}code{font: .94em ui-monospace,
 <div class="bars"><div class="bar"><div class="name">A · 首次注册</div>
 <div class="track"><div class="fill" style="width:62.50000%" aria-hidden="true"></div>
 <span class="value" style="left:62.50000%">5 ms</span></div></div>
-<div class="bar"><div class="name">A · 重启登录</div>
-<div class="track"><div class="fill" style="width:75.00000%" aria-hidden="true"></div>
-<span class="value" style="left:75.00000%">6 ms</span></div></div>
+<div class="bar peak"><div class="name">A · 重启登录</div>
+<div class="track"><div class="fill" style="width:87.50000%" aria-hidden="true"></div>
+<span class="value" style="left:87.50000%">7 ms</span></div></div>
 <div class="bar"><div class="name">B · 首次注册</div>
 <div class="track"><div class="fill" style="width:62.50000%" aria-hidden="true"></div>
 <span class="value" style="left:62.50000%">5 ms</span></div></div>
@@ -116,25 +116,25 @@ footer code{overflow-wrap:anywhere;font-size:12px}code{font: .94em ui-monospace,
 </fieldset>
 <h3 style="margin-top:25px">每轮的 tick 和延迟明细</h3>
 <p class="caption">每次采样至少间隔 105 tick，取最近 100 tick。工作耗时表示服务器执行任务的时间，tick 间隔还包含等待。20 TPS 对应每 tick 约 50 ms。</p>
-<details class="sample"><summary>A · 首次注册 <span>最低 19.99 TPS · 工作耗时 p95 最高 4.81 ms</span></summary>
-<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 51.84 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
-<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>19.99</td><td>3.83</td><td>4.81</td><td>13.96</td><td>51.95</td></tr><tr><th scope="row">2</th><td>20.00</td><td>3.68</td><td>4.60</td><td>6.48</td><td>51.71</td></tr><tr><th scope="row">3</th><td>20.00</td><td>3.62</td><td>4.48</td><td>6.50</td><td>51.93</td></tr><tr><th scope="row">4</th><td>20.00</td><td>3.63</td><td>4.60</td><td>7.21</td><td>51.45</td></tr><tr><th scope="row">5</th><td>20.00</td><td>3.64</td><td>4.43</td><td>9.85</td><td>51.72</td></tr><tr><th scope="row">6</th><td>19.99</td><td>3.58</td><td>4.51</td><td>6.22</td><td>51.68</td></tr></tbody></table>
-<p>认证响应 p50 / p95 / 最大值为 114 / 150 / 151 ms。命令响应为 2 / 5 / 6 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
+<details class="sample"><summary>A · 首次注册 <span>最低 20.00 TPS · 工作耗时 p95 最高 6.29 ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 51.23 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>4.55</td><td>6.29</td><td>12.18</td><td>51.43</td></tr><tr><th scope="row">2</th><td>20.00</td><td>4.44</td><td>6.11</td><td>6.96</td><td>51.77</td></tr><tr><th scope="row">3</th><td>20.00</td><td>4.49</td><td>6.05</td><td>7.14</td><td>51.88</td></tr><tr><th scope="row">4</th><td>20.00</td><td>4.08</td><td>5.93</td><td>6.40</td><td>51.91</td></tr><tr><th scope="row">5</th><td>20.00</td><td>4.60</td><td>6.09</td><td>7.97</td><td>51.95</td></tr><tr><th scope="row">6</th><td>20.00</td><td>4.29</td><td>6.01</td><td>8.06</td><td>51.75</td></tr></tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 123 / 152 / 152 ms。命令响应为 3 / 5 / 7 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
 </details>
-<details class="sample"><summary>A · 重启登录 <span>最低 20.00 TPS · 工作耗时 p95 最高 5.00 ms</span></summary>
-<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 51.58 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
-<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>3.79</td><td>5.00</td><td>11.56</td><td>51.78</td></tr><tr><th scope="row">2</th><td>20.00</td><td>3.63</td><td>4.32</td><td>13.01</td><td>51.85</td></tr><tr><th scope="row">3</th><td>20.00</td><td>3.41</td><td>4.13</td><td>6.10</td><td>52.54</td></tr><tr><th scope="row">4</th><td>20.00</td><td>3.48</td><td>4.18</td><td>6.41</td><td>51.58</td></tr><tr><th scope="row">5</th><td>20.00</td><td>3.58</td><td>4.22</td><td>13.15</td><td>51.78</td></tr><tr><th scope="row">6</th><td>20.00</td><td>3.56</td><td>4.47</td><td>6.09</td><td>51.83</td></tr></tbody></table>
-<p>认证响应 p50 / p95 / 最大值为 90 / 100 / 100 ms。命令响应为 3 / 6 / 8 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
+<details class="sample"><summary>A · 重启登录 <span>最低 20.00 TPS · 工作耗时 p95 最高 6.19 ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 51.92 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>4.56</td><td>6.03</td><td>11.72</td><td>51.91</td></tr><tr><th scope="row">2</th><td>20.00</td><td>4.36</td><td>5.97</td><td>11.17</td><td>51.72</td></tr><tr><th scope="row">3</th><td>20.00</td><td>4.70</td><td>6.11</td><td>7.39</td><td>51.62</td></tr><tr><th scope="row">4</th><td>20.00</td><td>4.08</td><td>5.83</td><td>6.66</td><td>51.99</td></tr><tr><th scope="row">5</th><td>20.00</td><td>4.50</td><td>6.03</td><td>7.20</td><td>51.74</td></tr><tr><th scope="row">6</th><td>20.00</td><td>4.45</td><td>6.19</td><td>8.97</td><td>51.93</td></tr></tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 82 / 103 / 103 ms。命令响应为 3 / 7 / 8 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
 </details>
-<details class="sample"><summary>B · 首次注册 <span>最低 19.99 TPS · 工作耗时 p95 最高 6.76 ms</span></summary>
-<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 51.83 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
-<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>5.00</td><td>6.72</td><td>13.70</td><td>51.72</td></tr><tr><th scope="row">2</th><td>20.00</td><td>4.75</td><td>6.42</td><td>8.10</td><td>51.98</td></tr><tr><th scope="row">3</th><td>20.00</td><td>4.82</td><td>6.61</td><td>7.18</td><td>51.80</td></tr><tr><th scope="row">4</th><td>20.00</td><td>5.06</td><td>6.76</td><td>8.99</td><td>51.85</td></tr><tr><th scope="row">5</th><td>20.00</td><td>5.24</td><td>6.69</td><td>9.01</td><td>51.93</td></tr><tr><th scope="row">6</th><td>19.99</td><td>4.84</td><td>6.21</td><td>9.57</td><td>51.69</td></tr></tbody></table>
-<p>认证响应 p50 / p95 / 最大值为 119 / 135 / 135 ms。命令响应为 3 / 5 / 7 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
+<details class="sample"><summary>B · 首次注册 <span>最低 19.99 TPS · 工作耗时 p95 最高 6.42 ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 53.84 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>4.67</td><td>6.34</td><td>14.84</td><td>51.64</td></tr><tr><th scope="row">2</th><td>20.00</td><td>4.65</td><td>6.40</td><td>8.68</td><td>51.92</td></tr><tr><th scope="row">3</th><td>20.00</td><td>4.59</td><td>6.42</td><td>7.58</td><td>51.44</td></tr><tr><th scope="row">4</th><td>20.00</td><td>4.37</td><td>5.94</td><td>8.71</td><td>51.83</td></tr><tr><th scope="row">5</th><td>20.00</td><td>4.78</td><td>6.15</td><td>8.07</td><td>51.80</td></tr><tr><th scope="row">6</th><td>19.99</td><td>4.81</td><td>6.33</td><td>11.13</td><td>51.89</td></tr></tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 125 / 151 / 151 ms。命令响应为 3 / 5 / 7 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
 </details>
-<details class="sample"><summary>B · 重启登录 <span>最低 20.00 TPS · 工作耗时 p95 最高 6.45 ms</span></summary>
-<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 51.76 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
-<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>5.13</td><td>6.45</td><td>14.50</td><td>51.72</td></tr><tr><th scope="row">2</th><td>20.00</td><td>4.53</td><td>6.09</td><td>7.21</td><td>51.68</td></tr><tr><th scope="row">3</th><td>20.00</td><td>4.53</td><td>6.38</td><td>8.29</td><td>51.99</td></tr><tr><th scope="row">4</th><td>20.00</td><td>4.69</td><td>6.14</td><td>8.51</td><td>51.75</td></tr><tr><th scope="row">5</th><td>20.00</td><td>4.66</td><td>5.99</td><td>8.02</td><td>51.72</td></tr><tr><th scope="row">6</th><td>20.00</td><td>4.91</td><td>6.31</td><td>9.84</td><td>51.81</td></tr></tbody></table>
-<p>认证响应 p50 / p95 / 最大值为 88 / 101 / 102 ms。命令响应为 3 / 7 / 8 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
+<details class="sample"><summary>B · 重启登录 <span>最低 20.00 TPS · 工作耗时 p95 最高 6.53 ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 53.94 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>4.70</td><td>6.53</td><td>13.36</td><td>51.86</td></tr><tr><th scope="row">2</th><td>20.00</td><td>4.23</td><td>6.06</td><td>8.47</td><td>51.76</td></tr><tr><th scope="row">3</th><td>20.00</td><td>4.23</td><td>5.80</td><td>9.65</td><td>51.72</td></tr><tr><th scope="row">4</th><td>20.00</td><td>4.56</td><td>6.25</td><td>7.31</td><td>51.96</td></tr><tr><th scope="row">5</th><td>20.00</td><td>4.74</td><td>6.17</td><td>13.85</td><td>51.84</td></tr><tr><th scope="row">6</th><td>20.00</td><td>4.43</td><td>5.98</td><td>6.48</td><td>51.70</td></tr></tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 68 / 103 / 104 ms。命令响应为 3 / 7 / 8 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
 </details>
 <p class="caption">4 个 JVM 可见处理器，最大堆 1850 MiB。本机协议客户端在回环地址使用临时离线连接。每轮都验证 24 个客户端仍能接收区块、保活与聊天消息。重启复用账号和余额。测试副本关闭 AuthMe 地理位置查询及语言包自动下载。</p>
 </section>
@@ -153,16 +153,16 @@ footer code{overflow-wrap:anywhere;font-size:12px}code{font: .94em ui-monospace,
 </section>
 <section id="limits">
 <h2>准备开服</h2>
-<p>把插件空服包解压到新目录。Windows 执行 <code>install-plugins.bat --common</code>，Linux 执行 <code>sh install-plugins.sh --common</code>。首次安装需要联网。包内 <code>plugin-bridge/COMMON.md</code> 提供权限设置、简体中文选项和重启验收步骤。</p>
+<p>公开发行包只提供空服务端。默认不加载兼容层，<code>plugins/</code> 为空。需要插件时请停服备份，自行提供原件，再用 <code>start.bat</code> 或 <code>sh start.sh</code> 启动。源码中的 <code>plugin-bridge/COMMON.md</code> 说明各版本的范围和限制。</p>
 <ul>
 <li>AuthMe 未安装 ProtocolLib 时会停用自身背包保护。Soil 单独处理原版背包数据包，仍需逐个验证模组自定义界面与协议。</li>
-<li>上方批量测试暂停了 LuckPerms 翻译下载。在单独保留默认设置的空服上，首次启动后立即关服曾触发下载线程池超时。世界已保存，Java 约 385 秒后退出，严格日志检查失败。请等进程自行退出。</li>
-<li>两个权限后端分开验证。安装预设包含 Bukkit 版 LuckPerms。已有 Forge 版的存档请按手动步骤安装。</li>
+<li>批量测试暂停了翻译下载。0.1.2 的一次独立测试中，下载拖延了停服，进程约 385 秒后退出。0.1.3 在默认设置下单独复测了 LuckPerms Bukkit 5.5.103，翻译下载期间执行停服后约 2.66 秒退出。下一次启动完成更新。单次观察不能保证其他网络和存档的耗时。</li>
+<li>两个权限后端分开验证。八插件测试使用 Bukkit 版 LuckPerms。请勿同时安装 Forge 版和 Bukkit 版。</li>
 <li>请在存档副本中用非 OP 账号测试授权与撤权。不要直接迁移测试服上的认证或网络设置。</li>
 </ul>
 </section>
 <footer>原始摘要见源码中的 <code>plugin-bridge/common-results.json</code>。可运行 <code>node tools/PluginReport.mjs --check</code> 重新核对本页。<br>
-兼容层安装器 SHA-256　<code>a294c711afabfab37ec3a7e503f043d33d764fde2ae0d2333241a16ca6db5f87</code><br>区域核心 SHA-256　<code>994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f</code></footer>
+发行包启动器 SHA-256　<code>1dca847d3cb97c19db487a280001325c7c890d73c8e135424498d8339ebcbb44</code><br>本地测试安装器 SHA-256　<code>d827c949bc1e5ccab9db9f2ae678ee61cac9fea13e060e43a38f851f41af6d88</code><br>区域核心 SHA-256　<code>994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f</code></footer>
 </main>
 </body>
 </html>

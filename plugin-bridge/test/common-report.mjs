@@ -18,9 +18,9 @@ const sha=data=>createHash('sha256').update(data).digest('hex');
 const names=[
     'regionforge-1.20.1-0.5.7.jar',
     'soil-plugins-installer.jar',
-    'soil-plugin-api-1.20.1-0.1.2.jar',
-    'soil-plugins-1.20.1-0.1.2.jar',
-    'soil-runtime-1.20.1-0.1.2.jar',
+    'soil-plugin-api-1.20.1-0.1.3.jar',
+    'soil-plugins-1.20.1-0.1.3.jar',
+    'soil-runtime-1.20.1-0.1.3.jar',
     'test-soilcheck.jar',
     'test-region-roundtrip.jar',
     'test-interop.jar',
@@ -32,7 +32,8 @@ const names=[
     'soilplaceholders-plugin.jar',
     'soilquietstop-plugin.jar',
     'test-library-probe-cmilib.jar',
-    'test-library-probe-cmilib-1596.jar'
+    'test-library-probe-cmilib-1596.jar',
+    'soil-server-setup.jar'
 ];
 const deployment=names.filter((_,i)=>[0,1,3,4].includes(i));
 const extras=['authme-negative','forgeperms-bundle','luckperms-bundle'];
@@ -104,7 +105,7 @@ function validateBuild(build) {
         for(const line of libs)assert.match(line,/^runtime [a-f0-9]{64} [A-Za-z0-9.+_-]+\.jar https:\/\/[^\s]+$/);
     }
 }
-const versions={minecraft:'1.20.1',forge:'47.4.32',java:17,regionForge:'0.5.7',pluginBridge:'0.1.2'};
+const versions={minecraft:'1.20.1',forge:'47.4.32',java:17,regionForge:'0.5.7',pluginBridge:'0.1.3'};
 function recordProfile(mode,dir,build) {
     const local=json(dir(mode,'common.json'));
     if(loadTrials.includes(mode)) {
@@ -168,7 +169,8 @@ function recordRegression([fixture,run],dir,build) {
     assert.equal(row.checks,row.mark.length);
     for(const marker of ['WITNESS async-to-owner','Bukkit and Paper chat edits, cancellation and restricted viewers',
             'no permission or cancellation bypass'])assert.ok(row.mark.includes(marker),marker);
-    assert.match(row.status,/Soil plugins 0[.]1[.]2 [|] enabled=\d+ failed=0/);
+    const enabled=row.status.match(/Soil plugins (\d+[.]\d+[.]\d+) [|] enabled=\d+ failed=0\b/);
+    assert.equal(enabled?.[1],versions.pluginBridge,fixture+' runtime version or failed plugin count');
     assert.deepEqual(row.sha256,regressionFiles(fixture,build),fixture+' installed files');
     if(fixture==='extras') {
         assert.deepEqual(row.bad,[knownPlatform]);

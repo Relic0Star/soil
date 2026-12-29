@@ -1,12 +1,12 @@
-# Soil Plugin Bridge 0.1.2
+# Soil Plugin Bridge 0.1.3
 
 适用于 **Minecraft 1.20.1、Forge 47.4.32、JDK 17 专用服**。从空 Forge 安装开始。模组照常放在 `mods/`，兼容的 Bukkit、Spigot 和 Paper 插件放在 `plugins/`。此模块可选，默认不修改原版服务端文件、Forge 权限处理器或 RegionForge 的并行审查策略。
 
 **实验版，请在空服或存档副本验证后使用。** 现有实现覆盖一部分插件 API，仍有不支持的方法。不要仅凭启动成功判断领地、权限、经济、反作弊或物品保护是否生效。
 
 - [EssentialsX、AuthMe 与 CMILib](COMMON.md) 给出六插件和八插件预设、手动部署、重启验收及已知限制。CMI 本体尚未实测。
-- [0.1.2 离线报告](../docs/PLUGINS.html)展示各组合、两份全新账号库的 24 客户端响应与每轮 tick 样本。
-- [0.1.2 匿名实服记录](common-results.json)列出版本、构建摘要、重启、拒绝启动和并发客户端测试。
+- [0.1.3 离线报告](../docs/PLUGINS.html)展示各组合、两份全新账号库的 24 客户端响应与每轮 tick 样本。
+- [0.1.3 匿名实服记录](common-results.json)列出版本、构建摘要、重启、拒绝启动和并发客户端测试。
 - [权限和双向通信](INTEROP.md)介绍配置、调用示例、线程和失效规则。
 - [SoilWhere 示例](examples/where/README.md)包含能实际运行的命令插件和配套 Forge 模组，可用 `/soilwhere` 检查双向请求和撤权。
 - [SoilPlaceholders](examples/placeholders/README.md)让服主把指定的模组或插件权限显示为 `%soil_build%` 等占位符。
@@ -20,9 +20,13 @@
 
 ## 安装
 
-如果已经取得 `Soil-1.20.1-0.5.7-plugins-0.1.2.zip`，请解压到空目录，查看 `INSTALL-PLUGINS.txt`，运行 `install-plugins.bat` 或 `sh install-plugins.sh`。两份脚本都需要 Java 17，按需设置 `JAVA17_HOME`。安装后直接从下文第 3 步开始。已有 Forge 服务端时只使用下面的独立安装器，不要将空服包覆盖到现有服务端。
+[GitHub 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.7)已包含待启用的 Forge 兼容模块，`plugins/` 为空。服主自行放入可信插件后运行 `start.bat` 或 `sh start.sh`。启动器只补齐运行库，再把桥接模组从 `soil-libs/bridge/` 移入 `mods/`。删除最后一个插件不会自动移除桥接模组。还原步骤见包内 `开服说明.txt`。已有 Forge 服请先停服并备份，勿覆盖旧目录。
 
-需要常用插件时从解压目录执行 `install-plugins.bat --common` 或 `sh install-plugins.sh --common`。`--essentials` 只装六插件组合。`--authme` 只为已放入的受支持 AuthMe 版本准备专用依赖和桥接层。无参安装保持空服。完整版本和升级说明见[常用插件安装指南](COMMON.md)。
+### 从源码构建的安装工具
+
+以下预设和独立安装器仅用于维护者自行构建的本地开发包。GitHub 空服包不含这些工具、插件或示例。
+
+如需复现测试组合，从本地 `--plugins` 开发包的解压目录执行 `install-plugins.bat --common` 或 `sh install-plugins.sh --common`。`--essentials` 只装六插件组合。`--authme` 只为已放入的受支持 AuthMe 版本准备专用依赖和桥接层。无参安装保持空服。完整版本和升级说明见[常用插件安装指南](COMMON.md)。
 
 若下载或安装中断，在原解压目录重新执行安装脚本。Java 无法下载 Mojang 服务端或映射文件时，安装器可改用系统 `curl` 请求相同的官方文件。两条路径均核验文件大小和 SHA-256。
 脚本会确认两份启动参数和 Forge 服务端 JAR 是否齐备，再核对运行库。遇到文件校验失败，应保留原文件排查，另选新目录重装。
@@ -49,7 +53,7 @@ java -jar plugin-bridge/build/soil-plugins-installer.jar /srv/minecraft
 ```text
 mods/
   regionforge-1.20.1-0.5.7.jar     使用 Soil 区域调度时安装
-  soil-plugins-1.20.1-0.1.2.jar    桥接模组
+  soil-plugins-1.20.1-0.1.3.jar    桥接模组
 soil-libs/                          安装器管理的运行库
 plugins/                            服主自行选择的可信插件
 config/

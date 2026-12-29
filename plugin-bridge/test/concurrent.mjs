@@ -55,7 +55,7 @@ const inventory=()=>Object.fromEntries(['mods','plugins','plugins/PlaceholderAPI
     fs.readdirSync(file(dir)).filter(n=>n.endsWith('.jar')).sort().map(n=>[dir+'/'+n,hash(fs.readFileSync(file(dir+'/'+n)))])));
 const sha256=inventory(),reference=JSON.parse(fs.readFileSync(new URL('../common-results.json',import.meta.url),'utf8')).sha256;
 for (const name of ['mods/test-soilcheck.jar','plugins/test-interop.jar','mods/regionforge-1.20.1-0.5.7.jar',
-    'soil-libs/soil-runtime-1.20.1-0.1.2.jar','mods/soil-plugins-1.20.1-0.1.2.jar']) {
+    'soil-libs/soil-runtime-1.20.1-0.1.3.jar','mods/soil-plugins-1.20.1-0.1.3.jar']) {
     assert.ok(sha256[name]);assert.equal(sha256[name],reference[path.basename(name)]);
 }
 const quietJar='plugins/soilquietstop-plugin.jar';
@@ -295,7 +295,7 @@ async function run() {
     }
     await until(()=>output.includes('WITNESS mod-to-plugin plugin:ready primary=true')&&
         output.includes('Active Forge permission handler '+handler)&&
-        output.includes('Soil plugins 0.1.2 | enabled='+((forge?8:9)+(quiet?1:0))+' failed=0')&&output.includes('SoilWhere 1.0.0'),
+        output.includes('Soil plugins 0.1.3 | enabled='+((forge?8:9)+(quiet?1:0))+' failed=0')&&output.includes('SoilWhere 1.0.0'),
         'Forge and plugins ready',160000);
     await barrier('gamerule doMobSpawning false','gamerule doWeatherCycle false');
     if(diagnostic) { await delay(1200);await checkpoint('ready'); }

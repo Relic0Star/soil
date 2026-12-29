@@ -49,6 +49,8 @@ class CheckRelease {
                 check(jars.isEmpty(), "Binaries in source");
                 check(entries.containsAll(List.of("plugin-bridge/README.md","plugin-bridge/INTEROP.md",
                         "plugin-bridge/BridgeBuild.java","plugin-bridge/Install.java","plugin-bridge/dependencies.lock",
+                        "plugin-bridge/BridgeLibraries.java","plugin-bridge/ServerSetup.java","plugin-bridge/server/SERVER-ONLY.txt",
+                        "plugin-bridge/test/server-setup.mjs","tools/CheckServer.java",
                         "plugin-bridge/contract/dev/soil/api/Soil.java","plugin-bridge/runtime/dev/soil/runtime/Interconnect.java",
                         "plugin-bridge/forge/src/dev/soil/forge/ForgePermissions.java","plugin-bridge/test/mappings.mjs",
                         "plugin-bridge/examples/where/README.md","plugin-bridge/test/concurrent.mjs",
@@ -247,7 +249,7 @@ class CheckRelease {
         }
     }
     static void verifyOptional(Path out,Path bundle) throws Exception {
-        String installer="soil-plugins-installer.jar",api="soil-plugin-api-1.20.1-0.1.2.jar";
+        String installer="soil-plugins-installer.jar",api="soil-plugin-api-1.20.1-0.1.3.jar";
         try (var core=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.7-server.zip").toFile());
              var src=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.7-source.zip").toFile());
              var zip=new ZipFile(bundle.toFile())) {
@@ -289,11 +291,11 @@ class CheckRelease {
         var out=Path.of(args.length>0?args[0]:"dist").toRealPath();
         var local=out.resolve(LOCAL);
         var hashes=Files.readAllLines(out.resolve("SHA256SUMS.txt"));
-        Path bundle=out.resolve("Soil-1.20.1-0.5.7-plugins-0.1.2.zip");
+        Path bundle=out.resolve("Soil-1.20.1-0.5.7-plugins-0.1.3.zip");
         var expected=new HashSet<>(List.of(MOD,"RegionForge-1.20.1-0.5.7-server.zip",
                 "RegionForge-1.20.1-0.5.7-source.zip",LOCAL+"/"+SETUP));
         if (Files.exists(bundle)) expected.addAll(List.of(bundle.getFileName().toString(),"soil-plugins-installer.jar",
-                "soil-plugin-api-1.20.1-0.1.2.jar","SoilWhere-1.0.0.zip","SoilPlaceholders-1.0.0.zip","SoilQuietStop-1.0.0.zip"));
+                "soil-plugin-api-1.20.1-0.1.3.jar","SoilWhere-1.0.0.zip","SoilPlaceholders-1.0.0.zip","SoilQuietStop-1.0.0.zip"));
         check(hashes.size()==expected.size(),"Checksum count");
         for(String line:hashes){
             String[] parts=line.split("  ",2);

@@ -4,7 +4,7 @@
 
 ## 安装
 
-1. 在安装 Soil 插件兼容层 0.1.2 的 Forge 1.20.1 测试服上停服并备份。另行取得 [PlaceholderAPI](https://github.com/PlaceholderAPI/PlaceholderAPI)，验证用版本为 2.11.6。
+1. 在安装 Soil 插件兼容层 0.1.3 的 Forge 1.20.1 测试服上停服并备份。另行取得 [PlaceholderAPI](https://github.com/PlaceholderAPI/PlaceholderAPI)，验证用版本为 2.11.6。
 2. 将 PlaceholderAPI 的 JAR 和本包 `plugins/soilplaceholders-plugin.jar` 放入服务端的 `plugins/`。扩展由此插件自己注册，无需放进 `PlaceholderAPI/expansions/`。不要安装另一份使用 `soil` 标识的扩展。
 3. 启动后查找 `Soil placeholders active`，然后停服。用 UTF-8 打开自动生成的 `plugins/SoilPlaceholders/permissions.properties`。每行写一个显示名和权限名称。下面第一行是默认示例，另两行需替换为你实际使用的节点。
 

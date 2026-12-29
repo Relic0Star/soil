@@ -20,6 +20,7 @@ echo [RegionForge] Using "%RFJAVA%"
 "%RFJAVA%" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar %*
 set "RFEXIT=%ERRORLEVEL%"
 if not "%RFEXIT%"=="0" goto :end
+if /i "%~1"=="--java17" goto :end
 if /i "%~1"=="--install" goto :end
 if /i "%~1"=="--verify" goto :end
 set "RFBYPASS="

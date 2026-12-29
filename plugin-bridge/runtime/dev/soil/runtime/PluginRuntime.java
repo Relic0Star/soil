@@ -183,6 +183,10 @@ public final class PluginRuntime extends Events implements Bridge {
         callEvent(new ServerLoadEvent(ServerLoadEvent.LoadType.STARTUP));
         syncCommands();
         PluginAccess.LOG.info(status().get(0));
+        for (var e:entries) if (e.loader.translations!=null && e.plugin!=null && e.plugin.isEnabled()) {
+            try { PluginAccess.call(e.plugin,()->{ e.loader.translations.ready(); return null; }); }
+            catch (Exception ex) { PluginAccess.error("Scheduling LuckPerms translations",ex); }
+        }
     }
     private void failed(Entry e,String phase,Throwable t) {
         PluginAccess.error(e.info.name()+" "+phase,t);
@@ -202,6 +206,7 @@ public final class PluginRuntime extends Events implements Bridge {
                 }
                 commands.registerAll(p.getName(),PluginCommandYamlParser.parse(p));
                 e.loader.executors.open();
+                if (e.loader.translations!=null) e.loader.translations.open();
                 scheduler.enable(p);
                 p.setEnabled(true);
                 return null;
@@ -221,6 +226,7 @@ public final class PluginRuntime extends Events implements Bridge {
         e.disabling=true;
         try {
             scheduler.disable(p);
+            if (e.loader.translations!=null) cleanup(p,"translation downloads",e.loader.translations::stop);
             if (p.isEnabled()) {
                 callEvent(new PluginDisableEvent(p));
                 try { PluginAccess.call(p,()->{p.setEnabled(false);return null;}); }

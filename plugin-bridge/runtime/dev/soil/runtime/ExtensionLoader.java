@@ -26,6 +26,7 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
     private final boolean worldEdit;
     private final boolean cmi;
     private final EssentialsAccess essentials;
+    final LuckPermsDownloads translations;
     private static final String ADAPTER_DIR="/META-INF/soil-adapters/worldedit/";
     final PluginExecutors executors=new PluginExecutors();
     private final Server server;
@@ -52,6 +53,7 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
         this.server=game.server;
         this.cmi=CmiAccess.enable(description,game);
         this.essentials=EssentialsAccess.enable(description);
+        this.translations=LuckPermsLoader.enable(description,data);
         this.data=data;
         this.logger=Logger.getLogger("Soil." + description.name());
         worldEdit=description.name().equals("WorldEdit") &&
@@ -97,7 +99,7 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
         }
     }
     @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
-        if (!observePools && !cmi && essentials==null) return super.findClass(name);
+        if (!observePools && !cmi && essentials==null && translations==null) return super.findClass(name);
         var entry=jar.getJarEntry(name.replace('.','/')+".class");
         if (entry==null || entry.getSize()>8_388_608) return super.findClass(name);
         try {
@@ -106,7 +108,8 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
             String content=new String(bytes,StandardCharsets.ISO_8859_1);
             if (entry.getCodeSigners()!=null) return super.findClass(name);
             byte[] observed=cmi ? CmiAccess.adapt(bytes) :
-                    essentials!=null ? essentials.adapt(name,bytes) : bytes;
+                    essentials!=null ? essentials.adapt(name,bytes) :
+                    translations!=null ? LuckPermsLoader.adaptLoader(name,bytes) : bytes;
             if (observePools && (content.contains("java/util/concurrent/Executors") || content.contains("java/util/Timer")))
                 observed=PluginExecutors.observe(observed);
             if (bytes==observed) return super.findClass(name);
@@ -128,6 +131,7 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
         } catch (IOException e) { throw new ClassNotFoundException(name,e); }
     }
     @Override public void close() throws IOException {
+        if (translations!=null) translations.stop();
         executors.stop();
         try { jar.close(); } finally { super.close(); }
     }

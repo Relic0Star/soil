@@ -327,6 +327,21 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 
 ## 打包和核验
 
+### GitHub 单一服务端附件
+
+先构建核心及[可选插件模块](../plugin-bridge/TESTING.md)，运行完整回归并核对 `plugin-bridge/common-results.json`。发布时使用全新输出目录。
+
+```powershell
+node plugin-bridge/test/common-report.mjs --check --build
+node plugin-bridge/test/server-setup.mjs "D:/Forge-1.20.1"
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.7-server --server-only
+java tools/CheckServer.java dist-v0.5.7-server
+```
+
+`--server-only` 只写出 `Soil-1.20.1-0.5.7-server.zip`。核心、暂存的兼容模块、运行时及启动器须与本次测试记录一致。`CheckServer` 独立检查输出目录、ZIP 清单、初始配置、内部 JAR、运行库清单与摘要。目录中出现多余附件、插件或安装预设都会导致失败。核验后还需从新的解压目录实测 EULA 提示、首次联网安装、空服启动、保存和重启。请勿上传下列开发用输出。
+
+### 本地核心与源码归档
+
 ```powershell
 java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.7
 java tools/CheckRelease.java dist-v0.5.7
@@ -336,17 +351,19 @@ java tools/CheckRelease.java dist-v0.5.7
 
 源码 ZIP 包含 `plugin-bridge/` 的兼容层源码、依赖清单和测试用例。打包过程跳过桥接构建缓存和测试服。空服 ZIP 默认只装核心，按需单独[构建和安装兼容层](../plugin-bridge/README.md)。
 
-如需同时生成带兼容层安装器的空服包，先按本版记录构建核心和[可选插件模块](../plugin-bridge/TESTING.md)，再换一个全新输出目录。该选项会核对核心、兼容层安装器和开发 API 与 `plugin-bridge/test-results.json` 的 SHA-256。自改版请独立复测，避免把已有记录归到另一份程序上。
+### 本地插件兼容开发包
+
+如需同时构建带安装器和示例的开发包，先按本版记录构建核心和[可选插件模块](../plugin-bridge/TESTING.md)，再换一个全新输出目录。该选项会核对核心、兼容层安装器、示例和开发 API 与 `plugin-bridge/common-results.json` 的 SHA-256。自改版请独立复测，避免使用另一份程序的测试记录。
 
 ```powershell
 java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.7-plugins --plugins
 java tools/CheckRelease.java dist-v0.5.7-plugins
 ```
 
-额外生成 `Soil-1.20.1-0.5.7-plugins-0.1.2.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。`SoilPlaceholders-1.0.0.zip` 单独提供[权限占位符插件](../plugin-bridge/examples/placeholders/README.md)、测试和源码，使用时另装 PlaceholderAPI。`SoilQuietStop-1.0.0.zip` 含[空服关服命令](../plugin-bridge/examples/quietstop/README.md)、测试和源码。这三份示例均为单独选装。两种空服包都可
+额外生成 `Soil-1.20.1-0.5.7-plugins-0.1.3.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。`SoilPlaceholders-1.0.0.zip` 单独提供[权限占位符插件](../plugin-bridge/examples/placeholders/README.md)、测试和源码，使用时另装 PlaceholderAPI。`SoilQuietStop-1.0.0.zip` 含[空服关服命令](../plugin-bridge/examples/quietstop/README.md)、测试和源码。这三份示例均为单独选装。两种空服包都可
 离线阅读权限、通信、版本实测和示例说明。源码及原始摘要等未装入空服的链接指向公开仓库。安装器版空服另增加两份安装脚本、一份说明和安装器。检查程序逐项比较它和原空服包，确保不夹带外部插件、测试模组、运行库、已接受的 EULA 或预先选择的权限处理器。解压后运行 `install-plugins.bat` 或 `sh install-plugins.sh`，校验通过后再按开服说明启动。
 
-`node plugin-bridge/test/common-report.mjs --check --build` 复核 0.1.2 的常用插件记录及本次构建文件。`node tools/PluginReport.mjs --check` 复算[离线插件报告](PLUGINS.html)。协议测试、安装器冲突检查、24 个认证客户端和重启的复现步骤见[兼容层测试](../plugin-bridge/TESTING.md)。
+`node plugin-bridge/test/common-report.mjs --check --build` 复核 0.1.3 的常用插件记录及本次构建文件。`node tools/PluginReport.mjs --check` 复算[离线插件报告](PLUGINS.html)。协议测试、安装器冲突检查、24 个认证客户端和重启的复现步骤见[兼容层测试](../plugin-bridge/TESTING.md)。
 
 `node plugin-bridge/test/concurrent-proof.mjs` 复核两台主机的并发权限与调用记录。`node tools/PlayerReport.mjs --check` 重新计算 24 种视图，并对比 `docs/PLAYERS.html`。更新实测数据后用 `--write` 生成新文件，再运行复核。请保留失败记录和对应的程序摘要。
 维护安装清单使用 `tools/Lock.mjs`，正常编译和开服无须刷新上游清单。不要把 `build/`、`.work/` 或测试服中接受过的 EULA 文件加入发行包。

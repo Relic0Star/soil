@@ -52,7 +52,7 @@ export function utilityMods() {
 export function inventory(mode,build) {
     assert.ok(profiles.includes(mode));
     const files={};
-    for(const name of ['mods/regionforge-1.20.1-0.5.7.jar','mods/soil-plugins-1.20.1-0.1.2.jar','soil-libs/soil-runtime-1.20.1-0.1.2.jar'])
+    for(const name of ['mods/regionforge-1.20.1-0.5.7.jar','mods/soil-plugins-1.20.1-0.1.3.jar','soil-libs/soil-runtime-1.20.1-0.1.3.jar'])
         files[name]=build[path.basename(name)];
     function libraries(lock,dir) {
         for (const line of read(lock).split(/\r?\n/).filter(l=>l.startsWith('runtime '))) {

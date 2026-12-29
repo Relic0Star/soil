@@ -187,16 +187,16 @@ ${sections}
 </section>
 <section id="limits">
 <h2>准备开服</h2>
-<p>把插件空服包解压到新目录。Windows 执行 <code>install-plugins.bat --common</code>，Linux 执行 <code>sh install-plugins.sh --common</code>。首次安装需要联网。包内 <code>plugin-bridge/COMMON.md</code> 提供权限设置、简体中文选项和重启验收步骤。</p>
+<p>公开发行包只提供空服务端。默认不加载兼容层，<code>plugins/</code> 为空。需要插件时请停服备份，自行提供原件，再用 <code>start.bat</code> 或 <code>sh start.sh</code> 启动。源码中的 <code>plugin-bridge/COMMON.md</code> 说明各版本的范围和限制。</p>
 <ul>
 <li>AuthMe 未安装 ProtocolLib 时会停用自身背包保护。Soil 单独处理原版背包数据包，仍需逐个验证模组自定义界面与协议。</li>
-<li>上方批量测试暂停了 LuckPerms 翻译下载。在单独保留默认设置的空服上，首次启动后立即关服曾触发下载线程池超时。世界已保存，Java 约 385 秒后退出，严格日志检查失败。请等进程自行退出。</li>
-<li>两个权限后端分开验证。安装预设包含 Bukkit 版 LuckPerms。已有 Forge 版的存档请按手动步骤安装。</li>
+<li>批量测试暂停了翻译下载。0.1.2 的一次独立测试中，下载拖延了停服，进程约 385 秒后退出。0.1.3 在默认设置下单独复测了 LuckPerms Bukkit 5.5.103，翻译下载期间执行停服后约 2.66 秒退出。下一次启动完成更新。单次观察不能保证其他网络和存档的耗时。</li>
+<li>两个权限后端分开验证。八插件测试使用 Bukkit 版 LuckPerms。请勿同时安装 Forge 版和 Bukkit 版。</li>
 <li>请在存档副本中用非 OP 账号测试授权与撤权。不要直接迁移测试服上的认证或网络设置。</li>
 </ul>
 </section>
 <footer>原始摘要见源码中的 <code>plugin-bridge/common-results.json</code>。可运行 <code>node tools/PluginReport.mjs --check</code> 重新核对本页。<br>
-兼容层安装器 SHA-256　<code>${installer}</code><br>区域核心 SHA-256　<code>${core}</code></footer>
+发行包启动器 SHA-256　<code>${evidence.sha256['soil-server-setup.jar']}</code><br>本地测试安装器 SHA-256　<code>${installer}</code><br>区域核心 SHA-256　<code>${core}</code></footer>
 </main>
 </body>
 </html>
