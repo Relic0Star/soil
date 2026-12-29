@@ -47,8 +47,39 @@ public final class PluginRuntime extends Events implements Bridge {
     Host host;
     GameApi api;
     private boolean initialized,online;
+    private volatile boolean authRequired;
+    private volatile Authentication auth;
+    @Override public boolean loginProtection() { return authRequired; }
+    boolean authReader() { return auth!=null && auth.reader(); }
+    @Override public boolean locked(UUID id) {
+        var gate=auth;
+        return authRequired && (closed || gate==null || gate.locked(id));
+    }
+    @Override void beforeListeners(org.bukkit.event.Event event) {
+        var gate=auth;
+        if (gate!=null) gate.event(event);
+    }
+    boolean mayExecute(org.bukkit.command.CommandSender sender,String label) {
+        if (!(sender instanceof Player player)) return true;
+        UUID id=player.getUniqueId();
+        return api.current(id)==player && (!locked(id) || (auth!=null && auth.command(label)));
+    }
+    @Override public boolean movementListener() { return listening(PlayerMoveEvent.getHandlerList()); }
+    @Override public Position moving(UUID id,Position from,Position to) {
+        owner();
+        Player player=api.current(id);
+        if (player==null || locked(id)) return from;
+        if (!movementListener()) return null;
+        var original=api.location(to);
+        var event=new PlayerMoveEvent(player,api.location(from),original.clone());
+        callEvent(event);
+        if (event.isCancelled() || event.getTo()==null || locked(id)) return from;
+        return original.equals(event.getTo()) ? null : api.position(event.getTo());
+    }
     private volatile boolean closed;
     private final ChatEvents chat=new ChatEvents(this);
+    private volatile boolean primaryChat;
+    @Override public boolean primaryChat() { return primaryChat; }
     boolean dirty=true;
     private long tickStart;
     @Override boolean primary() { return host!=null && host.primary(); }
@@ -70,9 +101,10 @@ public final class PluginRuntime extends Events implements Bridge {
         api.initialize();
         bus.open();
         Map<String,ExtensionLoader> imports=new LinkedHashMap<>();
-        for (var d:PluginGraph.resolve(dir,this::reject)) {
+        authRequired=PluginLibraries.required(server.root());
+        for (var d:PluginGraph.resolve(dir,this::reject,()->authRequired=true)) {
             try {
-                var loader=new ExtensionLoader(d,api.server,dir.resolve(d.name()));
+                var loader=new ExtensionLoader(d,api,dir.resolve(d.name()));
                 var e=new Entry(loader);
                 entries.add(e);
                 byName.put(d.key(),e);
@@ -83,6 +115,8 @@ public final class PluginRuntime extends Events implements Bridge {
                 reject(d.name(),PluginAccess.root(t).toString());
             }
         }
+        if (authRequired && (byName.get("authme")==null || !byName.get("authme").info.key().equals("authme")))
+            throw new IllegalStateException("Required AuthMe plugin or its pinned libraries are missing or invalid");
         for (var e:entries) e.loader.link(imports);
         for (var e:entries) {
             try {
@@ -92,7 +126,10 @@ public final class PluginRuntime extends Events implements Bridge {
                 e.loaded=true;
             } catch (Throwable t) { failed(e,"load",t); }
         }
-        for (var e:entries) if (e.loaded && !e.failed) {
+        var extra=PermissionExports.read(server.root().resolve("config/soil-plugin-nodes.txt"));
+        for (var e:entries) if (!e.failed && e.loaded) {
+            for (var name:PermissionExports.known(e.info)) declare(e,name);
+            for (var name:extra.getOrDefault(e.info.key(),Set.of())) declare(e,name);
             for (var p:e.info.meta().getPermissions()) declare(e,p.getName());
             var declarations=e.info.meta().getCommands();
             if (declarations!=null) for (var options:declarations.values()) {
@@ -134,6 +171,13 @@ public final class PluginRuntime extends Events implements Bridge {
         if (closed || online) return;
         for(var e:entries) if (!e.info.early()) enable(e);
         invalidateDependents();
+        if (authRequired) {
+            if (!isPluginEnabled("AuthMe")) throw new IllegalStateException("Required AuthMe plugin failed to enable");
+            var plugin=getPlugin("AuthMe");
+            try { auth=PluginAccess.call(plugin,()->new Authentication(this,plugin)); }
+            catch (Exception e) { throw new IllegalStateException("AuthMe initialization failed",PluginAccess.root(e)); }
+        }
+        primaryChat=isPluginEnabled("EssentialsChat");
         for (var world:api.worlds()) callEvent(new WorldLoadEvent(world));
         online=true;
         callEvent(new ServerLoadEvent(ServerLoadEvent.LoadType.STARTUP));
@@ -372,6 +416,7 @@ public final class PluginRuntime extends Events implements Bridge {
         return provider==Decision.UNSET ? local : provider;
     }
     @Override public String preLogin(UUID id,String name,java.net.InetAddress address) {
+        if (authRequired && (auth==null || !auth.ready())) return Messages.json(Component.text("Authentication unavailable"));
         if (!listening(AsyncPlayerPreLoginEvent.getHandlerList())) return null;
         var event=new AsyncPlayerPreLoginEvent(name,address,id,Profiles.create(id,name));
         callEvent(event);
@@ -382,7 +427,8 @@ public final class PluginRuntime extends Events implements Bridge {
         var player=api.player(id);
         if (player==null) return Messages.json(Component.text("No player session"));
         var event=new PlayerLoginEvent(player,"",address);
-        callEvent(event);
+        api.entering(id);
+        try { callEvent(event); } finally { api.admitted(id); }
         if (event.getResult()==PlayerLoginEvent.Result.ALLOWED) return null;
         api.retire(id);
         return Messages.json(event.kickMessage());
@@ -391,6 +437,7 @@ public final class PluginRuntime extends Events implements Bridge {
         owner();
         Player player=api.player(id);
         if (player==null) return;
+        if (auth!=null) auth.entered(player);
         var event=new PlayerJoinEvent(player,(Component)null);
         callEvent(event);
         if (event.joinMessage()!=null) api.broadcast(event.joinMessage(),null);
@@ -403,7 +450,10 @@ public final class PluginRuntime extends Events implements Bridge {
             var event=new PlayerQuitEvent(player,(Component)null);
             callEvent(event);
             if (event.quitMessage()!=null) api.broadcast(event.quitMessage(),id);
-        } finally { api.retire(id); }
+        } finally {
+            if (auth!=null) auth.left(player);
+            api.retire(id);
+        }
     }
     @Override public void changedWorld(UUID id,String from) {
         owner();
@@ -458,17 +508,31 @@ public final class PluginRuntime extends Events implements Bridge {
     }
     @Override public Chat chat(UUID id,String raw,String decorated) {
         if (closed) return new Chat(true,null);
-        return chat.process(id,raw,decorated);
+        // Unauthenticated text must not enter formatters, chat bridges or other listeners.
+        if (locked(id)) {
+            var player=api.current(id);
+            if (player!=null) player.sendMessage("You must be authenticated to chat.");
+            return new Chat(true,null);
+        }
+        var result=chat.process(id,raw,decorated);
+        return locked(id) ? new Chat(true,null) : result;
     }
     @Override public Chat commandLine(UUID id,String line) {
         owner();
-        if (!listening(PlayerCommandPreprocessEvent.getHandlerList())) return new Chat(false,line);
+        boolean restricted=locked(id);
+        if (!listening(PlayerCommandPreprocessEvent.getHandlerList())) return new Chat(restricted,line);
         var player=api.player(id);
         if (player==null) return new Chat(true,line);
         var event=new PlayerCommandPreprocessEvent(player,"/"+line);
         callEvent(event);
         var text=event.getMessage();
         if (event.isCancelled() || text==null || !text.startsWith("/") || text.length()<2) return new Chat(true,line);
+        if (restricted || locked(id)) {
+            // Never forward a locked session's input to a colliding Forge literal.
+            // Only the original, unmodified line can reach the actual AuthMe owner.
+            if (auth!=null && text.equals("/"+line) && auth.command(line)) commands.dispatch(player,line);
+            return new Chat(true,line);
+        }
         return new Chat(false,text.substring(1));
     }
     @Override public void close() {
@@ -484,7 +548,7 @@ public final class PluginRuntime extends Events implements Bridge {
         } finally {
             bus.close();
             scheduler.close();
-            if (api!=null) api.clear();
+            if (api!=null) { api.clear();CmiAccess.detach(api); }
             for (int i=entries.size()-1;i>=0;--i) {
                 var e=entries.get(i);
                 try { e.loader.close(); }

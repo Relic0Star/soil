@@ -24,6 +24,8 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
     private final JarFile jar;
     private final boolean observePools;
     private final boolean worldEdit;
+    private final boolean cmi;
+    private final EssentialsAccess essentials;
     private static final String ADAPTER_DIR="/META-INF/soil-adapters/worldedit/";
     final PluginExecutors executors=new PluginExecutors();
     private final Server server;
@@ -44,10 +46,12 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
         public void add(ConfiguredPluginClassLoader cl) { throw new UnsupportedOperationException("Static dependency graph"); }
         public ClassLoaderAccess getAccess() { return cl -> cl==ExtensionLoader.this || imports.contains(cl); }
     };
-    ExtensionLoader(Descriptor description, Server server, Path data) throws Exception {
-        super(new URL[]{description.jar().toUri().toURL()},ExtensionLoader.class.getClassLoader());
+    ExtensionLoader(Descriptor description, GameApi game, Path data) throws Exception {
+        super(PluginLibraries.classPath(description),ExtensionLoader.class.getClassLoader());
         this.description=description;
-        this.server=server;
+        this.server=game.server;
+        this.cmi=CmiAccess.enable(description,game);
+        this.essentials=EssentialsAccess.enable(description);
         this.data=data;
         this.logger=Logger.getLogger("Soil." + description.name());
         worldEdit=description.name().equals("WorldEdit") &&
@@ -93,16 +97,18 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
         }
     }
     @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
-        if (!observePools) return super.findClass(name);
+        if (!observePools && !cmi && essentials==null) return super.findClass(name);
         var entry=jar.getJarEntry(name.replace('.','/')+".class");
         if (entry==null || entry.getSize()>8_388_608) return super.findClass(name);
         try {
             byte[] bytes;
             try (var in=jar.getInputStream(entry)) { bytes=in.readAllBytes(); }
             String content=new String(bytes,StandardCharsets.ISO_8859_1);
-            if (entry.getCodeSigners()!=null || !(content.contains("java/util/concurrent/Executors") || content.contains("java/util/Timer")))
-                return super.findClass(name);
-            byte[] observed=PluginExecutors.observe(bytes);
+            if (entry.getCodeSigners()!=null) return super.findClass(name);
+            byte[] observed=cmi ? CmiAccess.adapt(bytes) :
+                    essentials!=null ? essentials.adapt(name,bytes) : bytes;
+            if (observePools && (content.contains("java/util/concurrent/Executors") || content.contains("java/util/Timer")))
+                observed=PluginExecutors.observe(observed);
             if (bytes==observed) return super.findClass(name);
             var location=description.jar().toUri().toURL();
             int split=name.lastIndexOf('.');

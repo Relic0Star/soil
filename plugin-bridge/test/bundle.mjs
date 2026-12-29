@@ -9,7 +9,11 @@ import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 import {followTeleports} from '../../test/integration/teleport.mjs';
 
-const proof=JSON.parse(fs.readFileSync(new URL('../test-results.json',import.meta.url),'utf8'));
+const args=process.argv.slice(2);
+const checking=args[0]==='--check';
+const historical=checking && args[1]==='--historical';
+const proof=checking ? JSON.parse(fs.readFileSync(new URL(historical?'../test-results.json':'../common-results.json',import.meta.url),'utf8')) : null;
+const version=historical?'0.1.1':'0.1.2';
 const manifest=JSON.parse(fs.readFileSync(new URL('plugins.json',import.meta.url),'utf8'));
 const libs=fs.readFileSync(new URL('../dependencies.lock',import.meta.url),'utf8')
     .split(/\r?\n/).filter(l=>l.startsWith('runtime ')).map(l=>l.split(/\s+/));
@@ -20,10 +24,12 @@ const routes=['mod:soilwhere/v1/position','plugin:soilwhere/v1/current'];
 function expected(mode) {
     assert.ok(modes.includes(mode));
     const files={};
-    for (const entry of ['mods/regionforge-1.20.1-0.5.7.jar','mods/soil-plugins-1.20.1-0.1.1.jar',
-        'soil-libs/soil-runtime-1.20.1-0.1.1.jar','mods/soilwhere-mod.jar','plugins/soilwhere-plugin.jar',
-        'plugins/soilplaceholders-plugin.jar','plugins/soilquietstop-plugin.jar'])
-        files[entry]=proof.sha256[path.basename(entry)];
+    for (const entry of ['mods/regionforge-1.20.1-0.5.7.jar','mods/soil-plugins-1.20.1-'+version+'.jar',
+        'soil-libs/soil-runtime-1.20.1-'+version+'.jar','mods/soilwhere-mod.jar','plugins/soilwhere-plugin.jar',
+        'plugins/soilplaceholders-plugin.jar','plugins/soilquietstop-plugin.jar']) {
+        const name=path.basename(entry),dir=name.startsWith('regionforge-')?'../../build/':'../build/';
+        files[entry]=checking?proof.sha256[name]:hash(fs.readFileSync(new URL(dir+name,import.meta.url)));
+    }
     for (const [,sha,name] of libs) files['soil-libs/'+name]=sha;
     for (const entry of manifest) {
         const {name,sha256}=entry;
@@ -46,9 +52,8 @@ function verify(d,mode) {
             ['removed',true,'UNSET','ALLOW']],playerStopRefused:true,
         drained:true,dispatches:1,elapsedMs,code:0});
 }
-const args=process.argv.slice(2);
-if (args[0]==='--check') {
-    assert.equal(args.length,1);
+if (checking) {
+    assert.equal(args.length,historical?2:1);
     assert.equal(proof.exampleBundles.length,2);
     modes.forEach((m,i)=>verify(proof.exampleBundles[i],m));
     console.log('PASS both example bundles, permission revocation, PlaceholderAPI and quiet shutdown');
@@ -147,7 +152,7 @@ async function run(folder,mode) {
         const win=process.platform==='win32';
         const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',win?'java.exe':'java'):'java';
         child=spawn(java,['-Xms512m','-Xmx2600m','-XX:ActiveProcessorCount=5','-Duser.language=en',
-            '-Dfile.encoding=UTF-8','-Dforge.disableUpdateChecker=true',
+            '-Dfile.encoding=UTF-8','-Dforge.disableUpdateChecker=true','-Dluckperms.auto-install-translations=false',
             '@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+(win?'win':'unix')+'_args.txt','nogui'],
             {cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
         exit=new Promise(resolve=>child.once('close',n=>{closed=true;code=n;resolve()}));
@@ -159,7 +164,7 @@ async function run(folder,mode) {
         }
         await wait(()=>output.includes('Done (')&&output.includes('Active Forge permission handler '+handler(mode))&&
             output.includes('Soil placeholders active, aliases=3')&&
-            output.includes('Soil plugins 0.1.1 | enabled='+(mode==='forgeperms'?4:5)+' failed=0'),'three examples ready',150000);
+            output.includes('Soil plugins '+version+' | enabled='+(mode==='forgeperms'?4:5)+' failed=0'),'three examples ready',150000);
         await consoleReply('soilplugins channels',routes[1]);
         for(const name of routes)assert.ok(output.includes(name));
         bot=mc.createClient({host:'127.0.0.1',port,version:'1.20.1',username:player,auth:'offline',hideErrors:true});
@@ -209,7 +214,7 @@ async function run(folder,mode) {
     assert.deepEqual(errors,[]);
     for (const marker of ['Soil placeholders unregistered','Soil plugin runtime closed','All dimensions are saved'])
         assert.ok(output.includes(marker),marker);
-    assert.ok(!/\/ERROR\]|^SEVERE:|^Exception in thread|^Caused by:|^java\..*(Error|Exception):|did not accept the stop command/m.test(output));
+    assert.ok(!/\/ERROR\]|^SEVERE:|^Exception in thread|^Caused by:|^java\..*(Error|Exception):|Plugin async tasks still running after shutdown timeout|did not accept the stop command/m.test(output));
     const dispatches=output.split('quiet period complete, requesting normal shutdown.').length-1;
     const result={mode,handler:handler(mode),inventorySha256:receipt(mode),checks,
         playerStopRefused:true,drained:true,dispatches,elapsedMs,code};

@@ -41,7 +41,20 @@ public final class Welcome extends JavaPlugin implements Listener {
     }
     @Override public boolean onCommand(CommandSender sender, Command cmd, String alias, String[] args) {
         owner();
-        if (cmd.getName().equals("soiladmincheck")) {
+        if (sender instanceof ConsoleCommandSender && args.length==1 && args[0].equals("checkEssentials")) {
+            try {
+                var plugin=Bukkit.getPluginManager().getPlugin("Essentials");
+                var state=plugin.getClass().getMethod("getServerStateProvider").invoke(plugin);
+                if (!Boolean.FALSE.equals(state.getClass().getMethod("isStopping").invoke(state)))
+                    throw new AssertionError("server should be running");
+                var provider=plugin.getClass().getMethod("getFormattedCommandAliasProvider").invoke(plugin);
+                var sample=new FormattedCommandAlias("example",new String[]{"say $1"});
+                var lines=provider.getClass().getMethod("createCommands",FormattedCommandAlias.class,
+                        CommandSender.class,String[].class).invoke(provider,sample,sender,new String[]{"hello"});
+                if (!java.util.List.of("say hello").equals(lines)) throw new AssertionError("alias expansion "+lines);
+                sender.sendMessage("WITNESS Essentials running and alias expanded");
+            } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+        } else if (cmd.getName().equals("soiladmincheck")) {
             sender.sendMessage("WITNESS admin " + sender.getName());
         } else sender.sendMessage(getConfig().getString("greeting") + " " + sender.getName()
                 + " " + String.join("|",args) + " online=" + Bukkit.getOnlinePlayers().size());

@@ -1,4 +1,4 @@
-Soil 空服 · Minecraft 1.20.1 · Forge 47.4.32 · 区域核心 0.5.7 · 插件兼容层 0.1.1
+Soil 空服 · Minecraft 1.20.1 · Forge 47.4.32 · 区域核心 0.5.7 · 插件兼容层 0.1.2
 
 这是开发版空服，请先解压到新目录。不要覆盖已经运行过的服务器。
 首次安装需要联网，并准备 64 位 Java 17。可将 JAVA17_HOME 设为相应的 Java 目录。
@@ -6,7 +6,13 @@ Soil 空服 · Minecraft 1.20.1 · Forge 47.4.32 · 区域核心 0.5.7 · 插件
 1. 安装运行环境
 Windows 双击 install-plugins.bat，Linux 在解压目录执行 sh install-plugins.sh。
 安装脚本先安装或校验 Forge，再下载并校验兼容层的依赖。它不会启动游戏或接受 EULA。
-完成后应有两个项目模组、soil-libs 目录和空 plugins 目录，包内不含任何第三方插件。
+无参数安装完成后应有两个项目模组、soil-libs 目录和空 plugins 目录，包内不含任何第三方插件。
+如需常用插件，请先看 plugin-bridge/COMMON.md。在新解压目录中选择一条命令执行。
+Windows 八插件组合    install-plugins.bat --common
+Linux 八插件组合      sh install-plugins.sh --common
+把 --common 换成 --essentials 可安装六插件组合，不含 AuthMe 和 CMILib。
+已有受支持的 AuthMe 原件时，可用 --authme 安装其私有依赖。预设含 Bukkit 版 LuckPerms。
+两个预设均不提供 CMI 本体。不要用预设覆盖已有插件目录。
 若 Java 连接 Mojang 的服务端或映射下载地址失败，会尝试系统自带的 curl。两条路径都验证官方文件的大小和 SHA-256。
 网络中断后可再次执行同一安装脚本。两个系统的参数文件和服务端 JAR 都齐全后才会跳过安装，随后仍校验运行库。
 若提示运行库被改动，请在新目录重装并排查文件差异。不要跳过摘要检查。
@@ -14,13 +20,15 @@ Windows 双击 install-plugins.bat，Linux 在解压目录执行 sh install-plug
 2. 安装自己的模组与插件
 停服后把可信的 Forge 模组放进 mods，把适配的 Bukkit、Spigot 或 Paper 插件放进 plugins。
 客户端是否需要装其他模组由对应模组决定。不要同时安装同一组件的 Forge 版和 Bukkit 版。
-兼容层仅覆盖部分 API，EssentialsX 2.20.1 仍有错误。WorldEdit 需要指定版本和额外开关。
+兼容层仅覆盖部分 API。EssentialsX 会给出上游混合服警告。WorldEdit 需要指定版本和额外开关。
+AuthMe 的背包保护依赖与自定义模组界面的限制请看 plugin-bridge/COMMON.md，先在隔离副本逐项验证。
 
 3. 开服
 先阅读 https://aka.ms/MinecraftEULA 。同意后自行编辑 eula.txt。
 Windows 使用 start.bat，Linux 执行 sh start.sh。默认仅监听回环地址，保留正版验证。
 在控制台输入 soilplugins 检查插件，soilplugins channels 检查通信，soilplugins nodes 列出权限。
 结束时输入 stop 并等待保存。start-forge-only.bat 只旁路区域核心，不会禁用其他模组或插件。
+首次启动后立即关服时，LuckPerms 下载翻译包可能超时。即使世界已保存，Java 仍可能延后数分钟才退出。请等进程自行结束。测试服临时设置见 plugin-bridge/COMMON.md。
 
 4. 选择权限处理器
 默认保留 Forge 权限处理器。若要用 Bukkit 版 LuckPerms 或插件附件控制原生布尔节点，

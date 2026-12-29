@@ -63,7 +63,7 @@ record Descriptor(Path jar, PluginDescriptionFile meta, boolean paper, String bo
             main.startsWith("dev.soil.") || main.startsWith("org.bukkit.") || main.startsWith("net.minecraft."))
             throw new IllegalArgumentException("Invalid plugin main class");
         if (raw.containsKey("loader") || raw.containsKey("paper-plugin-loader") ||
-                raw.containsKey("libraries") || raw.containsKey("class-loader-of"))
+                (raw.containsKey("libraries") && !key(name).equals("authme")) || raw.containsKey("class-loader-of"))
             throw new IllegalArgumentException("Custom loaders and external library resolution are unsupported");
         if (paper && raw.containsKey("commands"))
             throw new IllegalArgumentException("Paper-only commands must use the server command map");

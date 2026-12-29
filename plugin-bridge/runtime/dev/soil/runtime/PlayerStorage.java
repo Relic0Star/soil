@@ -15,6 +15,29 @@ final class PlayerStorage {
     private final Player player;
     private final UUID id;
     final PlayerInventory handle;
+    private volatile ItemStack[] loginItems;
+    void loginSnapshot(boolean enable) {
+        api.owner();
+        if (!enable) { loginItems=null;return; }
+        var items=new ItemStack[SIZE];
+        for (int i=0;i<SIZE;i++) {
+            var data=api.host.item(id,i);
+            // Foreign items stay in Forge. Never write this view back to the server.
+            if (data.amount()>0 && data.key().startsWith("minecraft:")) items[i]=api.stack(data);
+        }
+        loginItems=items;
+    }
+    boolean snapshotAccess() {
+        return loginItems!=null && api.current(id)==player && api.runtime.authReader();
+    }
+    private ItemStack[] loginCopy(ItemStack[] items,int start,int count) {
+        var result=new ItemStack[count];
+        for (int i=0;i<count;i++) {
+            var item=items[start+i];
+            if (item!=null) result[i]=item.clone();
+        }
+        return result;
+    }
     PlayerStorage(GameApi api,Player player) {
         this.api=api;
         this.player=player;
@@ -94,6 +117,13 @@ final class PlayerStorage {
         return remaining;
     }
     private Object call(Object target,Method m,Object[] a) throws Throwable {
+        if (!api.host.primary()) {
+            var items=loginItems;
+            if (items!=null && snapshotAccess()) {
+                if (m.getName().equals("getContents")) return loginCopy(items,0,SIZE);
+                if (m.getName().equals("getArmorContents")) return loginCopy(items,36,4);
+            }
+        }
         api.owner();
         if (api.current(id)!=player) throw new IllegalStateException("Retired inventory");
         String name=m.getName();

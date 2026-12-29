@@ -4,11 +4,13 @@
 
 0.5.7 核心已通过本机 132 组集成测试，其中 34 组另读停服存档。新增集中重连、登录拒绝和权限占位符测试。可在[实测和限制](docs/VALIDATION.md)与[交互图表](docs/BENCHMARK.html)中查看同一主世界、跨维度和串并行对照。
 
-**可选插件兼容层 0.1.1** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件实测](plugin-bridge/VALIDATION.md)。空服核心默认不安装兼容层。
+**可选插件兼容层 0.1.2** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件的安装与验收](plugin-bridge/COMMON.md)。空服核心默认不安装兼容层。
 
-[查看 24 人和 40 人的实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
+需要 EssentialsX、AuthMe 或 CMILib 时，可在插件空服包解压目录运行 `install-plugins.bat --common` 或 `sh install-plugins.sh --common`。这会下载八个校验过的公开插件。CMI 本体尚未实测。请先核对[各版本的测试范围和已知限制](plugin-bridge/COMMON.md)。
 
-**权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.1 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
+[查看 0.1.2 常用插件与 24 人认证测试](docs/PLUGINS.html)，可切换响应耗时、展开每轮 tick 明细。另有[0.1.1 的 24 人和 40 人实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
+
+**权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.2 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
 
 面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，随包只装 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
@@ -22,7 +24,7 @@
 
 ## 开服
 
-如果需要插件，请先解压 `Soil-1.20.1-0.5.7-plugins-0.1.1.zip` 到新目录，执行 `install-plugins.bat` 或 `sh install-plugins.sh`，按包内 `INSTALL-PLUGINS.txt` 安装，再从第 2 步继续。可独立选装 [SoilWhere 示例](plugin-bridge/examples/where/README.md)验证调用和撤权，也可以用 [SoilPlaceholders](plugin-bridge/examples/placeholders/README.md)把指定的权限结果显示到支持 PlaceholderAPI 的插件里。 维护时需要等待玩家离线和权限任务收尾，可选装 [SoilQuietStop](plugin-bridge/examples/quietstop/README.md)。
+如果需要插件，请先解压 `Soil-1.20.1-0.5.7-plugins-0.1.2.zip` 到新目录，执行 `install-plugins.bat` 或 `sh install-plugins.sh`，按包内 `INSTALL-PLUGINS.txt` 安装，再从第 2 步继续。可独立选装 [SoilWhere 示例](plugin-bridge/examples/where/README.md)验证调用和撤权，也可以用 [SoilPlaceholders](plugin-bridge/examples/placeholders/README.md)把指定的权限结果显示到支持 PlaceholderAPI 的插件里。 维护时需要等待玩家离线和权限任务收尾，可选装 [SoilQuietStop](plugin-bridge/examples/quietstop/README.md)。
 
 1. 把 `RegionForge-1.20.1-0.5.7-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。

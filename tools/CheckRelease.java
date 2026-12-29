@@ -62,7 +62,22 @@ class CheckRelease {
                         "plugin-bridge/test/farm.mjs","plugin-bridge/test/farm-test.mjs",
                         "plugin-bridge/examples/where/mod/src/example/where/mod/WhereMod.java",
                         "plugin-bridge/examples/where/plugin/plugin.yml","plugin-bridge/examples/where/mod/resources/META-INF/mods.toml",
-                        "plugin-bridge/test/integration.mjs","plugin-bridge/test/plugins.json","plugin-bridge/test-results.json")),
+                        "plugin-bridge/test/integration.mjs","plugin-bridge/test/plugins.json","plugin-bridge/test-results.json",
+                        "plugin-bridge/test/common.mjs","plugin-bridge/test/common-profiles.mjs","plugin-bridge/test/auth-failures.mjs",
+                        "plugin-bridge/test/common-report.mjs","plugin-bridge/test/common-plugins.json",
+                        "plugin-bridge/test/common-suite.mjs","plugin-bridge/test/common-load.mjs","plugin-bridge/test/essentials-play.mjs",
+                        "plugin-bridge/test/cmilib-api/LibraryProbe.java","plugin-bridge/test/cmilib-api/plugin.yml",
+                        "plugin-bridge/COMMON.md","plugin-bridge/public-plugins.lock","plugin-bridge/common-results.json",
+                        "plugin-bridge/runtime/dev/soil/runtime/Authentication.java","plugin-bridge/runtime/dev/soil/runtime/CmiAccess.java",
+                        "plugin-bridge/runtime/dev/soil/runtime/EssentialsAccess.java","plugin-bridge/runtime/dev/soil/runtime/PermissionExports.java",
+                        "plugin-bridge/runtime/dev/soil/runtime/PluginLibraries.java","plugin-bridge/forge/src/dev/soil/forge/PacketHooks.java",
+                        "plugin-bridge/adapters/cmilib/dev/soil/runtime/CmiNative.java",
+                        "plugin-bridge/runtime-resources/META-INF/soil-profiles/authme-5.7.0.lock",
+                        "plugin-bridge/runtime-resources/META-INF/soil-profiles/authme-6.1.0-spigot-legacy.lock",
+                        "plugin-bridge/runtime-resources/META-INF/soil-profiles/authme.properties",
+                        "plugin-bridge/forge/resources/META-INF/MANIFEST.MF","plugin-bridge/forge/resources/soilplugins.mixins.json",
+                        "plugin-bridge/forge/resources/data/soilplugins/chat_type/formatted.json",
+                        "plugin-bridge/forge/src/dev/soil/forge/mixin/PlayPacketMixin.java")),
                         "Incomplete optional plugin bridge sources");
                 check(entries.stream().noneMatch(n->n.startsWith("plugin-bridge/build/") ||
                         n.startsWith("plugin-bridge/downloads/") || n.startsWith("plugin-bridge/lab/")), "Bridge working files in source");
@@ -77,6 +92,7 @@ class CheckRelease {
                     "test/integration/cases.mjs","test/integration/suite.mjs","test/integration/audit.mjs",
                     "test/fixture/java/dev/regionforgeprobe/HopperProbe.java","tools/report-model.mjs",
                     "tools/validation-data.mjs","tools/Results.mjs","tools/PlayerReport.mjs","docs/PLAYERS.html",
+                    "tools/PluginReport.mjs","docs/PLUGINS.html",
                     "tools/FlightCheck.java","tools/bench-report.html",
                     "test/integration/report.mjs","test/integration/topology.mjs","test/integration/crossover.mjs",
                     "docs/results/reads-disabled.json","src/main/java/dev/regionforge/core/ReadLease.java",
@@ -194,14 +210,14 @@ class CheckRelease {
                         check(entries.contains(relative),"Broken documentation link "+key+" -> "+target);
                     }
                 }
-                check(entries.containsAll(List.of("plugin-bridge/README.md","plugin-bridge/INTEROP.md",
+                check(entries.containsAll(List.of("plugin-bridge/README.md","plugin-bridge/COMMON.md","plugin-bridge/INTEROP.md",
                         "plugin-bridge/VALIDATION.md","plugin-bridge/examples/where/README.md","plugin-bridge/examples/placeholders/README.md",
                         "plugin-bridge/examples/quietstop/README.md","plugin-bridge/NOTICE.md")),
                         "Missing plugin guide");
                 check(jars.equals(Set.of(SETUP,"mods/"+MOD)), "Unexpected server JARs " + jars);
                 check(entries.containsAll(List.of("eula.txt","start.bat","start-forge-only.bat","start.sh","user_jvm_args.txt",
                         "config/regionforge.properties","server.properties","README.md","LICENSE","docs/OPERATIONS.md",
-                        "docs/VALIDATION.md","docs/API.md","docs/BENCHMARK.html","docs/PLAYERS.html")), "Incomplete distribution");
+                        "docs/VALIDATION.md","docs/API.md","docs/BENCHMARK.html","docs/PLAYERS.html","docs/PLUGINS.html")), "Incomplete distribution");
             }
             System.out.println("PASS " + archive.getFileName() + " (" + entries.size() + " files)");
         }
@@ -231,18 +247,23 @@ class CheckRelease {
         }
     }
     static void verifyOptional(Path out,Path bundle) throws Exception {
-        String installer="soil-plugins-installer.jar",api="soil-plugin-api-1.20.1-0.1.1.jar";
+        String installer="soil-plugins-installer.jar",api="soil-plugin-api-1.20.1-0.1.2.jar";
         try (var core=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.7-server.zip").toFile());
              var src=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.7-source.zip").toFile());
              var zip=new ZipFile(bundle.toFile())) {
             var expected=new TreeMap<String,String>();
             for(var e:Collections.list(core.entries())) expected.put(e.getName().substring(PREFIX.length()),hash(core.getInputStream(e)));
-            String evidence=new String(src.getInputStream(src.getEntry("RegionForge/plugin-bridge/test-results.json"))
+            String evidence=new String(src.getInputStream(src.getEntry("RegionForge/plugin-bridge/common-results.json"))
                     .readAllBytes(),StandardCharsets.UTF_8);
             for (String name:List.of(installer,api,MOD)) {
                 check(evidence.contains("\""+name+"\": \""+hash(out.resolve(name))+"\""),"Untested binary "+name);
             }
+            String report=Files.readString(out.resolve(LOCAL+"/docs/PLUGINS.html"));
+            check(report.contains(hash(out.resolve(installer))) && report.contains(hash(out.resolve(MOD)))
+                    && report.contains("figure data-picture"),"Invalid or stale plugin report");
             expected.put(installer,hash(out.resolve(installer)));
+            check(hash(src.getInputStream(src.getEntry("RegionForge/plugin-bridge/COMMON.md")))
+                    .equals(expected.get("plugin-bridge/COMMON.md")),"Missing or changed offline plugin guide");
             for(String name:List.of("install-plugins.bat","install-plugins.sh","INSTALL-PLUGINS.txt")) {
                 var input=src.getEntry("RegionForge/plugin-bridge/server/"+name);
                 String text=new String(src.getInputStream(input).readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");
@@ -268,11 +289,11 @@ class CheckRelease {
         var out=Path.of(args.length>0?args[0]:"dist").toRealPath();
         var local=out.resolve(LOCAL);
         var hashes=Files.readAllLines(out.resolve("SHA256SUMS.txt"));
-        Path bundle=out.resolve("Soil-1.20.1-0.5.7-plugins-0.1.1.zip");
+        Path bundle=out.resolve("Soil-1.20.1-0.5.7-plugins-0.1.2.zip");
         var expected=new HashSet<>(List.of(MOD,"RegionForge-1.20.1-0.5.7-server.zip",
                 "RegionForge-1.20.1-0.5.7-source.zip",LOCAL+"/"+SETUP));
         if (Files.exists(bundle)) expected.addAll(List.of(bundle.getFileName().toString(),"soil-plugins-installer.jar",
-                "soil-plugin-api-1.20.1-0.1.1.jar","SoilWhere-1.0.0.zip","SoilPlaceholders-1.0.0.zip","SoilQuietStop-1.0.0.zip"));
+                "soil-plugin-api-1.20.1-0.1.2.jar","SoilWhere-1.0.0.zip","SoilPlaceholders-1.0.0.zip","SoilQuietStop-1.0.0.zip"));
         check(hashes.size()==expected.size(),"Checksum count");
         for(String line:hashes){
             String[] parts=line.split("  ",2);

@@ -22,6 +22,7 @@ final class SenderView {
     private final GameApi api;
     private final Consumer<String> console;
     private final UUID id;
+    private final boolean playedBefore;
     private final String name;
     private final PermissibleBase base;
     private final Set<PermissionAttachment> attachments=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -30,7 +31,13 @@ final class SenderView {
     private volatile User user;
     private volatile Component display;
     private volatile String language="en_us";
-    private PlayerStorage inventory;
+    private volatile PlayerStorage inventory;
+    private Location compass;
+    void loginSnapshot(boolean enable) {
+        api.owner();
+        if (enable && inventory==null) inventory=new PlayerStorage(api,(Player)handle);
+        if (inventory!=null) inventory.loginSnapshot(enable);
+    }
     private volatile boolean connected=true;
     private volatile Map<String,Decision> explicit=Map.of();
     SenderView(GameApi api,User user,Consumer<String> console) {
@@ -38,6 +45,7 @@ final class SenderView {
         this.user=user;
         this.console=console;
         this.id=user==null ? null : user.id();
+        this.playedBefore=id!=null && api.host.playedBefore(id);
         this.name=user==null ? "CONSOLE" : user.name();
         handle=user==null ? PluginAccess.proxy(ConsoleCommandSender.class,name,this::call)
                 : new PlayerAdapter(this::call);
@@ -70,6 +78,7 @@ final class SenderView {
     }
     void clear() {
         connected=false;
+        loginSnapshot(false);
         api.metadata.retire(this);
         if (tasks!=null) tasks.retire();
         for (var attachment:List.copyOf(attachments)) attachment.remove();
@@ -226,7 +235,7 @@ final class SenderView {
         switch(method) {
             case "getUniqueId": return id;
             case "getPlayerProfile": return Profiles.create(id,name);
-            case "hasPlayedBefore": api.owner();return api.host.playedBefore(id);
+            case "hasPlayedBefore": return playedBefore;
             case "getType": return EntityType.PLAYER;
             case "getPlayer": return connected ? handle : null;
             case "isOnline": case "isConnected": case "isValid": return connected;
@@ -235,6 +244,7 @@ final class SenderView {
             case "locale": return Locale.forLanguageTag(language.replace('_','-'));
             case "getPing": return user.ping();
             case "getScheduler": return tasks;
+            case "getScoreboard": { live();return api.teams.board; }
             case "getWorld": return api.world((api.host.primary() ? live() : user).position().world());
             case "getX": return live().position().x();
             case "getY": return live().position().y();
@@ -271,7 +281,23 @@ final class SenderView {
                 var pos=api.host.bed(id);
                 return pos==null ? null : api.location(pos);
             }
+            case "setCompassTarget": {
+                live();
+                var dest=((Location)a[0]).clone();
+                dest.checkFinite();
+                api.host.compass(id,api.position(dest));
+                compass=dest;
+                return null;
+            }
+            case "getCompassTarget": {
+                var pos=live().position();
+                return compass==null ? api.world(pos.world()).getSpawnLocation() : compass.clone();
+            }
             case "getInventory": {
+                if (!api.host.primary()) {
+                    var storage=inventory;
+                    if (connected && storage!=null && storage.snapshotAccess()) return storage.handle;
+                }
                 live();
                 if (inventory==null) inventory=new PlayerStorage(api,(Player)handle);
                 return inventory.handle;
@@ -280,7 +306,48 @@ final class SenderView {
             case "setItemInHand": ((Player)target).getInventory().setItemInMainHand((org.bukkit.inventory.ItemStack)a[0]);return null;
             case "updateInventory": live();api.host.inventorySync(id);return null;
             case "getHealth": return live().health();
+            case "getMaxHealth": live();return api.host.vitals(id).maxHealth();
+            case "getSaturation": live();return api.host.vitals(id).saturation();
+            case "getExhaustion": live();return api.host.vitals(id).exhaustion();
+            case "getExp": live();return api.host.vitals(id).experience();
+            case "getTotalExperience": live();return api.host.vitals(id).totalExperience();
+            case "getStatistic": {
+                if (a.length!=1 || a[0]!=Statistic.PLAY_ONE_MINUTE) return PluginAccess.fallback(target,m,a);
+                live();return api.host.vitals(id).playTicks();
+            }
+            case "isWhitelisted": live();return api.host.vitals(id).whitelisted();
+            case "isBanned": live();return api.host.vitals(id).banned();
+            case "getFireTicks": live();return api.host.vitals(id).fireTicks();
+            case "getMaximumAir": live();return api.host.vitals(id).maxAir();
+            case "getRemainingAir": live();return api.host.vitals(id).air();
+            case "setSaturation": live();api.host.saturation(id,(float)a[0]);return null;
+            case "setExhaustion": live();api.host.exhaustion(id,(float)a[0]);return null;
+            case "setFireTicks": live();api.host.fire(id,(int)a[0]);return null;
+            case "setRemainingAir": live();api.host.air(id,(int)a[0]);return null;
+            case "getActivePotionEffects": case "getPotionEffect": case "hasPotionEffect":
+            case "addPotionEffect": case "addPotionEffects": case "removePotionEffect":
+                live();return Effects.invoke(api.host,id,method,a);
             case "isDead": return live().health()<=0;
+            case "setOp": {
+                boolean value=(boolean)a[0];
+                if (live().op()!=value) {
+                    api.host.operator(id,value);
+                    live();
+                }
+                return null;
+            }
+            case "setNoDamageTicks": live();api.host.invulnerableTicks(id,(int)a[0]);return null;
+            case "getNoDamageTicks": live();return api.host.invulnerableTicks(id);
+            case "isEmpty": live();return !api.host.hasPassengers(id);
+            case "isInsideVehicle": live();return api.host.passenger(id);
+            case "leaveVehicle": {
+                api.owner();
+                return connected && api.host.user(id)!=null && api.host.dismount(id);
+            }
+            case "eject": live();return api.host.eject(id);
+            case "getVehicle": live();return api.entity(api.host.vehicle(id));
+            case "getFallDistance": live();return api.host.fallDistance(id);
+            case "setFallDistance": live();api.host.fallDistance(id,(float)a[0]);return null;
             case "getFoodLevel": return live().food();
             case "getLevel": return live().level();
             case "getGameMode": return GameMode.valueOf((api.host.primary() ? live() : user).mode().toUpperCase(Locale.ROOT));

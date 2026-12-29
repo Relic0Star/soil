@@ -1,0 +1,9 @@
+# Optional only. --essentials selects the first six by name. --common installs all eight.
+runtime a6b5ed97f43a5cf5bbaf00a7c8cd23c5afc9bd003f849875af8b36e6cf77d01d Vault.jar https://github.com/MilkBowl/Vault/releases/download/1.7.3/Vault.jar
+runtime 57c1607207fce73c420e43d724606f4611369a409ac10430488ed93bffb08471 LuckPerms-Bukkit-5.5.103.jar https://download.luckperms.net/1690/bukkit/loader/LuckPerms-Bukkit-5.5.103.jar
+runtime bfea0f235da9e9d576577215acb50c74bb8122e03dcd988315b61145c7b61727 PlaceholderAPI-2.11.6.jar https://cdn.modrinth.com/data/lKEzGugV/versions/vkuwyUC6/PlaceholderAPI-2.11.6.jar
+runtime 0b759026f02f3c547c32886f3666db3c1f94cff73e141ae5648313fd0d0bdfc6 EssentialsX-2.21.2.jar https://github.com/EssentialsX/Essentials/releases/download/2.21.2/EssentialsX-2.21.2.jar
+runtime 0a7a1b44687b6d9d84faf424360b2e04a2abf450e2d9998f27b2ba4706746b86 EssentialsXSpawn-2.21.2.jar https://github.com/EssentialsX/Essentials/releases/download/2.21.2/EssentialsXSpawn-2.21.2.jar
+runtime 1ed739325a142d52eac9483eafdd3204b51eaa7556215f03e9063bdfdc0009db EssentialsXChat-2.21.2.jar https://github.com/EssentialsX/Essentials/releases/download/2.21.2/EssentialsXChat-2.21.2.jar
+runtime 2d052a075d7d432cebcf80d9969a546f4418cf94d8b1a9e652cccebc0d84fefb CMILib1.6.1.6.jar https://www.zrips.net/CMILib/CMILib1.6.1.6.jar
+runtime 67cc5c1923315cedc152616abce81cf79d004d44cb8fe9ab4d0b262728f23e08 AuthMe-5.7.0.jar https://github.com/AuthMe/AuthMeReloaded/releases/download/5.7.0/AuthMe-5.7.0.jar

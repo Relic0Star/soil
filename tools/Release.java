@@ -57,8 +57,8 @@ class Release {
     // Only source files and raw evidence outside this small set point to the repository.
     static void manuals(Path local) throws IOException {
         var included=Set.of("README.md","docs/OPERATIONS.md","docs/API.md","docs/VALIDATION.md","docs/BENCHMARK.html",
-                "docs/PLAYERS.html",
-                "plugin-bridge/README.md","plugin-bridge/INTEROP.md","plugin-bridge/VALIDATION.md",
+                "docs/PLAYERS.html","docs/PLUGINS.html",
+                "plugin-bridge/README.md","plugin-bridge/COMMON.md","plugin-bridge/INTEROP.md","plugin-bridge/VALIDATION.md",
                 "plugin-bridge/examples/where/README.md","plugin-bridge/examples/placeholders/README.md",
                 "plugin-bridge/examples/quietstop/README.md","plugin-bridge/NOTICE.md");
         var link=java.util.regex.Pattern.compile("(\\[[^\\]\\n]+\\]\\()([^\\s()]+)(\\))");
@@ -114,7 +114,8 @@ class Release {
         Path base=ROOT.resolve("plugin-bridge");
         if (Files.isSymbolicLink(base)) throw new IOException("Linked bridge source");
         for (String name:List.of(".gitattributes",".gitignore","BridgeBuild.java","Install.java","build.ps1","build.sh",
-                "dependencies.lock","README.md","NOTICE.md","INTEROP.md","TESTING.md","VALIDATION.md","test-results.json",
+                "dependencies.lock","public-plugins.lock","README.md","COMMON.md","NOTICE.md","INTEROP.md",
+                "TESTING.md","VALIDATION.md","test-results.json","common-results.json",
                 "server/install-plugins.bat","server/install-plugins.sh","server/INSTALL-PLUGINS.txt")) {
             Path file=base.resolve(name);
             if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing bridge input "+name);
@@ -125,6 +126,11 @@ class Release {
                 String name=rel(base.relativize(file));
                 if (!name.endsWith(".java") && !name.endsWith(".mjs") && !name.endsWith(".yml") &&
                         !name.endsWith("/resources/pack.mcmeta") && !name.endsWith("/resources/META-INF/mods.toml") &&
+                        !Set.of("test/common-plugins.json","forge/resources/soilplugins.mixins.json",
+                                "forge/resources/META-INF/MANIFEST.MF","forge/resources/data/soilplugins/chat_type/formatted.json",
+                                "runtime-resources/META-INF/soil-profiles/authme.properties",
+                                "runtime-resources/META-INF/soil-profiles/authme-5.7.0.lock",
+                                "runtime-resources/META-INF/soil-profiles/authme-6.1.0-spigot-legacy.lock").contains(name) &&
                         !name.equals("test/plugins.json") && !name.equals("examples/where/README.md") &&
                         !name.equals("examples/placeholders/README.md") && !name.equals("examples/quietstop/README.md") &&
                         !name.equals("runtime-resources/META-INF/services/org.bukkit.plugin.PluginLoader"))
@@ -210,8 +216,8 @@ class Release {
             // Keep the original empty distribution and preinstalled tree unchanged.
             var bridge=ROOT.resolve("plugin-bridge");
             var installer=bridge.resolve("build/soil-plugins-installer.jar");
-            var api=bridge.resolve("build/soil-plugin-api-1.20.1-0.1.1.jar");
-            String evidence=Files.readString(bridge.resolve("test-results.json"));
+            var api=bridge.resolve("build/soil-plugin-api-1.20.1-0.1.2.jar");
+            String evidence=Files.readString(bridge.resolve("common-results.json"));
             var whereMod=bridge.resolve("build/soilwhere-mod.jar");
             var wherePlugin=bridge.resolve("build/soilwhere-plugin.jar");
             var placeholders=bridge.resolve("build/soilplaceholders-plugin.jar");
@@ -233,7 +239,7 @@ class Release {
                 copy(bridge.resolve("server").resolve(file),normalized);
                 optional.put(file,normalized);
             }
-            Path bundle=out.resolve("Soil-"+VERSION+"-plugins-0.1.1.zip");
+            Path bundle=out.resolve("Soil-"+VERSION+"-plugins-0.1.2.zip");
             archive(bundle,"Soil-1.20.1",optional);
             outputs.add(bundle);
             outputs.add(example(out,"SoilWhere-1.0.0","where",

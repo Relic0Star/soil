@@ -81,6 +81,28 @@ final class ForgeHost implements Bridge.Host {
                 p.latency,p.experienceLevel,p.getHealth(),p.getFoodData().getFoodLevel(),
                 p.gameMode.getGameModeForPlayer().getName(),p.getIpAddress());
     }
+    public ObjectiveInfo objective(String name) {
+        owner();
+        var criteria=net.minecraft.world.scores.criteria.ObjectiveCriteria.byName(name)
+                .orElse(net.minecraft.world.scores.criteria.ObjectiveCriteria.DUMMY);
+        return new ObjectiveInfo(criteria.isReadOnly(),criteria.getDefaultRenderType()==
+                net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType.HEARTS);
+    }
+    private static TeamInfo teamInfo(net.minecraft.world.scores.PlayerTeam team) {
+        return new TeamInfo(team.getName(),Component.Serializer.toJson(team.getDisplayName()),
+                Component.Serializer.toJson(team.getPlayerPrefix()),Component.Serializer.toJson(team.getPlayerSuffix()),
+                team.getColor().getName(),Set.copyOf(team.getPlayers()));
+    }
+    public TeamInfo team(String key,boolean byEntry) {
+        owner();
+        var board=server.getScoreboard();
+        var selected=byEntry ? board.getPlayersTeam(key) : board.getPlayerTeam(key);
+        return selected==null ? null : teamInfo(selected);
+    }
+    public List<TeamInfo> teams() {
+        owner();
+        return server.getScoreboard().getPlayerTeams().stream().map(ForgeHost::teamInfo).toList();
+    }
     public String language(UUID id) { return player(id).getLanguage(); }
     void login(UUID id) {
         owner();
@@ -119,6 +141,17 @@ final class ForgeHost implements Bridge.Host {
                     level.getDifficulty().getKey()));
         }
         return result;
+    }
+    public Border border(String world) {
+        owner();
+        var b=level(world).getWorldBorder();
+        return new Border(b.getCenterX(),b.getCenterZ(),b.getSize(),b.getDamageSafeZone(),b.getDamagePerBlock(),
+                b.getWarningTime(),b.getWarningBlocks(),net.minecraft.world.level.border.WorldBorder.MAX_SIZE,
+                net.minecraft.world.level.border.WorldBorder.MAX_CENTER_COORDINATE);
+    }
+    public boolean insideBorder(Position p) {
+        owner();
+        return level(p.world()).getWorldBorder().isWithinBounds(p.x(),p.z());
     }
     public Map<String,String> registry(String path) {
         owner();
@@ -169,6 +202,104 @@ final class ForgeHost implements Bridge.Host {
     }
     public void console(String line) { server.sendSystemMessage(Component.literal(line)); }
     public void kick(UUID id,String json) { player(id).connection.disconnect(text(json)); }
+    public Vitals vitals(UUID id) {
+        var p=player(id);
+        var food=p.getFoodData();
+        var list=server.getPlayerList();
+        var profile=p.getGameProfile();
+        return new Vitals(p.getMaxHealth(),food.getSaturationLevel(),food.getExhaustionLevel(),p.getRemainingFireTicks(),
+                p.getAirSupply(),p.getMaxAirSupply(),p.experienceProgress,p.totalExperience,
+                p.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.PLAY_TIME)),
+                list.getWhiteList().isWhiteListed(profile),list.getBans().isBanned(profile));
+    }
+    public void saturation(UUID id,float value) {
+        if (!Float.isFinite(value) || value<0) throw new IllegalArgumentException("Invalid saturation");
+        player(id).getFoodData().setSaturation(value);
+    }
+    public void exhaustion(UUID id,float value) {
+        if (!Float.isFinite(value) || value<0) throw new IllegalArgumentException("Invalid exhaustion");
+        player(id).getFoodData().setExhaustion(value);
+    }
+    public void air(UUID id,int ticks) { player(id).setAirSupply(ticks); }
+    public void fire(UUID id,int ticks) { player(id).setRemainingFireTicks(ticks); }
+    public List<EffectType> effectTypes() {
+        owner();
+        var registry=BuiltInRegistries.MOB_EFFECT;
+        return registry.stream().filter(e->registry.getKey(e).getNamespace().equals("minecraft"))
+                .map(e->new EffectType(registry.getId(e),registry.getKey(e).toString(),e.getDescriptionId(),
+                        e.isInstantenous(),e.getColor(),e.getCategory().name())).toList();
+    }
+    public List<Effect> effects(UUID id) {
+        return player(id).getActiveEffects().stream().map(e->new Effect(BuiltInRegistries.MOB_EFFECT.getKey(e.getEffect()).toString(),
+                e.getDuration(),e.getAmplifier(),e.isAmbient(),e.isVisible(),e.showIcon())).toList();
+    }
+    public boolean addEffect(UUID id,Effect effect) {
+        var p=player(id);
+        var type=BuiltInRegistries.MOB_EFFECT.getOptional(new ResourceLocation(effect.key())).orElseThrow();
+        return p.addEffect(new net.minecraft.world.effect.MobEffectInstance(type,effect.duration(),effect.amplifier(),
+                effect.ambient(),effect.particles(),effect.icon()));
+    }
+    public boolean removeEffect(UUID id,String key) {
+        return player(id).removeEffect(BuiltInRegistries.MOB_EFFECT.getOptional(new ResourceLocation(key)).orElseThrow());
+    }
+    public void operator(UUID id,boolean value) {
+        var profile=player(id).getGameProfile();
+        var list=server.getPlayerList();
+        if (list.isOp(profile)==value) return;
+        if (value) list.op(profile);
+        else list.deop(profile);
+    }
+    public int invulnerableTicks(UUID id) { return player(id).invulnerableTime; }
+    public void invulnerableTicks(UUID id,int ticks) { player(id).invulnerableTime=Math.max(0,ticks); }
+    public boolean hasPassengers(UUID id) { return player(id).isVehicle(); }
+    public boolean passenger(UUID id) { return player(id).isPassenger(); }
+    public boolean dismount(UUID id) {
+        var p=player(id);
+        if (!p.isPassenger()) return false;
+        p.stopRiding();
+        return !p.isPassenger();
+    }
+    private static EntityInfo snapshot(net.minecraft.world.entity.Entity entity) {
+        var d=entity.getDeltaMovement();
+        var location=new Position(key((ServerLevel)entity.level()),entity.getX(),entity.getY(),entity.getZ(),
+                entity.getYRot(),entity.getXRot());
+        var shooter=entity instanceof net.minecraft.world.entity.projectile.Projectile p ? p.getOwner() : null;
+        return new EntityInfo(entity.getUUID(),BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
+                entity.getId(),location,shooter==null ? null : shooter.getUUID(),d.x,d.y,d.z);
+    }
+    public EntityInfo vehicle(UUID id) {
+        var vehicle=player(id).getVehicle();
+        return vehicle==null ? null : snapshot(vehicle);
+    }
+    public boolean eject(UUID id) {
+        owner();
+        for (var world:server.getAllLevels()) {
+            var entity=world.getEntity(id);
+            if (entity!=null && entity.isVehicle()) { entity.ejectPassengers();return !entity.isVehicle(); }
+        }
+        return false;
+    }
+    public List<EntityInfo> projectiles(String world) {
+        owner();
+        return level(world).getEntities(net.minecraft.world.entity.EntityType.ENDER_PEARL,p->!p.isRemoved())
+                .stream().map(ForgeHost::snapshot).toList();
+    }
+    public float fallDistance(UUID id) { return player(id).fallDistance; }
+    public void fallDistance(UUID id,float distance) {
+        if (!Float.isFinite(distance)) throw new IllegalArgumentException("Non-finite fall distance");
+        player(id).fallDistance=distance;
+    }
+    public java.util.concurrent.CompletableFuture<Boolean> requestChunk(String world,int x,int z,boolean generate) {
+        owner();
+        var source=level(world).getChunkSource();
+        if (source.getChunkNow(x,z)!=null) return java.util.concurrent.CompletableFuture.completedFuture(true);
+        return source.getChunkFuture(x,z,net.minecraft.world.level.chunk.ChunkStatus.FULL,generate)
+                .thenApplyAsync(result->result.left().isPresent(),server);
+    }
+    public void compass(UUID id,Position p) {
+        var player=player(id);
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket(pos(p),p.yaw()));
+    }
     public void teleport(UUID id,Position p) {
         var world=level(p.world());
         if (!Double.isFinite(p.x()) || !Double.isFinite(p.y()) || !Double.isFinite(p.z()) ||

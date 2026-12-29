@@ -1,6 +1,12 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
+set "BRIDGE_SELECTION="
+if not "%~2"=="" goto failed
+if "%~1"=="--common" set "BRIDGE_SELECTION=--common"
+if "%~1"=="--essentials" set "BRIDGE_SELECTION=--essentials"
+if "%~1"=="--authme" set "BRIDGE_SELECTION=--authme"
+if not "%~1"=="" if not defined BRIDGE_SELECTION goto failed
 set "BRIDGE_JAVA=java"
 if defined JAVA_HOME set "BRIDGE_JAVA=%JAVA_HOME%\bin\java.exe"
 if defined JAVA17_HOME set "BRIDGE_JAVA=%JAVA17_HOME%\bin\java.exe"
@@ -20,7 +26,7 @@ if errorlevel 1 goto failed
 :verify
 "%BRIDGE_JAVA%" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar --verify
 if errorlevel 1 goto failed
-"%BRIDGE_JAVA%" -Dfile.encoding=UTF-8 -jar soil-plugins-installer.jar .
+"%BRIDGE_JAVA%" -Dfile.encoding=UTF-8 -jar soil-plugins-installer.jar %BRIDGE_SELECTION% .
 if errorlevel 1 goto failed
 echo Ready. Review eula.txt and server.properties before running start.bat.
 popd

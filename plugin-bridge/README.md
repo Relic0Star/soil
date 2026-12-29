@@ -1,14 +1,17 @@
-# Soil Plugin Bridge 0.1.1
+# Soil Plugin Bridge 0.1.2
 
 适用于 **Minecraft 1.20.1、Forge 47.4.32、JDK 17 专用服**。从空 Forge 安装开始。模组照常放在 `mods/`，兼容的 Bukkit、Spigot 和 Paper 插件放在 `plugins/`。此模块可选，默认不修改原版服务端文件、Forge 权限处理器或 RegionForge 的并行审查策略。
 
 **实验版，请在空服或存档副本验证后使用。** 现有实现覆盖一部分插件 API，仍有不支持的方法。不要仅凭启动成功判断领地、权限、经济、反作弊或物品保护是否生效。
 
+- [EssentialsX、AuthMe 与 CMILib](COMMON.md) 给出六插件和八插件预设、手动部署、重启验收及已知限制。CMI 本体尚未实测。
+- [0.1.2 离线报告](../docs/PLUGINS.html)展示各组合、两份全新账号库的 24 客户端响应与每轮 tick 样本。
+- [0.1.2 匿名实服记录](common-results.json)列出版本、构建摘要、重启、拒绝启动和并发客户端测试。
 - [权限和双向通信](INTEROP.md)介绍配置、调用示例、线程和失效规则。
 - [SoilWhere 示例](examples/where/README.md)包含能实际运行的命令插件和配套 Forge 模组，可用 `/soilwhere` 检查双向请求和撤权。
 - [SoilPlaceholders](examples/placeholders/README.md)让服主把指定的模组或插件权限显示为 `%soil_build%` 等占位符。
 - [SoilQuietStop](examples/quietstop/README.md) 给最后一批玩家离服后的权限更新留出处理时间，仅控制台可以启动或取消。
-- [实测记录](VALIDATION.md)和[玩家负载图表](../docs/PLAYERS.html)分别列出常用插件兼容情况与两台主机的 24 人、40 人测试。
+- [0.1.1 实测记录](VALIDATION.md)和[玩家负载图表](../docs/PLAYERS.html)分别列出常用插件兼容情况与两台主机的 24 人、40 人测试。
 
 - [构建和复测](TESTING.md)说明独立测试服、客户端回归和重启验证。
 - [第三方依赖](NOTICE.md)列出来源、安装范围和版本锁定方式。
@@ -17,7 +20,9 @@
 
 ## 安装
 
-如果已经取得 `Soil-1.20.1-0.5.7-plugins-0.1.1.zip`，请解压到空目录，查看 `INSTALL-PLUGINS.txt`，运行 `install-plugins.bat` 或 `sh install-plugins.sh`。两份脚本都需要 Java 17，按需设置 `JAVA17_HOME`。安装后直接从下文第 3 步开始。已有 Forge 服务端时只使用下面的独立安装器，不要将空服包覆盖到现有服务端。
+如果已经取得 `Soil-1.20.1-0.5.7-plugins-0.1.2.zip`，请解压到空目录，查看 `INSTALL-PLUGINS.txt`，运行 `install-plugins.bat` 或 `sh install-plugins.sh`。两份脚本都需要 Java 17，按需设置 `JAVA17_HOME`。安装后直接从下文第 3 步开始。已有 Forge 服务端时只使用下面的独立安装器，不要将空服包覆盖到现有服务端。
+
+需要常用插件时从解压目录执行 `install-plugins.bat --common` 或 `sh install-plugins.sh --common`。`--essentials` 只装六插件组合。`--authme` 只为已放入的受支持 AuthMe 版本准备专用依赖和桥接层。无参安装保持空服。完整版本和升级说明见[常用插件安装指南](COMMON.md)。
 
 若下载或安装中断，在原解压目录重新执行安装脚本。Java 无法下载 Mojang 服务端或映射文件时，安装器可改用系统 `curl` 请求相同的官方文件。两条路径均核验文件大小和 SHA-256。
 脚本会确认两份启动参数和 Forge 服务端 JAR 是否齐备，再核对运行库。遇到文件校验失败，应保留原文件排查，另选新目录重装。
@@ -44,11 +49,12 @@ java -jar plugin-bridge/build/soil-plugins-installer.jar /srv/minecraft
 ```text
 mods/
   regionforge-1.20.1-0.5.7.jar     使用 Soil 区域调度时安装
-  soil-plugins-1.20.1-0.1.1.jar    桥接模组
+  soil-plugins-1.20.1-0.1.2.jar    桥接模组
 soil-libs/                          安装器管理的运行库
 plugins/                            服主自行选择的可信插件
 config/
   soil-permissions.properties       可选的一对一权限映射
+  soil-plugin-nodes.txt             可选的运行时插件权限清单
 ```
 
 4. 按原来的 Forge 或 Soil 方式启动。首次启动仍由服主阅读并接受 [Minecraft EULA](https://aka.ms/MinecraftEULA)。客户端不需要安装桥接模块，其他 Forge 模组的客户端要求照旧。测试脚本使用的离线模式只用于回环地址上的一次性副本。
@@ -56,7 +62,7 @@ config/
 
 ## 选择权限行为
 
-不改设置时保留当前 Forge 处理器。Bukkit 可以查询注册过的无动态上下文布尔节点。插件描述文件里声明的合格权限会以 `soilplugins.bukkit.` 前缀注册到 Forge。若希望 LuckPerms、Bukkit 附件等还能控制普通模组已有的布尔权限，需要在停服后为该存档选择 `soilplugins:bridge`。请先看[冲突处理和配置示例](INTEROP.md)。一个存档同时只能选择一个 Forge 权限处理器。
+不改设置时保留当前 Forge 处理器。Bukkit 可以查询注册过的无动态上下文布尔节点。插件描述文件、命令权限及附加清单里声明的合格权限会以 `soilplugins.bukkit.` 前缀注册到 Forge。若希望 LuckPerms、Bukkit 附件等还能控制普通模组已有的布尔权限，需要在停服后为该存档选择 `soilplugins:bridge`。请先看[冲突处理和配置示例](INTEROP.md)。一个存档同时只能选择一个 Forge 权限处理器。
 
 ## 可选的 WorldEdit 支持
 
@@ -89,5 +95,4 @@ config/
 
 **关服时留意权限更新。** 40 人农场测试中，Forge 版 LuckPerms 曾在保存完成后报告工作线程超时。请先停止接入，待 `list` 确认无人后执行 `save-all flush`。若已选装 SoilQuietStop，确认保存完成后可用 `soilquietstop start`。等待期间可以 `soilquietstop cancel`，观察到新登录也会自动取消。它不会截获 `stop`，不替代备份和日志检查。
 
-撤回兼容层前，先停服
-并把曾改成 `soilplugins:bridge` 的存档权限配置恢复为此前的处理器。备份后移出 `mods/soil-plugins-*.jar`、`soil-libs/` 和依赖桥接 API 的模组。移除可选 JVM 开关，保留插件数据备份。原服务器和安装器都不会自动恢复世界数据。
+撤回兼容层前，先停服并确认替代认证方案已生效，再把曾改成 `soilplugins:bridge` 的存档权限配置恢复为此前的处理器。备份后移出 `mods/soil-plugins-*.jar`、`soil-libs/` 和依赖桥接 API 的模组。移除可选 JVM 开关，保留插件数据备份。原服务器和安装器都不会自动恢复世界数据。

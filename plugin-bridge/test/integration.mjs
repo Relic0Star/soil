@@ -127,6 +127,7 @@ async function main() {
     fs.writeFileSync(file(config),conf);
     fs.writeFileSync(file(aliases),'soil.mapped=soilcheck.granted\nsoil.missing=soilcheck.unknown\n');
     const args=['-Xms512m','-Xmx2304m','-XX:ActiveProcessorCount=5','-Duser.language=en','-Dfile.encoding=UTF-8',
+        '-Dluckperms.auto-install-translations=false',
         '@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+(process.platform==='win32'?'win_args.txt':'unix_args.txt'),'nogui'];
     if (mode==='worldedit'||mode==='extras') args.unshift('-Dworldedit.bukkit.adapter=dev.soil.worldedit.SoilAdapter');
     child=spawn(java,args,{cwd:dir,windowsHide:true,stdio:['pipe','pipe','pipe']});
@@ -313,6 +314,9 @@ async function main() {
             }
             say('execute if block 9 64 1 minecraft:glass if block 9 64 2 minecraft:glass run say SOIL_WORLDEDIT_OK');
             if (mode==='extras') {
+                await see('EssentialsX 2.20.1 adapter active');
+                say('soilhello checkEssentials');
+                await see('WITNESS Essentials running and alias expanded');
                 for (const cmd of ['essentials:balance','essentials:ping','essentials:me SoilAction']) await send(cmd);
                 await message('Balance: $');
                 await message('Pong!');
@@ -566,7 +570,7 @@ finally {
         assert.deepEqual(fs.existsSync(file(loginConfig))?fs.readFileSync(file(loginConfig)):undefined,previousLoginConfig);
     }
 }
-const bad=serverLog.split(/\r?\n/).filter(line=>/^SEVERE:|^Exception in thread|^Caused by:|\/ERROR\]|^java\..*(Error|Exception):/.test(line));
+const bad=serverLog.split(/\r?\n/).filter(line=>/Plugin async tasks still running after shutdown timeout|^SEVERE:|^Exception in thread|^Caused by:|\/ERROR\]|^java\..*(Error|Exception):/.test(line));
 if (!closed || !serverLog.includes('Soil plugin runtime closed') || !serverLog.includes('All dimensions are saved'))
     errors.push('missing clean shutdown');
 if (display && !serverLog.includes('Soil placeholders unregistered')) errors.push('expansion still registered');

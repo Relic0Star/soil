@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+if [ "$#" -gt 1 ]; then echo "Expected at most one plugin selection." >&2; exit 2; fi
+case "${1:-}" in
+    ""|--authme|--essentials|--common) ;;
+    *) echo "Usage: sh install-plugins.sh [--essentials|--common|--authme]" >&2; exit 2 ;;
+esac
 JAVA=java
 if [ -n "${JAVA17_HOME:-}" ]; then
     JAVA="$JAVA17_HOME/bin/java"
@@ -18,5 +23,5 @@ if [ ! -f "$FORGE/unix_args.txt" ] || [ ! -f "$FORGE/win_args.txt" ] ||
     "$JAVA" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar --install
 fi
 "$JAVA" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar --verify
-"$JAVA" -Dfile.encoding=UTF-8 -jar soil-plugins-installer.jar .
+"$JAVA" -Dfile.encoding=UTF-8 -jar soil-plugins-installer.jar "$@" .
 echo "Ready. Review eula.txt and server.properties before running sh start.sh."

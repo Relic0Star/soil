@@ -15,6 +15,8 @@ import org.bukkit.*;
 import org.bukkit.block.*;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
+import org.bukkit.configuration.file.YamlConfiguration;
+import net.md_5.bungee.api.chat.BaseComponent;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.Plugin;
@@ -23,15 +25,22 @@ import org.bukkit.plugin.Plugin;
 final class GameApi {
     final PluginRuntime runtime;
     final Metadata metadata;
+    TeamViews teams;
     final Host host;
     final Server server;
     final ServerInfo info;
     private final Map<UUID,SenderView> sessions=new ConcurrentHashMap<>();
+    // Forge adds a player to PlayerList before PlayerLoggedInEvent. During Bukkit's
+    // PlayerLoginEvent the candidate must not appear as an existing online session.
+    private final Set<UUID> pendingLogins=ConcurrentHashMap.newKeySet();
+    void entering(UUID id) { owner();pendingLogins.add(id); }
+    void admitted(UUID id) { owner();pendingLogins.remove(id); }
     private final OfflineDirectory profiles;
     private final Map<String,WorldView> dimensions=new LinkedHashMap<>();
     private volatile Map<String,World> worldIndex=Map.of();
     private volatile List<World> worldSnapshot=List.of();
     private final ArrayBlockingQueue<Runnable> outgoing=new ArrayBlockingQueue<>(4096);
+    private final Set<CompletableFuture<Chunk>> loading=new HashSet<>();
     private final TickRates rates=new TickRates();
     private final Registries registries;
     final PluginHelp help=new PluginHelp();
@@ -42,6 +51,23 @@ final class GameApi {
     private org.bukkit.plugin.SimplePluginManager manager;
     private UnsafeValues unsafe;
     private volatile boolean stopping;
+    // Compatibility views, never imported from a different server's YAML.
+    private final Server.Spigot spigot=new Server.Spigot() {
+        private final YamlConfiguration config=new YamlConfiguration();
+        private final YamlConfiguration bukkit=new YamlConfiguration();
+        private final YamlConfiguration paper=new YamlConfiguration();
+        {
+            config.set("settings.bungeecord",false);
+            paper.set("proxies.velocity.enabled",false);
+            paper.set("settings.velocity-support.enabled",false);
+        }
+        @Override public YamlConfiguration getConfig() { return config; }
+        @Override public YamlConfiguration getSpigotConfig() { return config; }
+        @Override public YamlConfiguration getBukkitConfig() { return bukkit; }
+        @Override public YamlConfiguration getPaperConfig() { return paper; }
+        @Override public void broadcast(BaseComponent message) { GameApi.this.broadcast(Messages.component(message),null); }
+        @Override public void broadcast(BaseComponent... message) { GameApi.this.broadcast(Messages.component(message),null); }
+    };
     GameApi(PluginRuntime runtime) {
         this.runtime=runtime;
         this.metadata=new Metadata(runtime);
@@ -55,6 +81,9 @@ final class GameApi {
         server=new dev.soil.runtime.v1_20_R1.ServerAdapter(this::serverCall);
     }
     void initialize() {
+        // Paper Criteria constants ask the initialized Bukkit server for their definition.
+        teams=new TeamViews(this);
+        Effects.initialize(host.effectTypes());
         runtime.commands=new PluginCommands(runtime,server);
         manager=new org.bukkit.plugin.SimplePluginManager(server,runtime.commands);
         manager.paperPluginManager=runtime;
@@ -65,9 +94,47 @@ final class GameApi {
         console=new SenderView(this,null,host::console);
     }
     void owner() { runtime.owner(); }
-    void stopping() { stopping=true; }
-    void clear() {
+    void stopping() {
         stopping=true;
+        synchronized(loading) {
+            for (var future:List.copyOf(loading)) future.cancel(false);
+            loading.clear();
+        }
+    }
+    CompletableFuture<Chunk> requestChunk(String world,int x,int z,boolean generate,Supplier<Chunk> result) {
+        if (x < -1875000 || x >= 1875000 || z < -1875000 || z >= 1875000)
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Chunk outside the world"));
+        var answer=new CompletableFuture<Chunk>();
+        synchronized(loading) {
+            if (stopping || loading.size()>=128)
+                return CompletableFuture.failedFuture(new RejectedExecutionException("Chunk request unavailable"));
+            loading.add(answer);
+        }
+        // Hold capacity until the actual native request settles. Cancelling the
+        // plugin's view cannot cancel a Forge chunk load that is already queued.
+        Runnable release=()->{ synchronized(loading) { loading.remove(answer); } };
+        try {
+            send(()->{
+                if (answer.isDone()) { release.run();return; }
+                try {
+                    host.requestChunk(world,x,z,generate).whenComplete((loaded,failure)->{
+                        release.run();
+                        if (answer.isDone()) return;
+                        try {
+                            owner();
+                            if (failure!=null) answer.completeExceptionally(failure);
+                            else if (loaded) answer.complete(result.get());
+                            else if (!generate) answer.complete(null);
+                            else answer.completeExceptionally(new IllegalStateException("Failed to load chunk"));
+                        } catch (Throwable t) { PluginAccess.fatal(t);answer.completeExceptionally(t); }
+                    });
+                } catch (Throwable t) { release.run();PluginAccess.fatal(t);answer.completeExceptionally(t); }
+            });
+        } catch (RuntimeException e) { release.run();answer.completeExceptionally(e); }
+        return answer;
+    }
+    void clear() {
+        stopping();
         for (UUID id:List.copyOf(sessions.keySet())) retire(id);
         if (console!=null) console.clear();
         worldIndex=Map.of();
@@ -110,6 +177,7 @@ final class GameApi {
         return new SenderView(this,null,from.output()).handle;
     }
     Player current(UUID id) {
+        if (pendingLogins.contains(id)) return null;
         var view=sessions.get(id);
         return view==null ? null : (Player)view.handle;
     }
@@ -133,16 +201,21 @@ final class GameApi {
         var view=sessions.get(id);
         return view==null ? Decision.UNSET : view.attachment(name);
     }
+    void loginSnapshot(Player player,boolean enable) {
+        var session=sessions.get(player.getUniqueId());
+        if (session!=null && session.handle==player) session.loginSnapshot(enable);
+    }
     void retire(UUID id) {
+        pendingLogins.remove(id);
         var view=sessions.remove(id);
         if (view!=null) { profiles.left(id);view.clear(); }
     }
     List<Player> players() {
-        if (!host.primary()) return sessions.values().stream().map(s->(Player)s.handle).toList();
-        return host.online().stream().map(this::player).filter(Objects::nonNull).toList();
+        var ids=host.primary() ? host.online().stream() : sessions.keySet().stream();
+        return ids.filter(id->!pendingLogins.contains(id)).map(this::player).filter(Objects::nonNull).toList();
     }
     private Player find(Object value,boolean partial) {
-        if (value instanceof UUID id) return player(id);
+        if (value instanceof UUID id) return pendingLogins.contains(id) ? null : player(id);
         String name=Descriptor.key((String)value);
         Player best=null;
         for (Player p:players()) {
@@ -177,6 +250,36 @@ final class GameApi {
             world=worldIndex.get(key);
         }
         return world;
+    }
+    org.bukkit.entity.Entity entity(EntityInfo view) {
+        if (view==null) return null;
+        if (view.key().equals("minecraft:player")) return current(view.id());
+        boolean pearl=view.key().equals("minecraft:ender_pearl");
+        Class<? extends org.bukkit.entity.Entity> type=pearl ? org.bukkit.entity.EnderPearl.class : org.bukkit.entity.Entity.class;
+        return PluginAccess.proxy(type,"SoilEntity{"+view.key()+" "+view.id()+"}",(target,m,a)->{
+            owner();
+            return switch (m.getName()) {
+                case "getUniqueId" -> view.id();
+                case "getEntityId" -> view.numericId();
+                case "getWorld" -> world(view.position().world());
+                case "getLocation" -> {
+                    Location loc=location(view.position());
+                    if (a.length==0) yield loc;
+                    if (a[0]==null) yield null;
+                    var dest=(Location)a[0];
+                    dest.setWorld(loc.getWorld());dest.setX(loc.getX());dest.setY(loc.getY());dest.setZ(loc.getZ());
+                    dest.setYaw(loc.getYaw());dest.setPitch(loc.getPitch());
+                    yield dest;
+                }
+                case "getShooter" -> view.shooter()==null ? null : current(view.shooter());
+                case "getVelocity" -> new org.bukkit.util.Vector(view.dx(),view.dy(),view.dz());
+                case "getType" -> Arrays.stream(org.bukkit.entity.EntityType.values())
+                        .filter(t->t!=org.bukkit.entity.EntityType.UNKNOWN && t.getKey().toString().equals(view.key()))
+                        .findFirst().orElse(org.bukkit.entity.EntityType.UNKNOWN);
+                case "eject" -> host.eject(view.id());
+                default -> PluginAccess.fallback(target,m,a);
+            };
+        });
     }
     Location location(Position p) {
         return new Location(Objects.requireNonNull(world(p.world()),p.world()),p.x(),p.y(),p.z(),p.yaw(),p.pitch());
@@ -221,6 +324,7 @@ final class GameApi {
         owner();
         if (line.startsWith("/")) line=line.substring(1);
         String label=line.split(" ",2)[0];
+        if (!runtime.mayExecute(sender,label)) return false;
         if (runtime.commands.getCommand(label)!=null || label.equalsIgnoreCase("soilplugins"))
             return runtime.commands.dispatch(sender,line);
         if (sender instanceof Player p) {
@@ -250,8 +354,11 @@ final class GameApi {
             case "getOnlineMode" -> info.online();
             case "isHardcore" -> info.hardcore();
             case "getDefaultGameMode" -> GameMode.valueOf(info.gameMode().toUpperCase(Locale.ROOT));
+            case "spigot" -> spigot;
             case "getPluginManager" -> manager==null ? runtime : manager;
             case "getServicesManager" -> runtime.services;
+            case "getScoreboardCriteria" -> TeamViews.criteria(this,(String)a[0]);
+            case "getScoreboardManager" -> teams.manager;
             case "getScheduler" -> runtime.scheduler;
             case "getGlobalRegionScheduler" -> runtime.scheduler.global;
             case "getAsyncScheduler" -> runtime.scheduler.async;

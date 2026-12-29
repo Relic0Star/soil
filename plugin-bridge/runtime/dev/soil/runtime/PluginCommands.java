@@ -88,6 +88,11 @@ final class PluginCommands extends SimpleCommandMap {
         commands.forEach((k,e)->{ if (e.owner.isEnabled()) result.add(k); });
         return Collections.unmodifiableSet(result);
     }
+    private static final Set<String> AUTH_COMMANDS=Set.of("login","register","email","captcha","totp","2fa");
+    boolean authenticationCommand(Plugin auth,String label) {
+        var e=commands.get(key(label));
+        return e!=null && e.owner==auth && AUTH_COMMANDS.contains(key(e.command.getName()));
+    }
     boolean allowed(CommandSender from,String label) {
         if (RESERVED.contains(key(label))) return from.hasPermission("soil.plugins");
         var e=commands.get(key(label));
@@ -95,7 +100,7 @@ final class PluginCommands extends SimpleCommandMap {
     }
     boolean execute(CommandSender from,String label,String[] args) {
         runtime.owner();
-        if (!allowed(from,label)) return false;
+        if (!runtime.mayExecute(from,label) || !allowed(from,label)) return false;
         if (RESERVED.contains(key(label))) {
             runtime.diagnostics(args).forEach(from::sendMessage);
             return true;
@@ -112,7 +117,7 @@ final class PluginCommands extends SimpleCommandMap {
     }
     List<String> complete(CommandSender from,String label,String[] args,Location pos) {
         runtime.owner();
-        if (!allowed(from,label)) return List.of();
+        if (!runtime.mayExecute(from,label) || !allowed(from,label)) return List.of();
         if (RESERVED.contains(key(label))) {
             if (args.length==1) return List.of("channels","nodes","permission").stream().filter(s->s.startsWith(key(args[0]))).toList();
             if ((args.length==2 && args[0].equalsIgnoreCase("nodes")) ||

@@ -81,6 +81,19 @@ lp user TestPlayer permission unset soilplugins.bukkit.myplugin.build
 
 若已映射到原生节点，应管理映射目标 `examplemod.build`。Bukkit 版和 Forge 版使用独立的数据与加载流程，安装器不会迁移用户或合并授权。试验中的 Vault 在只安装 Forge 版时显示 SuperPerms，经 Bukkit 查询读到 Forge 结果。不要据此假定 Vault 经济或 Bukkit 版 LuckPerms API 已经可用。
 
+### 7. 登记插件在运行时检查的节点
+
+Forge 在启动阶段收集权限。0.1.2 同时读取插件描述文件与命令声明，内置部分 EssentialsX 和 CMILib 节点（例如 `essentials.heal.cooldown.bypass`）。如果某条动态权限没有出现在 `soilplugins nodes`，可在停服后新建 `config/soil-plugin-nodes.txt`，每行填写插件名和一个完整节点，中间留空格。
+
+```text
+# 使用插件描述文件中的 name
+Essentials essentials.warps.market
+```
+
+插件名不区分大小写。节点使用小写字母、数字、下划线、短横线和点号，至少两段，最多 192 个字符。单个文件不超过 256 KiB。不接受通配符、同一插件的重复行、`bukkit.`、`soilplugins.` 前缀或 `soil.plugins`。格式错误会阻止初始化。仅已加载的声明者参与收集。清单只增加可查询的节点，不赋予玩家权限，也不会让插件凭空使用此权限。
+
+重启后检查 `soilplugins nodes`。在使用 Forge 版 LuckPerms 的存档可测试 `lp user TestPlayer permission set soilplugins.bukkit.essentials.balance true`，再将值改为 `false`。同时运行 `soilplugins permission TestPlayer essentials.balance` 并用该账号执行 `/balance`。切勿给玩家批量授予全部导出节点。
+
 ## 权限判定细节
 
 从 0.1.1 起，导出节点若同时有别名映射或同名的普通 Forge 布尔节点，其默认解析器也会检查该目标，缺失目标不会因插件默认权限或附件允许而放行。映射左侧不能覆盖 Forge 已注册的任何节点，包括整数和带动态参数的节点。
@@ -95,11 +108,11 @@ lp user TestPlayer permission unset soilplugins.bukkit.myplugin.build
 
 可先运行 [SoilWhere 1.0.0](examples/where/README.md)。它以 [Bukkit 命令](examples/where/plugin/WherePlugin.java)发起请求，在 [Forge 接收端](examples/where/mod/src/example/where/mod/WhereMod.java)反向确认会话并查权，完全通过同一进程内的 API 往返。完整构建会同时生成两份示例 JAR，空服不会自动启用。
 
-构建产物 `soil-plugin-api-1.20.1-0.1.1.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
+构建产物 `soil-plugin-api-1.20.1-0.1.2.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
 
 ```groovy
 dependencies {
-    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.1.jar')
+    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.2.jar')
 }
 ```
 

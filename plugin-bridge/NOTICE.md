@@ -2,6 +2,10 @@
 
 本目录提供 Soil 自有的桥接、构建和测试源码。源码、桥接安装器和开发 API 均不打包 Minecraft、Forge、Bukkit、Spigot、Paper、WorldEdit 或其他第三方插件的发行 JAR。相关项目保留各自的许可、商标和支持政策。兼容性记录只代表此版本的本地测试结果。
 
+可选安装器的 `--essentials` 和 `--common` 仅在服主选择后下载指定公开原件，清单见 [public-plugins.lock](public-plugins.lock)。常用插件的其他测试版本见 [test/common-plugins.json](test/common-plugins.json)。AuthMe 的运行库独立存放，两个版本分别见 [5.7.0 清单](runtime-resources/META-INF/soil-profiles/authme-5.7.0.lock)与 [6.1.0 Spigot Legacy 清单](runtime-resources/META-INF/soil-profiles/authme-6.1.0-spigot-legacy.lock)。每一条均列出文件名、摘要和下载地址。
+
+[EssentialsX 2.21.2](https://github.com/EssentialsX/Essentials/releases/tag/2.21.2)、[AuthMe](https://github.com/AuthMe/AuthMeReloaded) 和 [CMILib](https://www.zrips.net/cmilib/) 均由各自上游发行。CMILib 适配器及 EssentialsX 2.20.1 与 2.21.2 的兼容调整仅用于校验过的原件，不改变磁盘文件，不提供上游支持承诺。未打包、下载或测试付费 CMI 本体。
+
 | 输入 | 用途与来源 |
 | --- | --- |
 | [Forge 47.4.32](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) | 使用用户本地安装的 1.20.1 专用服务端、官方映射和 ForgeAutoRenamingTool，与主项目共用构建环境 |
@@ -11,4 +15,4 @@
 | [LuckPerms](https://github.com/LuckPerms/LuckPerms)（[Forge 5.4.102](https://modrinth.com/plugin/luckperms/version/AudvOzqV) 与 Bukkit 5.5.103 分开验证）、[Vault](https://github.com/MilkBowl/Vault)、[PlaceholderAPI](https://github.com/PlaceholderAPI/PlaceholderAPI)、[Player 扩展](https://api.extendedclip.com/expansions/player/)、[CustomJoinAndQuitMessages](https://modrinth.com/plugin/1ywOweL3)、[EssentialsX](https://github.com/EssentialsX/Essentials/releases/tag/2.20.1) | PlaceholderAPI 2.11.6 同时用于编译可选的 SoilPlaceholders，编译后依然独立安装。其余依赖按测试组合选择。原始文件地址与 SHA-256 见 [test/plugins.json](test/plugins.json) |
 | [minecraft-protocol](https://github.com/PrismarineJS/node-minecraft-protocol) | 仅用于隔离测试客户端。npm 依赖沿用 [主项目锁文件](../test/integration/package-lock.json) |
 
-目标服需要可用的依赖网络源或已核验的本地缓存。第三方插件首次启动可能自行下载运行库、进行更新检查或启用统计。桥接安装器只校验自己安装的运行库。测试脚本另校验所选插件的原始 JAR，无法代替对插件内部获取资源的审查。准备离线服时应先检查插件本身的要求。
+目标服需要可用的依赖网络源或已核验的本地缓存。第三方插件首次启动可能自行下载运行库、进行更新检查或启用统计。桥接安装器校验自己安装的运行库和预设插件。测试脚本另校验所选插件的原始 JAR，无法代替对插件内部获取资源的审查。准备离线服时应先检查插件本身的要求。

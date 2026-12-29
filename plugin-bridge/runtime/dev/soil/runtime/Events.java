@@ -50,9 +50,11 @@ abstract class Events extends Permissions implements PluginManager {
         list(type).register(new RegisteredListener(listener,executor,priority,p,ignoreCancelled));
     }
     static boolean listening(HandlerList list) { return list.getRegisteredListeners().length!=0; }
+    void beforeListeners(Event event) {}
     public final void callEvent(Event event) {
         if (event.isAsynchronous()==primary())
             throw new IllegalStateException(event.getEventName()+" fired on the wrong thread");
+        beforeListeners(event);
         for (var handler:event.getHandlers().getRegisteredListeners()) {
             Plugin p=handler.getPlugin();
             if (!p.isEnabled()) continue;

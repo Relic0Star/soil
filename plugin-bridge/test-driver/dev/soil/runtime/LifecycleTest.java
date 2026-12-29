@@ -26,9 +26,79 @@ final class LifecycleTest {
         try { loader.loadClass(name);return false; }
         catch(ClassNotFoundException expected) { return true; }
     }
+    // Isolate the dependency that may never start when pending tasks are cancelled.
+    // These are the two CompletableFuture waits in the release and dev update paths.
+    public static final class UpdateLookup implements java.util.function.BiFunction<CompletableFuture<String>,Boolean,String> {
+        public String apply(CompletableFuture<String> future,Boolean dev) {
+            return getVersionMessages(future,dev);
+        }
+        String getVersionMessages(CompletableFuture<String> future,boolean dev) {
+            if (dev) return future.join();
+            return future.join();
+        }
+    }
+    @SuppressWarnings("unchecked")
+    private static void checkUpdateShutdown(BridgeTest h,org.bukkit.plugin.Plugin owner) throws Exception {
+        var constructor=EssentialsAccess.class.getDeclaredConstructor(boolean.class);
+        constructor.setAccessible(true);
+        byte[] bytes;
+        try (var in=UpdateLookup.class.getResourceAsStream("LifecycleTest$UpdateLookup.class")) {
+            bytes=constructor.newInstance(false).adapt("com.earth2me.essentials.updatecheck.UpdateChecker",in.readAllBytes());
+        }
+        var type=new ClassLoader(LifecycleTest.class.getClassLoader()) {
+            Class<?> rewritten() { return defineClass(null,bytes,0,bytes.length); }
+        }.rewritten();
+        var lookup=(java.util.function.BiFunction<CompletableFuture<String>,Boolean,String>)type.getConstructor().newInstance();
+        h.require("current".equals(lookup.apply(CompletableFuture.completedFuture("current"),false)),"update response preserved");
+        var cause=new IOException("network error");
+        try {
+            lookup.apply(CompletableFuture.failedFuture(cause),true);
+            throw new AssertionError("failed update treated as success");
+        } catch (CompletionException e) { h.require(e.getCause()==cause,"preserve update failure"); }
+        var pending=new CompletableFuture<String>();
+        var started=new CountDownLatch(1);
+        var released=new CountDownLatch(1);
+        var problems=new ConcurrentLinkedQueue<String>();
+        var logger=new java.util.logging.Handler() {
+            public void publish(java.util.logging.LogRecord record) {
+                if (record.getLevel().intValue()>=java.util.logging.Level.WARNING.intValue()) problems.add(record.getMessage());
+            }
+            public void flush() {}
+            public void close() {}
+        };
+        var scheduler=new Scheduler();
+        PluginAccess.LOG.addHandler(logger);
+        try {
+            scheduler.enable(owner);
+            scheduler.runTaskAsynchronously(owner,()->{
+                started.countDown();
+                try { lookup.apply(pending,false); }
+                finally { released.countDown(); }
+            });
+            scheduler.heartbeat();
+            h.require(started.await(5,TimeUnit.SECONDS),"version check started");
+            scheduler.disable(owner);
+            scheduler.close();
+            h.require(released.getCount()==0 && scheduler.getActiveWorkers().isEmpty(),"no version wait left on shutdown");
+            h.require(!pending.isDone() && problems.isEmpty(),"shutdown did not fabricate an update or log an error "+problems);
+        } finally {
+            PluginAccess.LOG.removeHandler(logger);
+            pending.complete("cleanup");
+            scheduler.close();
+        }
+    }
     public static void main(String[] args) throws Exception {
         Path out=Path.of(args[0]),root=Files.createTempDirectory(out,"lifecycle-");
         var h=new BridgeTest(root);
+        h.require("<Nick> 100% & ok".equals(ChatEvents.format("<%1$s> 100%% %2$s","Nick","& ok")),"chat format");
+        h.require(ChatEvents.format("%999999999s %s","Nick","body")==null,"reject width");
+        h.require(EssentialsAccess.legacyMail(List.of("old","second")),"migrate text mail");
+        h.require(!EssentialsAccess.legacyMail(List.of(Map.of("message","new"))),"preserve structured mail");
+        h.require(!EssentialsAccess.legacyMail(List.of("old",Map.of("message","new"))),"no lossy mixed conversion");
+        h.require(!EssentialsAccess.legacyMail(List.of()) && !EssentialsAccess.legacyMail(null) &&
+                !EssentialsAccess.legacyMail("scalar"),"not a mailbox");
+        h.require(ChatEvents.format("%1$s","Nick","body")==null,"missing body");
+        h.require(ChatEvents.format("%2$s %2$s","Nick","body")==null,"repeated body");
         var dir=Files.createDirectory(root.resolve("graph"));
         jar(dir,"broken",false,"name: MissingFields\n");
         jar(dir,"dupkey",false,descriptor("First","name: Second\n"));
@@ -61,6 +131,28 @@ final class LifecycleTest {
                 names.indexOf("Provider")<names.indexOf("ApiClient"),"order and alias");
         h.require(names.equals(PluginGraph.resolve(dir,(a,b)->{}).stream().map(Descriptor::name).toList()),"stable order");
         h.require(!Files.exists(root.resolve("outside")),"descriptor cannot create directories");
+        Path custom=root.resolve("nodes.txt");
+        for (String invalid:List.of("Plugin a.*","Plugin soil.plugins","Plugin bukkit.foo","Plugin a.b\nplugin a.b",
+                "Plugin a.b more","no-node","Plugin soilplugins.bukkit.test")) {
+            Files.writeString(custom,invalid);
+            try { PermissionExports.read(custom);throw new AssertionError("bad export allowed"); }
+            catch (IOException expected) { h.require(expected.getMessage().contains("permission"),"invalid export"); }
+        }
+        Path login=Files.createDirectory(root.resolve("login"));
+        var provider=jar(login,"renamed",false,descriptor("AuthMe","libraries: [example:lib:1.0]\n"));
+        jar(login,"duplicate",false,descriptor("Other","provides: [AuthMe]\n"));
+        var detected=new java.util.concurrent.atomic.AtomicInteger();
+        var selected=PluginGraph.resolve(login,(a,b)->{},detected::incrementAndGet);
+        h.require(selected.isEmpty() && detected.get()==1,"conflict cannot remove login requirement");
+        try {
+            PluginLibraries.classPath(Descriptor.read(provider));
+            throw new AssertionError("untrusted dependency provider");
+        } catch (java.io.IOException expected) {
+            h.require(expected.getMessage().contains("Unrecognized AuthMe JAR"),"do not resolve arbitrary libraries");
+        }
+        Files.writeString(login.resolve("AuthMe-5.7.0.jar"),"incomplete");
+        PluginGraph.resolve(login,(a,b)->{},detected::incrementAndGet);
+        h.require(detected.get()==3,"damaged AuthMe provider requires login");
         Path plugins=Files.createDirectory(root.resolve("plugins"));
         for(String kind:List.of("bukkit","bootstrap","spigot","paper"))
             Files.copy(out.resolve("test-"+kind+".jar"),plugins.resolve(kind+".jar"));
@@ -74,6 +166,7 @@ final class LifecycleTest {
             var spigot=b.getPlugin("SoilSpigot");
             var paper=b.getPlugin("SoilPaper");
             h.require(boot.isEnabled() && welcome.isEnabled() && spigot.isEnabled() && paper.isEnabled(),"successfully bootstrapped");
+            checkUpdateShutdown(h,welcome);
             var worker=(ExecutorService)boot.getClass().getMethod("worker").invoke(boot);
             h.require(!worker.isShutdown(),"executor alive");
             var noImports=boot.getClass().getClassLoader();

@@ -12,11 +12,34 @@ final class WorldView {
     private final Level original;
     private final NamespacedKey key;
     final World handle;
+    private final WorldBorder border;
     WorldView(GameApi api,Level level) {
         this.api=api;
         this.original=level;
         key=Objects.requireNonNull(NamespacedKey.fromString(level.key()));
         handle=PluginAccess.proxy(World.class,"SoilWorld{"+level.key()+"}",this::call);
+        border=PluginAccess.proxy(WorldBorder.class,"SoilBorder{"+level.key()+"}",this::border);
+    }
+    private Object border(Object target,Method m,Object[] a) throws Throwable {
+        String name=m.getName();
+        if (name.equals("getWorld")) return handle;
+        api.owner();
+        if (name.equals("isInside") || name.equals("isInBounds")) {
+            var p=(Location)a[0];
+            return p.getWorld()==handle && api.host.insideBorder(api.position(p));
+        }
+        var b=api.host.border(original.key());
+        return switch (name) {
+            case "getCenter" -> new Location(handle,b.x(),0,b.z());
+            case "getSize" -> b.size();
+            case "getDamageBuffer" -> b.damageBuffer();
+            case "getDamageAmount" -> b.damageAmount();
+            case "getWarningTime" -> b.warningTime();
+            case "getWarningDistance" -> b.warningDistance();
+            case "getMaxSize" -> b.maxSize();
+            case "getMaxCenterCoordinate" -> b.maxCenter();
+            default -> PluginAccess.fallback(target,m,a);
+        };
     }
     private Level live() {
         api.owner();
@@ -52,16 +75,29 @@ final class WorldView {
                 return null;
             }
             case "getDifficulty": return Difficulty.valueOf(live().difficulty().toUpperCase(Locale.ROOT));
+            case "getWorldBorder": return border;
             case "getSpawnLocation": return api.location(live().spawn());
             case "getViewDistance": return api.info.view();
             case "getSimulationDistance": return api.info.simulation();
             case "getPlayers": case "audiences":
                 api.owner();
                 return api.players().stream().filter(p->p.getWorld()==handle).toList();
+            case "getEntitiesByClass": {
+                api.owner();
+                if (a[0]==org.bukkit.entity.EnderPearl.class)
+                    return api.host.projectiles(original.key()).stream().map(api::entity).toList();
+                if (a[0]==org.bukkit.entity.Player.class) return handle.getPlayers();
+                return PluginAccess.fallback(target,m,a);
+            }
             case "getBlockAt": {
                 api.owner();
                 if (a[0] instanceof Location pos) return block(pos.getBlockX(),pos.getBlockY(),pos.getBlockZ());
                 return block((int)a[0],(int)a[1],(int)a[2]);
+            }
+            case "getChunkAtAsync": {
+                if (m.isDefault()) return PluginAccess.fallback(target,m,a);
+                int x=(int)a[0],z=(int)a[1];
+                return api.requestChunk(original.key(),x,z,(boolean)a[2],()->chunk(x,z));
             }
             case "getChunkAt": case "isChunkLoaded": {
                 api.owner();

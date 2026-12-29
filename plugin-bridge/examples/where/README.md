@@ -1,6 +1,6 @@
 # SoilWhere 1.0.0 · 插件与 Forge 模组互通示例
 
-这是服务端用的两个独立组件。安装 [Soil 插件兼容层](https://github.com/Relic0Star/soil/tree/develop/plugin-bridge) 0.1.1 后再加这两个文件。适用于 Minecraft 1.20.1、Forge 47.4.32、Java 17。它们不会随空服安装。
+这是服务端用的两个独立组件。安装 [Soil 插件兼容层](https://github.com/Relic0Star/soil/tree/develop/plugin-bridge) 0.1.2 后再加这两个文件。适用于 Minecraft 1.20.1、Forge 47.4.32、Java 17。它们不会随空服安装。
 
 1. 先在测试副本停服。把 `soilwhere-mod.jar` 放进 `mods/`，把 `soilwhere-plugin.jar` 放进 `plugins/`。不要安装 `-dev.jar` 或 API JAR。
 2. 开服后在控制台执行 `soilplugins channels`。应当能找到 `mod:soilwhere/v1/position` 和 `plugin:soilwhere/v1/current`。
@@ -25,4 +25,4 @@ lp user TestPlayer permission unset soilwhere.position
 
 ## 从源码构建
 
-完整仓库内的目录是 `plugin-bridge/examples/where/`。按[构建步骤](https://github.com/Relic0Star/soil/blob/develop/plugin-bridge/TESTING.md)执行默认 `build`，在 `plugin-bridge/build/` 中取两份 JAR。示例压缩包中另附 `src/` 供阅读。若自行接入，插件和模组各自以 `compileOnly` 方式依赖 `soil-plugin-api-1.20.1-0.1.1.jar`，不要打入自己的 JAR。
+完整仓库内的目录是 `plugin-bridge/examples/where/`。按[构建步骤](https://github.com/Relic0Star/soil/blob/develop/plugin-bridge/TESTING.md)执行默认 `build`，在 `plugin-bridge/build/` 中取两份 JAR。示例压缩包中另附 `src/` 供阅读。若自行接入，插件和模组各自以 `compileOnly` 方式依赖 `soil-plugin-api-1.20.1-0.1.2.jar`，不要打入自己的 JAR。

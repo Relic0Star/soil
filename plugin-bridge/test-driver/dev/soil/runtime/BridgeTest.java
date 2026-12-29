@@ -28,6 +28,27 @@ class BridgeTest implements Host {
         if (!id.equals(user)) return null;
         return new User(id,"SoilTester",false,new Position("minecraft:overworld",0,70,0,0,0),19,0,20,20,"survival","127.0.0.1");
     }
+    private final List<CompletableFuture<Boolean>> delayed=new ArrayList<>();
+    public TeamInfo team(String name,boolean entry) {
+        if (!primary()) throw new AssertionError("off-thread scoreboard");
+        if (!name.equals(entry?"SoilTester":"SoilTeam")) return null;
+        return new TeamInfo("SoilTeam","\"Team\"","\"[Soil]\"","\"!\"","gold",Set.of("SoilTester"));
+    }
+    public CompletableFuture<Boolean> requestChunk(String world,int x,int z,boolean generate) {
+        if (x==32) {
+            var future=new CompletableFuture<Boolean>();
+            delayed.add(future);
+            return future;
+        }
+        require(primary(),"chunk request on owner");
+        return CompletableFuture.completedFuture(generate || x==0);
+    }
+    public boolean playedBefore(UUID id) {
+        if (!primary()) throw new AssertionError("off-thread player data");
+        return user.equals(id);
+    }
+    public Border border(String world) { return new Border(3.5,8,20,5,0.2,15,5,59999968,29999984); }
+    public boolean insideBorder(Position p) { return Math.abs(p.x()-3.5)<10 && Math.abs(p.z()-8)<10; }
     public List<Level> levels() {
         return List.of(new Level("minecraft:overworld","world",level,10,10,1,-64,320,user(user).position(),"normal"));
     }
@@ -82,6 +103,23 @@ class BridgeTest implements Host {
             require(labels.containsAll(Set.of("soilhello","shellotest","soilspigot","soiladmincheck")),"labels "+labels);
             var player=Bukkit.getPlayer(user);
             require(player!=null && player==Bukkit.getPlayerExact("SoilTester"),"canonical player");
+            require(!Bukkit.spigot().getConfig().getBoolean("settings.bungeecord",true),"direct Spigot connection");
+            var world=player.getWorld();
+            var board=player.getScoreboard();
+            require(board==Bukkit.getScoreboardManager().getMainScoreboard() && board.getTeam("missing")==null,"native scoreboard");
+            var team=board.getPlayerTeam(player);
+            require(team.getName().equals("SoilTeam") && team.hasEntry(player.getName()) &&
+                    team.getColor()==ChatColor.GOLD && team.getPrefix().equals("[Soil]") &&
+                    team.getSuffix().equals("!") && team.getSize()==1,"team formatting");
+            require(bridge.declaredPermissions().contains("test.declared") && !bridge.declaredPermissions().contains("absent.node"),
+                    "only loaded plugin nodes are exported");
+            require(!player.hasPermission("test.declared"),"declarations do not grant permissions");
+            var border=world.getWorldBorder();
+            require(world.getChunkAtAsync(0,0).join().getX()==0 && world.getChunkAtAsync(4,4,false).join()==null,"chunk results");
+            require(world.getChunkAtAsync(Integer.MAX_VALUE,0).isCompletedExceptionally(),"reject illegal chunk");
+            require(border.getCenter().getWorld()==world && border.getSize()==20 && border.getCenter().getX()==3.5,"world border");
+            require(border.isInside(border.getCenter()) && !border.isInside(border.getCenter().add(20,0,0)),"inside border");
+            require(CompletableFuture.supplyAsync(player::hasPlayedBefore).get(2,TimeUnit.SECONDS),"login history snapshot");
             var sender=new Sender(user, messages::add,false);
             var console=new Sender(null,messages::add,true);
             bridge.joined(user);
@@ -115,9 +153,17 @@ class BridgeTest implements Host {
             });
             for (int i=0; !result.isDone()&&i<200; i++) { cycle(bridge); Thread.sleep(2); }
             require(result.get(1,TimeUnit.SECONDS),"async world access blocked");
+            for (int i=0;i<128;i++) world.getChunkAtAsync(32,i).cancel(false);
+            require(delayed.size()==128 && world.getChunkAtAsync(32,128).isCompletedExceptionally(),
+                    "a cancelled caller cannot exceed the in-flight native chunk limit");
+            delayed.get(0).complete(true);
+            var outstanding=world.getChunkAtAsync(32,129);
+            require(!outstanding.isDone() && delayed.size()==129,"account for native completion");
             bridge.quit(user);
             require(has("WITNESS quit SoilTester"),"player quit");
             bridge.close();
+            require(outstanding.isCancelled(),"shutdown cancels outstanding chunk futures");
+            delayed.forEach(f->f.complete(true));
             require(has("WITNESS disable") && Bukkit.getScheduler().getPendingTasks().isEmpty(),"shutdown");
         } finally {
             bridge.close();
@@ -129,6 +175,8 @@ class BridgeTest implements Host {
         var out=Path.of(args[0]);
         var dir=Files.createTempDirectory(out,"test-server-");
         Files.createDirectory(dir.resolve("plugins"));
+        Files.createDirectory(dir.resolve("config"));
+        Files.writeString(dir.resolve("config/soil-plugin-nodes.txt"),"SoilWelcome test.declared\nAbsent absent.node\n");
         for (var name:List.of("bukkit","spigot","paper","broken"))
             Files.copy(out.resolve("test-"+name+".jar"),dir.resolve("plugins/"+name+".jar"));
         new BridgeTest(dir).run();

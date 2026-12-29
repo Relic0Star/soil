@@ -8,7 +8,7 @@ import java.util.stream.*;
 public final class BridgeBuild {
     private static final Path DIR = Path.of("plugin-bridge");
     private static final Path OUTPUT = DIR.resolve("build").toAbsolutePath();
-    private static final String RELEASE = "1.20.1-0.1.1";
+    private static final String RELEASE = "1.20.1-0.1.2";
     private static final String RUNTIME = "soil-runtime-" + RELEASE + ".jar";
     private static final String MOD = "soil-plugins-" + RELEASE + ".jar";
     private static final Path CACHE = DIR.resolve("downloads");
@@ -125,6 +125,53 @@ public final class BridgeBuild {
             Files.copy(source,dest);
         }
     }
+    /** Only the member names used by the audited 1.20.1 reflection paths.
+     * Derive their SRG targets from the same local Forge installation as the mod. */
+    private static void cmiAdapter(Path runtime,List<Path> api) throws Exception {
+        var dir=runtime.resolve("META-INF/soil-adapters/cmilib");
+        Files.createDirectories(dir);
+        var merged=Build.libs.resolve("de/oceanlabs/mcp/mcp_config/"+Build.MCP+"/mcp_config-"+Build.MCP+"-mappings-merged.txt");
+        var types=Set.of("server.network.ServerGamePacketListenerImpl","server.MinecraftServer","server.ServerAdvancementManager",
+                "server.level.ServerPlayer","nbt.CompoundTag","nbt.ListTag","nbt.StringTag","nbt.Tag","nbt.TagParser",
+                "network.chat.Component$Serializer","world.item.ItemStack","world.item.Item","locale.Language",
+                "world.entity.Entity","world.entity.LivingEntity","server.level.ServerLevel","world.level.Level",
+                "resources.ResourceLocation","network.chat.Component","world.inventory.AbstractContainerMenu");
+        var entries=new TreeSet<String>();
+        String owner=null;
+        try (var lines=Files.newBufferedReader(merged)) {
+            String line;
+            while ((line=lines.readLine())!=null) {
+                if (line.isEmpty() || line.startsWith("tsrg2 ")) continue;
+                if (!line.startsWith("\t")) {
+                    String name=line.substring(line.indexOf(' ')+1).replace('/','.');
+                    owner=name.startsWith("net.minecraft.") && types.contains(name.substring("net.minecraft.".length())) ? name : null;
+                } else if (owner!=null && !line.startsWith("\t\t")) {
+                    var fields=line.trim().split(" ");
+                    String key=fields[0],target=fields[fields.length-1];
+                    if (key.matches("[a-zA-Z_]{1,3}") && target.matches("[mf]_[0-9]+_")) entries.add(owner+" "+key+" "+target);
+                }
+            }
+        }
+        if (!entries.contains("net.minecraft.server.MinecraftServer az m_129889_") ||
+                !entries.contains("net.minecraft.server.level.ServerPlayer c f_8906_"))
+            throw new IOException("Unsupported CMILib member map");
+        Files.writeString(dir.resolve("members.txt"),String.join("\n",entries)+"\n");
+        var classes=classes("cmilib");
+        var cp=Build.classpath();
+        cp.addAll(api);
+        cp.add(runtime);
+        Build.compile(Build.files(DIR.resolve("adapters/cmilib"),".java"),classes,cp);
+        var input=Build.BUILD.resolve("soil-cmilib-dev.jar");
+        var output=Build.BUILD.resolve("soil-cmilib.jar");
+        Build.jar(input,classes);
+        Build.tool("soil-cmilib-remap","-jar",Build.renamer.toString(),"--input",input.toString(),"--output",
+                output.toString(),"--names",Build.MAP.toString(),"--reverse","--lib",Build.GAME.toString(),
+                "--lib",Build.universal.toString(),"--threads","2");
+        String binding="dev/soil/runtime/CmiNative.class";
+        try (var jar=new JarFile(output.toFile());var in=jar.getInputStream(jar.getJarEntry(binding))) {
+            Files.copy(in,runtime.resolve(binding));
+        }
+    }
     private static void runtime() throws Exception {
         var contract=classes("contract");
         var cp = new ArrayList<>(libs);
@@ -135,6 +182,7 @@ public final class BridgeBuild {
         sources.add(adapter(cp,true));
         Build.compile(sources,runtime,cp);
         worldEditAdapter(runtime,cp);
+        cmiAdapter(runtime,cp);
         var resources=DIR.resolve("runtime-resources");
         if (Files.isDirectory(resources)) Build.jar(OUTPUT.resolve(RUNTIME),resources,runtime);
         else Build.jar(OUTPUT.resolve(RUNTIME),runtime);
@@ -259,6 +307,12 @@ public final class BridgeBuild {
         var output=classes("install");
         Build.compile(List.of(DIR.resolve("Install.java")),output,List.of());
         Files.copy(DIR.resolve("dependencies.lock"),output.resolve("dependencies.lock"));
+        Files.copy(DIR.resolve("public-plugins.lock"),output.resolve("public-plugins.lock"));
+        var profileDir=Path.of("META-INF/soil-profiles");
+        Files.createDirectories(output.resolve(profileDir));
+        try (var files=Files.list(DIR.resolve("runtime-resources").resolve(profileDir))) {
+            for (var entry:files.toList()) Files.copy(entry,output.resolve(profileDir).resolve(entry.getFileName()));
+        }
         Files.createDirectories(output.resolve("payload"));
         var sums=new StringBuilder();
         for (String name:List.of(RUNTIME,MOD)) {

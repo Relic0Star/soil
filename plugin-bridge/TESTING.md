@@ -23,6 +23,75 @@ npm ci --prefix test/integration --ignore-scripts
 - `QuietPeriodTest` 验证 SoilQuietStop 的两个等待条件、撤销、重复操作和停用清理。
 - `test/installer.mjs` 在构建目录内创建临时安装布局，验证运行库、幂等安装、冲突处理与原文件保留。
 
+## 0.1.2 常用插件复测
+
+只读检查可以在源码根目录直接执行 `node plugin-bridge/test/common-report.mjs --check`。完成前述构建后加 `--build`，将 15 份本机构建产物逐一与[匿名结果](common-results.json)的 SHA-256 比较。两个 CMILib 测试插件由准备脚本使用对应版本编译，完整的本地实服检查还会核对它们。`node plugin-bridge/test/bundle.mjs --check --historical` 可单独复核 0.1.1 的旧示例记录。
+
+使用 `node tools/PluginReport.mjs --check` 可复算[离线实服报告](../docs/PLUGINS.html)中的延迟分位数、tick 明细和功能检查数量。更新正式实测记录后先执行 `node tools/PluginReport.mjs --write`，再重复校验。
+
+单独复现八插件组合时，在已完成构建、安装协议客户端依赖的仓库根目录执行以下操作。`$forge` 必须是配套的空 Forge 专用服，测试目录必须从未使用。
+
+```powershell
+node plugin-bridge/test/prepare.mjs $forge .work/check-full full-stack
+# 阅读并同意 Minecraft EULA 后，仅在这份测试目录中自行确认
+node plugin-bridge/test/common.mjs .work/check-full full-stack
+```
+
+| 测试名 | 内容 |
+|---|---|
+| `essentials`、`essentials-chat`、`essentials-forge` | 分别检查基础命令、聊天格式与记分板、Forge 版 LuckPerms 对插件节点的授权和撤权 |
+| `essentials-play` | 用默认新手工具包、授权、冷却及重启存档核对物品数量。另测游戏模式、行走速度、禁言与离线邮件 |
+| `authme`、`authme-legacy` | 分开测试 AuthMe 5.7.0 与 6.1.0 Spigot Legacy 的注册、重连、登录状态和 SQLite 重启读取 |
+| `cmilib`、`cmilib-1596` | 分开使用 1.6.1.6 和 1.5.9.6 运行独立 API 消费插件 |
+| `common-stack`、`full-stack` | 七插件组合和加入 EssentialsXChat 的八插件预设 |
+| `full-forge` | 在 Forge 版 LuckPerms 下让一个已登录玩家与一个待登录玩家共存，验证注册与登录简写、飞行权限隔离及解锁后转账、私信、传送与聊天 |
+| `full-utility` | 使用八插件预设、Bukkit 版 LuckPerms 和锁定的 Clumps、FerriteCore、Jade、ModernFix。首启及重启都要看到四个模组处于严格的维度保护范围，并完成双人认证隔离、权限、传送与转账检查。首次登录后更改测试口令，退出登录、重连和重启后均使用新口令 |
+| `authme-negative` | 用 `authme` 准备新目录。缺少或重复插件、删减或更改依赖以及额外依赖分别触发一次失败，逐次检查指定原因并恢复原件 |
+| `common-24`、`common-24-repeat` | 分别用 `full-stack` 准备新目录。每个新数据库执行 24 个独立账号注册和重启后登录，每次都验证背包、余额、移动、聊天与命令 |
+
+最后两行中的测试仅在准备时换用表内指定的名称。其余组合的准备和运行使用相同测试名。每次都需要新目录。不要复制任何现实账号、口令、数据库或世界。
+
+### 工具包与离线邮件
+
+`essentials-play` 用两名非 OP 测试玩家，核对初次加入时的工具、无权限领取、授权领取、冷却和重启后的真实物品数量。测试还从服务端读取 `playerGameType` 与 `abilities.walkSpeed`，并用第二名玩家检查禁言和解除禁言时的实际消息投递。
+
+收件人离线后，发件人用 `/mail send` 发送一封邮件。首次停服后，脚本确认收件人的 `userdata` 中存在插件自行保存的新版邮件，并只给另一名测试玩家写入一条旧格式文本。重启后两人分别执行 `/mail read`。再次停服后，脚本确认旧文本已迁移，并验证收件人用 `/mail clear` 删除的邮件没有重新出现。
+
+### 简体中文附加检查
+
+按 [简体中文设置](COMMON.md#启用简体中文) 另建八插件测试服。为排除系统语言影响，测试 JVM 保留 `-Duser.language=en`。在插件自行取得简体中文语言文件后，将 CMILib 的 `LanguageDownload` 设为 `false`，使用已有文件。首次加入的非 OP 测试玩家先确认 `/list` 受限，随后注册并检查中文注册和登录提示。授予 `essentials.ping`，检查 `/essentials:ping` 的回复。执行 `/logout` 后，同一命令应再次被拦截。使用 `/l` 登录并再次检查回复。
+
+控制台执行 `cmil help` 和 `cmil reload`，分别检查中文子命令说明与重载回执。正常保存并重启，改用已注册账号登录，重复普通指令、登出与重新登录测试。此项使用 CMILib 动态下载的语言文件，单独记录，不纳入固定摘要或主矩阵。
+
+### 关服时的版本查询
+
+EssentialsX 的[版本检查](https://github.com/EssentialsX/Essentials/blob/2.21.2/Essentials/src/main/java/com/earth2me/essentials/updatecheck/UpdateChecker.java)会等待另一个异步任务返回。如果服务端在这个任务执行前关闭，调度器会撤销排队任务。原来的等待不会响应中断，导致工作池退出超时。两个锁定版本现在保留上游查询、结果与异常，在工作池关闭时允许中断等待。
+
+`LifecycleTest` 让一个永远没有返回值的请求占用真实调度器，检查停用与关闭后没有残留工作线程、伪造结果或超时日志。另测正常结果和失败原因。常用插件及基础回归都将异步任务关服超时列为失败条件。
+
+复测快速关服时，另解压一份新空服，按 [COMMON.md](COMMON.md) 安装 `--common`。保留正版验证和插件默认配置。可给该副本临时添加 `-Dluckperms.auto-install-translations=false`，单独排除首次翻译下载的影响。启动后在确认八插件启用并出现版本查询提示时执行 `stop`，检查插件工作池、世界保存和进程正常退出，复核 `plugins/Essentials/config.yml` 中 `update-check` 仍为 `true`。移除 JVM 参数，再用默认设置复测。
+
+### 同时注册的修复
+
+旧构建中，4 个新账号同时发送注册命令时，连续两次出现 3 个成功、1 个超时。失败账号不同，控制台都出现 `InjectorException` 和重复创建 `PasswordRegisterExecutor` 的记录。AuthMe 在[异步注册流程](https://github.com/AuthMe/AuthMeReloaded/blob/5.7.0/src/main/java/fr/xephi/authme/process/register/AsyncRegister.java)首次取用注册服务时发生竞争。
+
+在已锁定的两个构件中，桥接层在 AuthMe 启用后、开放玩家登录前，由服务器线程通过插件自己的依赖注入器一次性取得四个注册服务。实际认证、账号写入和异步任务仍由 AuthMe 执行，测试不重新发送失败的注册指令，也不把同批账号的注册串行化。此适配依赖两个已核对版本的内部字段，升级 AuthMe 之前需重新验证。
+
+### 完整实服复测
+
+```powershell
+node plugin-bridge/test/common-suite.mjs --prepare .work/compat-012 $forge
+# 所有副本仍为 eula=false。自行阅读并同意 EULA 后，分别确认后再运行
+node plugin-bridge/test/common-suite.mjs --run .work/compat-012
+node plugin-bridge/test/common-report.mjs --inspect .work/compat-012
+```
+
+准备阶段会建立 27 个独立副本并占用数 GiB。首次运行需要可访问上游公开文件。可在 `$forge` 后提供已校验的完整缓存，包含插件和 AuthMe 对应私有依赖。基础桥接库由构建阶段下载到 `plugin-bridge/downloads/`。缓存完整时还可执行 `node plugin-bridge/test/installer.mjs --authme`，离线检查两个版本的认证依赖、两个安装预设、重复安装、混装冲突和原件保护。`--inspect` 核对各副本的结果与本机构建摘要，单独校验耗时样本，允许不同机器和测试轮次的测量值变化。仅维护者更新已复核的实测记录时使用 `--record`。
+
+测试服务端只在回环地址临时使用离线协议。两轮之间沿用同一存档和数据库。测试 Java 进程临时传入 `-Dluckperms.auto-install-translations=false`，避免为每个新副本重复请求整套翻译包。此参数不写入交付包。AuthMe 测试副本关闭地理位置查询，多客户端副本只为本地同地址的测试账号调整注册数量。CMILib 测试副本采用英文并关闭自动语言下载与更新。常用插件组保留并按完整文本逐次核对 EssentialsX 对混合平台的警告，额外异常仍会失败。旧 `extras` 控制组保留严格的非零退出，并检查只有该已知警告、游戏正常关闭且命令与别名检查通过。
+
+`common-24` 使用 4 个 JVM 可见处理器、最高 1850 MiB 堆、超平坦世界、视距与模拟距离 4。每批 4 个协议客户端，先完成 24 个账号的登录，再用 12 对独立账号转账。每轮各有六次采样，每次间隔至少 105 个游戏 tick，记录最近 100 和 1200 tick 窗口。长窗口含登录阶段且可能相互重叠。每个客户端在每个采样周期移动一次、接收一次广播、查询一次余额并执行两次 `/essentials:ping`。响应耗时从客户端发出指令到收到对应消息，认证时间不含建连和分批等待。匿名结果中的耗时按数值排序，p95 取第 `ceil(0.95 × 样本数)` 项。测试没有模拟持续区块生成、大型机器、生产存档或真实网络抖动。
+
 ## 实服测试
 
 ```powershell
@@ -48,7 +117,7 @@ node plugin-bridge/test/integration.mjs .work/soil-regional regional first
 | `forgeperms` | `forgeperms` | 使用 Forge 版 LuckPerms 5.4.102 和它的权限处理器，Vault 选择 SuperPerms，不装 Bukkit 版 LuckPerms |
 | `guard` | `luckperms` | 以上插件加 Clumps、FerriteCore、Jade 和 ModernFix |
 | `worldedit` | `worldedit` | 加载指定 WorldEdit 适配器，修改、撤销、检查 NBT 和掉落物 |
-| `extras` | `extras` | 额外加入 EssentialsX。保留所有异常行，当前应以非零状态退出 |
+| `extras` | `extras` | 额外加入 EssentialsX 2.20.1。严格检查保留平台警告，当前应以非零状态退出 |
 | `mixed` | `test/mixed.mjs` | 需模组客户端的服务端组合。仅测试两轮独立启动、存档和重启，不模拟客户端登录 |
 
 例如使用 8 个真实模组和 5 个常用插件验证存档。准备后同样要在该副本内确认 EULA。

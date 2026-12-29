@@ -1,0 +1,207 @@
+// Render only validated, anonymous measurements. No script or network calls in the report.
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {quantiles} from '../plugin-bridge/test/common-load.mjs';
+
+const root=new URL('../',import.meta.url);
+const file=key=>new URL(key,root);
+const [action='--check',...extra]=process.argv.slice(2);
+assert.ok(!extra.length && ['--check','--write'].includes(action),'Use --check or --write');
+const validation=spawnSync(process.execPath,[fileURLToPath(file('plugin-bridge/test/common-report.mjs')),'--check'],
+    {encoding:'utf8',windowsHide:true});
+assert.equal(validation.status,0,validation.stderr || 'Plugin test evidence failed validation');
+const evidence=JSON.parse(readFileSync(file('plugin-bridge/common-results.json'),'utf8'));
+const target=file('docs/PLUGINS.html');
+const installer=evidence.sha256['soil-plugins-installer.jar'];
+const core=evidence.sha256['regionforge-1.20.1-'+evidence.regionForge+'.jar'];
+const starts=evidence.profiles.flatMap(row=>row.starts);
+const sum=(rows,read)=>rows.reduce((total,row)=>total+read(row),0);
+const fixed=n=>n.toFixed(2);
+const min=arr=>Math.min(...arr);
+const max=arr=>Math.max(...arr);
+const trials=evidence.crowd.flatMap(({load},i)=>load.map(p=>({
+    ...p,group:String.fromCharCode(65+i),stage:p.restart?'重启登录':'首次注册',
+    auth:quantiles(p.authentication),cmd:quantiles(p.commands),ticks:p.windows.map(w=>w.rows[0])
+})));
+const rows=trials.flatMap(p=>p.ticks);
+const lowest=min(rows.map(t=>t.tps));
+const largest=max(rows.map(t=>t.workP95));
+const accounts=sum(trials.filter(p=>!p.restart),p=>p.sessions);
+const rejected=evidence.authFailures.rejected.length;
+const failed=evidence.regressions.filter(p=>!p.strictPass);
+assert.equal(failed.length,1);
+assert.equal(failed[0].fixture,'extras');
+
+const metrics=[
+    {id:'auth',name:'注册与登录',description:'从发送注册或登录指令到客户端收到成功提示。每轮 24 个样本，不含建立连接和等待上一批玩家的时间。'},
+    {id:'cmd',name:'日常命令',description:'从发送指令到收到对应回复。每轮 432 个样本，包含 288 次 ping 和 144 次余额查询。'}
+];
+function chart(metric) {
+    const values=trials.map(p=>p[metric.id][1]);
+    const peak=max(values),step=peak>100?50:peak>30?10:peak>12?5:2;
+    const scale=Math.ceil(peak/step)*step;
+    const labels=Array.from({length:5},(_,i)=>`<span>${Number((scale*i/4).toFixed(2))}</span>`).join('');
+    const bars=trials.map((p,i)=>{
+        const value=values[i];
+        return `<div class="bar${value===peak?' peak':''}"><div class="name">${p.group} · ${p.stage}</div>
+<div class="track"><div class="fill" style="width:${(100*value/scale).toFixed(5)}%" aria-hidden="true"></div>
+<span class="value" style="left:${(100*value/scale).toFixed(5)}%">${value} ms</span></div></div>`;
+    }).join('\n');
+    return `<figure data-picture class="chart ${metric.id}" aria-labelledby="heading-${metric.id}" data-limit="${scale}">
+<figcaption id="heading-${metric.id}">${metric.name}的 p95 为 <strong>${min(values)}–${peak} ms</strong></figcaption>
+<p class="caption">${metric.description}</p>
+<div class="bars">${bars}<div class="axis" aria-hidden="true">${labels}</div></div>
+<p class="caption">横轴从 0 开始，单位为毫秒。深色标出最高的 p95，数值相同的轮次一并标出。每轮的 p95 取排序后第 ⌈95% × 样本数⌉ 个值。</p>
+</figure>`;
+}
+const sections=trials.map(p=>{
+    const detail=p.ticks.map((row,index)=>`<tr><th scope="row">${index+1}</th><td>${fixed(row.tps)}</td><td>${fixed(row.workMs)}</td><td>${fixed(row.workP95)}</td><td>${fixed(row.workMax)}</td><td>${fixed(row.intervalMax)}</td></tr>`).join('');
+    const join=p.joinHealth[0],worst=max(p.ticks.map(t=>t.workP95));
+    return `<details class="sample"><summary>${p.group} · ${p.stage} <span>最低 ${fixed(min(p.ticks.map(r=>r.tps)))} TPS · 工作耗时 p95 最高 ${fixed(worst)} ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 ${fixed(join.tps)} TPS，最长 tick 间隔 ${fixed(join.intervalMax)} ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody>${detail}</tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 ${p.auth.join(' / ')} ms。命令响应为 ${p.cmd.join(' / ')} ms。${p.balancesVerified} 个余额、${p.movementChecks} 次移动和 ${p.messagesReceived} 份聊天投递均已核对。</p>
+</details>`;
+}).join('\n');
+const profiles=new Map([
+    ['essentials','EssentialsX 与 Spawn'],
+    ['essentials-chat','EssentialsXChat 与记分板'],
+    ['essentials-play','工具包、禁言与离线邮件'],
+    ['essentials-forge','EssentialsX 与 Forge 权限'],
+    ['authme','AuthMe 5.7.0'],
+    ['authme-legacy','AuthMe 6.1.0 Spigot Legacy'],
+    ['cmilib','CMILib 1.6.1.6'],
+    ['cmilib-1596','CMILib 1.5.9.6'],
+    ['common-stack','七插件组合'],
+    ['full-stack','八插件预设'],
+    ['full-forge','Forge 权限与双人认证隔离'],
+    ['full-utility','八插件与四个 Forge 模组']
+]);
+const matrix=evidence.profiles.map(p=>{
+    assert.ok(profiles.has(p.mode));
+    return `<tr><th scope="row">${profiles.get(p.mode)}</th>${p.starts.map(s=>`<td>${s.checks.length}</td>`).join('')}<td>${sum(p.starts,s=>s.platformWarnings)}</td></tr>`;
+}).join('');
+const totalRows=sum(starts,s=>s.checks.length);
+const doc=`<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Soil · 常用插件实测 ${evidence.pluginBridge}</title>
+<style>
+:root{--ink:#192c2a;--dim:#526864;--accent:#016d58;--alert:#913921;--paper:#fff;--ground:#f6f6f1;--line:#d6ded7;--m-state:140ms;--m-ease:ease-out}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.65 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1110px;margin:auto;padding:30px 38px 54px}.brand,nav,.stats,.lead{display:flex;justify-content:space-between;align-items:baseline;gap:12px 24px;flex-wrap:wrap}
+.brand{padding-bottom:17px;border-bottom:1px solid var(--ink);letter-spacing:.01em;font-size:14px;color:var(--dim)}
+.brand b{color:var(--accent);font:800 25px/1.15 Georgia,serif;letter-spacing:-.03em}
+nav{justify-content:start;font-size:14px}a{color:var(--accent);text-underline-offset:4px}
+h1,h2,h3,p,figure,fieldset{margin:0}h1{font-size:clamp(28px,4vw,45px);line-height:1.26;font-weight:720;letter-spacing:-.025em}
+h2,figcaption{font-size:clamp(21px,2.55vw,28px);line-height:1.45;font-weight:650;letter-spacing:-.012em}
+.lead{margin-top:28px}.lede{font-size:17px;margin:10px 0 20px;max-width:51em}
+.stats{border-block:1px solid var(--line);padding:19px 0;align-items:start;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.stats p{font-size:14px;color:var(--dim)}.stats strong{display:block;font-size:clamp(24px,3.2vw,36px);font-weight:650;color:var(--ink);line-height:1.3}
+.stats p:first-child strong{color:var(--accent)}
+.caution{border-left:3px solid #b2553c;padding:1px 0 1px 14px;color:var(--alert);font-size:15px;margin-top:20px}
+section{padding-top:32px}section>p{margin-top:8px}section+section{margin-top:32px;border-top:1px solid var(--line)}
+.caption,footer,.axes,details p{color:var(--dim);font-size:14px;line-height:1.7}.caption{margin-top:7px}
+fieldset{min-width:0;padding:23px 26px 20px;background:var(--paper);border:1px solid var(--line);margin-top:16px}
+legend{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+input[type=radio]{margin:0 6px 0 0;accent-color:var(--accent);width:16px;height:16px;vertical-align:middle}
+label{font-size:15px;padding-bottom:3px;color:var(--dim);cursor:pointer;vertical-align:middle;transition:color var(--m-state) var(--m-ease)}
+label+input[type=radio]{margin-left:20px}input:checked+label{font-weight:700;color:var(--accent);border-bottom:2px solid currentColor}
+:focus-visible{outline:3px solid #007560;outline-offset:4px}figure{display:none;padding-top:22px}
+#auth:checked~.auth,#cmd:checked~.cmd{display:block}
+figcaption strong{color:var(--accent);white-space:nowrap}.bars{--name:118px;--end:80px;margin:23px 0 17px}
+.bar{display:grid;position:relative;grid-template-columns:var(--name) minmax(0,1fr);align-items:center;min-height:46px;padding-right:var(--end)}
+.name{font-weight:550;font-size:15px}.track{height:100%;position:relative;border-left:1px solid #829991;background:linear-gradient(90deg,transparent calc(100% - 1px),#dee5df 0) repeat-x;background-size:25% 100%}
+.fill,.value{position:absolute;top:50%;transform:translateY(-50%)}.fill{height:15px;background:#819990}.value{font-size:15px;font-weight:650;white-space:nowrap;padding-left:8px}
+.peak .fill{background:var(--accent);height:21px}.peak .name,.peak .value{color:var(--accent);font-weight:750}
+.axis{display:flex;justify-content:space-between;margin:4px var(--end) 0 var(--name);font-size:12px;color:var(--dim)}.axis span{width:0;display:flex;justify-content:center}
+details{margin:0;border-bottom:1px solid var(--line)}.sample:first-of-type{margin-top:16px;border-top:1px solid var(--line)}
+summary{padding:14px 3px;cursor:pointer;color:var(--accent);font-weight:650}summary span{color:var(--dim);font-size:14px;font-weight:400;float:right}
+details p{margin:4px 0 12px}table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.5;margin:16px 0 12px}
+td,th{text-align:right;padding:9px 10px;border-bottom:1px solid var(--line);font-weight:450}th:first-child{text-align:left;padding-left:0;overflow-wrap:anywhere}td:last-child,th:last-child{padding-right:0}
+thead th{font-size:14px;color:var(--dim);font-weight:650;border-bottom:1px solid #a2b4ad}
+.ticks{table-layout:fixed}.ticks th:first-child{width:9%}.ticks th:nth-child(2){width:13%}
+li{margin:8px 0}ul{padding-left:22px}footer{margin-top:30px;padding-top:16px;border-top:1px solid var(--line)}
+footer code{overflow-wrap:anywhere;font-size:12px}code{font: .94em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+@media(max-width:700px){
+ main{padding:19px 17px 28px}.brand{gap:10px;font-size:13px}.lead{margin-top:23px;gap:8px}nav{gap:16px}
+ .lede{font-size:15px}.stats{grid-template-columns:1fr 1fr;gap:13px}.stats p:first-child{grid-column:1/-1}
+ .stats p:first-child strong{font-size:33px}.stats p{font-size:13px}.stats strong{font-size:23px}
+ section{padding-top:23px}section+section{margin-top:26px}fieldset{padding:17px 12px}
+ .bars{--name:0px;--end:68px;margin:14px 0 20px}.bar{display:block;padding-top:4px}
+ .track{height:30px}.fill{height:12px}.peak .fill{height:17px}.value{font-size:14px;padding-left:6px}
+ .name{font-size:14px}.axis{padding-left:2px;font-size:11px}
+ .caption,details p,.caution{font-size:14px}summary span{display:block;float:none;font-size:13px;padding-left:18px}
+ table{font-size:13px}td,th{padding:9px 4px}thead th{font-size:12px}
+ .matrix{table-layout:fixed}.matrix th:first-child{width:49%}.ticks td,.ticks th{font-size:12px;padding:7px 1px}
+ .ticks td{font-size:clamp(10px,3.15vw,13px)}.ticks th:first-child{width:11%}.ticks th:nth-child(2){width:15%}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{body{background:white}main{padding:0}figure{display:block;break-inside:avoid}nav,input,label{display:none}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><b>Soil</b><span>Forge ${evidence.forge} · Java ${evidence.java} · 兼容层 ${evidence.pluginBridge}</span></div>
+<div class="lead"><h1>常用插件实服验证</h1><nav aria-label="页内导航"><a href="#load">多人负载</a><a href="#checks">版本与功能</a><a href="#limits">开服须知</a></nav></div>
+<p class="lede">在 Minecraft ${evidence.minecraft} 空服中同时启用 EssentialsX、Spawn、Chat、AuthMe、CMILib、LuckPerms、Vault 和 PlaceholderAPI，分别在两个全新数据库上注册、转账、重启和登录。</p>
+<div class="stats">
+<p><strong>${fixed(lowest)} TPS</strong>${rows.length} 个 100 tick 窗口的最低值</p>
+<p><strong>${max(trials.map(p=>p.liveClients))} 个客户端</strong>分批进入后同时在线</p>
+<p><strong>${fixed(largest)} ms</strong>tick 工作耗时 p95 峰值</p>
+</div>
+<p class="caution">本机超平坦短测，视距与模拟距离均为 4。未模拟公网、持续生成区块或大型机器。CMI 本体尚未测试。</p>
+</header>
+<section id="load">
+<h2>注册、登录和命令响应</h2>
+<p>两组独立测试分别记为 A、B。每组分六批，每批 4 人同时注册。${accounts} 次注册和 ${accounts} 次重启登录均完成，另记录了 ${sum(trials,p=>p.commands.length).toLocaleString('en-US',{useGrouping:true})} 次日常命令响应。</p>
+<fieldset><legend>选择要比较的响应耗时</legend>
+<input type="radio" name="metric" id="auth" checked><label for="auth">注册与登录</label>
+<input type="radio" name="metric" id="cmd"><label for="cmd">日常命令</label>
+${metrics.map(chart).join('\n')}
+</fieldset>
+<h3 style="margin-top:25px">每轮的 tick 和延迟明细</h3>
+<p class="caption">每次采样至少间隔 105 tick，取最近 100 tick。工作耗时表示服务器执行任务的时间，tick 间隔还包含等待。20 TPS 对应每 tick 约 50 ms。</p>
+${sections}
+<p class="caption">4 个 JVM 可见处理器，最大堆 1850 MiB。本机协议客户端在回环地址使用临时离线连接。每轮都验证 24 个客户端仍能接收区块、保活与聊天消息。重启复用账号和余额。测试副本关闭 AuthMe 地理位置查询及语言包自动下载。</p>
+</section>
+<section id="checks">
+<h2>${evidence.profiles.length} 种组合完成首次启动和重启</h2>
+<p>共 ${starts.length} 次启动，记录 ${totalRows} 项功能检查。表中数字为检查项数，最后一列为两次启动的上游混合平台警告合计。此表不计入上方的并发负载和下方的故障测试。</p>
+<table class="matrix"><thead><tr><th>组合</th><th>首次</th><th>重启</th><th>警告</th></tr></thead><tbody>${matrix}</tbody></table>
+<p class="caption">EssentialsX、Spawn 和 Chat 使用 2.21.2，预设中的 AuthMe 为 5.7.0，CMILib 为 1.6.1.6。6.1.0 Spigot Legacy 仅作实验。</p>
+<ul>
+<li>双人测试核对未登录玩家的移动、聊天、物品与命令限制，登录后再测飞行权限隔离、转账、传送和私信。</li>
+<li>八插件与 Clumps、FerriteCore、Jade、ModernFix 同服运行时，核心仍对未经审核的模组保留维度并行限制。此组合单独做功能测试。</li>
+<li>认证故障测试中，缺少或重复插件、缺少或改动依赖、额外依赖这 ${rejected} 种情况都在服务端就绪前停止启动。</li>
+<li>另有 ${evidence.regressions.length} 次基础回归，${evidence.regressions.length-failed.length} 次严格通过。两种权限后端的独立示例组合也完成撤权、占位符查询和等待关服。</li>
+</ul>
+<p class="caution"><b>旧组合的严格检查仍失败。</b> WorldEdit 与 EssentialsX 2.20.1 合装完成 ${failed[0].checks} 项检查并正常退出，日志保留一条 EssentialsX 的混合平台警告。2.21.2 也会发出同类警告，功能测试按原文单独计数。</p>
+</section>
+<section id="limits">
+<h2>准备开服</h2>
+<p>把插件空服包解压到新目录。Windows 执行 <code>install-plugins.bat --common</code>，Linux 执行 <code>sh install-plugins.sh --common</code>。首次安装需要联网。包内 <code>plugin-bridge/COMMON.md</code> 提供权限设置、简体中文选项和重启验收步骤。</p>
+<ul>
+<li>AuthMe 未安装 ProtocolLib 时会停用自身背包保护。Soil 单独处理原版背包数据包，仍需逐个验证模组自定义界面与协议。</li>
+<li>上方批量测试暂停了 LuckPerms 翻译下载。在单独保留默认设置的空服上，首次启动后立即关服曾触发下载线程池超时。世界已保存，Java 约 385 秒后退出，严格日志检查失败。请等进程自行退出。</li>
+<li>两个权限后端分开验证。安装预设包含 Bukkit 版 LuckPerms。已有 Forge 版的存档请按手动步骤安装。</li>
+<li>请在存档副本中用非 OP 账号测试授权与撤权。不要直接迁移测试服上的认证或网络设置。</li>
+</ul>
+</section>
+<footer>原始摘要见源码中的 <code>plugin-bridge/common-results.json</code>。可运行 <code>node tools/PluginReport.mjs --check</code> 重新核对本页。<br>
+兼容层安装器 SHA-256　<code>${installer}</code><br>区域核心 SHA-256　<code>${core}</code></footer>
+</main>
+</body>
+</html>
+`;
+assert.ok(Buffer.byteLength(doc)<60_000);
+if(action==='--write')writeFileSync(target,doc);
+else assert.equal(readFileSync(target,'utf8').replaceAll('\r\n','\n'),doc,'Regenerate docs/PLUGINS.html');
+console.log('PASS offline plugin report,',rows.length,'tick windows,',starts.length,'functional starts,',trials.length,'client runs');

@@ -9,18 +9,25 @@ import java.util.function.BiConsumer;
 final class PluginGraph {
     private PluginGraph() {}
     static List<Descriptor> resolve(Path dir,BiConsumer<String,String> reject) throws IOException {
+        return resolve(dir,reject,()->{});
+    }
+    static List<Descriptor> resolve(Path dir,BiConsumer<String,String> reject,Runnable requireAuth) throws IOException {
         var scanned=new ArrayList<Descriptor>();
         try(var paths=Files.list(dir)) {
             for(var file:paths.filter(p->Descriptor.key(p.getFileName().toString()).endsWith(".jar")).sorted().toList()) {
                 try {
                     var d=Descriptor.read(file);
+                    // Record the login provider before graph validation can remove a duplicate or blocked node.
+                    if (d.key().equals("authme")) requireAuth.run();
                     var data=dir.resolve(d.name());
                     if (Files.exists(data,LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(data,LinkOption.NOFOLLOW_LINKS))
                         throw new IOException("Plugin data must be a regular directory");
                     scanned.add(d);
                 } catch (Throwable e) {
                     PluginAccess.fatal(e);
-                    reject.accept(file.getFileName().toString(),PluginAccess.root(e).toString());
+                    String fileName=file.getFileName().toString();
+                    if (Descriptor.key(fileName).matches("authme(?:-[0-9].*)?[.]jar")) requireAuth.run();
+                    reject.accept(fileName,PluginAccess.root(e).toString());
                 }
             }
         }

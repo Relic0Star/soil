@@ -15,10 +15,23 @@ public interface Bridge extends AutoCloseable {
                 double health, int food, String mode, String address) {}
     record Level(String key, String name, UUID id, long time, long dayTime, long seed,
                  int minHeight, int maxHeight, Position spawn, String difficulty) {}
+    record Vitals(double maxHealth,float saturation,float exhaustion,int fireTicks,int air,int maxAir,
+                  float experience,int totalExperience,int playTicks,boolean whitelisted,boolean banned) {}
+    record EffectType(int id,String key,String translation,boolean instant,int color,String category) {}
+    record Effect(String key,int duration,int amplifier,boolean ambient,boolean particles,boolean icon) {}
+    record EntityInfo(UUID id,String key,int numericId,Position position,UUID shooter,double dx,double dy,double dz) {}
+    record Border(double x, double z, double size, double damageBuffer, double damageAmount,
+                  int warningTime, int warningDistance, double maxSize, double maxCenter) {}
     record ServerInfo(String motd, String address, int port, int capacity, int view, int simulation,
                       boolean online, boolean hardcore, String gameMode) {}
     record Sender(UUID player, Consumer<String> output, boolean admin) {}
-    record Chat(boolean cancelled, String message) {}
+    record Chat(boolean cancelled, String message,String display,boolean formatted) {
+        public Chat(boolean cancelled,String message) { this(cancelled,message,null,false); }
+    }
+    record ObjectiveInfo(boolean readOnly,boolean hearts) {}
+    record TeamInfo(String name,String display,String prefix,String suffix,String color,Set<String> entries) {
+        public TeamInfo { entries=Set.copyOf(entries); }
+    }
     record Replaced(Position position,State state) {}
     record Placement(UUID player,List<Replaced> replaced,Position against,StackData stack,boolean offHand) {
         public Placement { replaced=List.copyOf(replaced); }
@@ -40,9 +53,14 @@ public interface Bridge extends AutoCloseable {
         ServerInfo info();
         List<UUID> online();
         User user(UUID id);
+        default ObjectiveInfo objective(String name) { return new ObjectiveInfo(false,false); }
+        default TeamInfo team(String key,boolean byEntry) { return null; }
+        default List<TeamInfo> teams() { return List.of(); }
         default boolean playedBefore(UUID id) { return false; }
         default String language(UUID id) { return "en_us"; }
         List<Level> levels();
+        default Border border(String world) { throw new UnsupportedOperationException(); }
+        default boolean insideBorder(Position location) { throw new UnsupportedOperationException(); }
         /** Keys of a server registry, with their structure type key where relevant. */
         default Map<String,String> registry(String path) { return Map.of(); }
         default Map<String,Set<String>> tags(String registry) { return Map.of(); }
@@ -52,10 +70,34 @@ public interface Bridge extends AutoCloseable {
         void console(String text);
         void kick(UUID id, String json);
         void teleport(UUID id, Position target);
+        default void compass(UUID id,Position target) { throw new UnsupportedOperationException(); }
         void gameMode(UUID id, String mode);
         void health(UUID id, double value);
         void food(UUID id, int value);
         default Position bed(UUID id) { return null; }
+        default Vitals vitals(UUID id) { throw new UnsupportedOperationException(); }
+        default void saturation(UUID id,float value) { throw new UnsupportedOperationException(); }
+        default void exhaustion(UUID id,float value) { throw new UnsupportedOperationException(); }
+        default void air(UUID id,int ticks) { throw new UnsupportedOperationException(); }
+        default void fire(UUID id,int ticks) { throw new UnsupportedOperationException(); }
+        default List<EffectType> effectTypes() { return List.of(); }
+        default List<Effect> effects(UUID id) { return List.of(); }
+        default boolean addEffect(UUID id,Effect effect) { throw new UnsupportedOperationException(); }
+        default boolean removeEffect(UUID id,String key) { throw new UnsupportedOperationException(); }
+        default void operator(UUID id,boolean value) { throw new UnsupportedOperationException(); }
+        default int invulnerableTicks(UUID id) { return 0; }
+        default void invulnerableTicks(UUID id,int ticks) { throw new UnsupportedOperationException(); }
+        default boolean hasPassengers(UUID id) { return false; }
+        default boolean passenger(UUID id) { return false; }
+        default boolean dismount(UUID id) { return false; }
+        default EntityInfo vehicle(UUID id) { return null; }
+        default boolean eject(UUID id) { return false; }
+        default List<EntityInfo> projectiles(String world) { return List.of(); }
+        default float fallDistance(UUID id) { return 0; }
+        default void fallDistance(UUID id,float distance) { throw new UnsupportedOperationException(); }
+        default java.util.concurrent.CompletableFuture<Boolean> requestChunk(String world,int x,int z,boolean generate) {
+            throw new UnsupportedOperationException();
+        }
         default Abilities abilities(UUID id) { return new Abilities(false,false,0.2F,0.1F); }
         default void abilities(UUID id,Abilities next) { throw new UnsupportedOperationException(); }
         default int selected(UUID id) { return 0; }
@@ -101,6 +143,12 @@ public interface Bridge extends AutoCloseable {
     }
     void start(Host server) throws Exception;
     void ready();
+    default boolean loginProtection() { return false; }
+    default boolean locked(UUID id) { return false; }
+    default boolean primaryChat() { return false; }
+    default boolean movementListener() { return false; }
+    /** Null leaves vanilla movement untouched. A position requests an owner-side correction. */
+    default Position moving(UUID id,Position from,Position to) { return null; }
     void tick(boolean start);
     boolean command(Sender source, String label, String[] args);
     boolean allowed(UUID id, boolean admin, String label);

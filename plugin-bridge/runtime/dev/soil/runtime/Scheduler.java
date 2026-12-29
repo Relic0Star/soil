@@ -25,7 +25,7 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
         .comparingLong((Job j)->j.due).thenComparingInt(j->j.id));
     private final Set<Plugin> accepting=Collections.newSetFromMap(new IdentityHashMap<>());
     private final ScheduledThreadPoolExecutor workers;
-    private boolean closed;
+    private volatile boolean closed;
     private int nextId;
     private long tick;
     Scheduler() {
@@ -114,8 +114,13 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
             try {
                 PluginAccess.call(plugin,()->{ action.accept(this); return null; });
             } catch (Throwable t) {
-                error=true;
-                PluginAccess.error(plugin.getName()+" task "+id,t);
+                if (!sync && closed && t instanceof InterruptedException) {
+                    // shutdownNow interrupts running waits after queued jobs were cancelled.
+                    Thread.currentThread().interrupt();
+                } else {
+                    error=true;
+                    PluginAccess.error(plugin.getName()+" task "+id,t);
+                }
             } finally {
                 synchronized(lock) {
                     thread=null;

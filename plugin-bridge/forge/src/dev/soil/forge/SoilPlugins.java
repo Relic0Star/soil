@@ -78,6 +78,7 @@ public final class SoilPlugins {
     public void started(ServerStartedEvent event) {
         if (runtime==null) return;
         runtime.ready();
+        PacketHooks.start(host,runtime);
         accepting=true;
         for (String line:runtime.status()) LOG.info("{}",line);
     }
@@ -86,6 +87,7 @@ public final class SoilPlugins {
     @SubscribeEvent public void stopped(ServerStoppedEvent event) { close(); }
     private void close() {
         accepting=false;
+        PacketHooks.stop();
         clicks.clear();
         unmapped.clear();
         labels=Set.of();
@@ -146,6 +148,7 @@ public final class SoilPlugins {
     }
     @SubscribeEvent(priority=EventPriority.HIGH) public void join(PlayerEvent.PlayerLoggedInEvent e) {
         if (e.getEntity() instanceof ServerPlayer p && active(p)) {
+            PacketHooks.enter(p);
             host.login(p.getUUID());
             var remote=p.connection.getRemoteAddress();
             var address=remote instanceof InetSocketAddress socket ? socket.getAddress() : java.net.InetAddress.getLoopbackAddress();
@@ -156,6 +159,7 @@ public final class SoilPlugins {
     }
     @SubscribeEvent public void quit(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer p && active(p)) {
+            if (!PacketHooks.leave(p)) return;
             clicks.remove(p.getUUID());
             try { runtime.quit(p.getUUID()); } finally { host.logout(p.getUUID()); }
         }
@@ -172,6 +176,9 @@ public final class SoilPlugins {
         var bridge=runtime;
         var instance=host;
         if (!accepting || bridge==null || instance==null || event.getPlayer().getServer()!=instance.server) return;
+        // EssentialsChat reads live teams and permission contexts. Its listeners
+        // run at the native broadcast on the owner, after Forge decoration.
+        if (bridge.primaryChat() && !bridge.locked(event.getPlayer().getUUID())) return;
         try {
             var answer=bridge.chat(event.getPlayer().getUUID(),event.getRawText(),Component.Serializer.toJson(event.getMessage()));
             if (answer.cancelled() || !accepting || bridge!=runtime) event.setCanceled(true);
@@ -186,6 +193,22 @@ public final class SoilPlugins {
     public void mode(PlayerEvent.PlayerChangeGameModeEvent e) {
         if (e.getEntity() instanceof ServerPlayer p && active(p) && e.getNewGameMode()!=e.getCurrentGameMode() &&
                 runtime.gameMode(p.getUUID(),e.getNewGameMode().getName())) e.setCanceled(true);
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public void protectPickup(net.minecraftforge.event.entity.player.EntityItemPickupEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && active(player) && runtime.locked(player.getUUID()))
+            event.setCanceled(true);
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public void protectExperience(net.minecraftforge.event.entity.player.PlayerXpEvent.PickupXp event) {
+        if (event.getEntity() instanceof ServerPlayer player && active(player) && runtime.locked(player.getUUID()))
+            event.setCanceled(true);
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public void protectDamage(net.minecraftforge.event.entity.living.LivingAttackEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && active(player) && runtime.locked(player.getUUID()) ||
+                event.getSource().getEntity() instanceof ServerPlayer attacker && active(attacker) && runtime.locked(attacker.getUUID()))
+            event.setCanceled(true);
     }
     private boolean supported(String name) {
         if (name.startsWith("minecraft:")) return true;
