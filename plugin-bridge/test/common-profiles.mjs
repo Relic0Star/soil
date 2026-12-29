@@ -9,7 +9,7 @@ const manifest=[...JSON.parse(read('test/plugins.json')),...JSON.parse(read('tes
 export const profiles=['essentials','essentials-chat','essentials-play','essentials-forge','authme','authme-legacy','cmilib','cmilib-1596','common-stack','full-stack','full-forge','full-utility'];
 export const loadTrials=['common-24','common-24-repeat'];
 export const regression=[
-    ['bridge','first'],['default','first'],['external','first'],['regional','first'],
+    ['bridge','first'],['bridge','returning'],['default','first'],['external','first'],['regional','first'],
     ['common','first'],['common','returning'],['guard','store'],['guard','restore'],['worldedit','first'],['extras','first'],
     ['forgeperms','store'],['forgeperms','restore'],['luckperms','store'],['luckperms','restore']
 ];
@@ -52,7 +52,7 @@ export function utilityMods() {
 export function inventory(mode,build) {
     assert.ok(profiles.includes(mode));
     const files={};
-    for(const name of ['mods/regionforge-1.20.1-0.5.7.jar','mods/soil-plugins-1.20.1-0.1.3.jar','soil-libs/soil-runtime-1.20.1-0.1.3.jar'])
+    for(const name of ['mods/regionforge-1.20.1-0.5.8.jar','mods/soil-plugins-1.20.1-0.1.4.jar','soil-libs/soil-runtime-1.20.1-0.1.4.jar'])
         files[name]=build[path.basename(name)];
     function libraries(lock,dir) {
         for (const line of read(lock).split(/\r?\n/).filter(l=>l.startsWith('runtime '))) {

@@ -1,4 +1,4 @@
-// Run only against an isolated extraction of the public server ZIP.
+// Use an isolated 0.5.7 release or a marked fixture matching the current core build.
 // The operator supplies the marker and EULA consent. No plugin or probe required.
 // Each trial uses a new world and a loopback-only ephemeral port.
 import fs from 'node:fs';
@@ -10,16 +10,18 @@ import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {followTeleports} from './teleport.mjs';
-import {parseHealth} from './tick-health.mjs';
+import {inspectCrowdSave} from './crowd-audit.mjs';
+import {waitForEmpty} from './disconnect.mjs';
+import {parseHealth,parseTravelHealth} from './tick-health.mjs';
 import {startFarm} from '../../plugin-bridge/test/farm.mjs';
 const mc=createRequire(import.meta.url)('minecraft-protocol');
-const [directory,label,mode='auto',route='cold',rawCount='40',rawWindows='12',extra]=process.argv.slice(2);
-assert(directory&&label&&['cold','pace','warm'].includes(route)&&extra===undefined,
-    'server-crowd.mjs <test-server> <new-label> [auto|off|safe] [cold|pace|warm] [players] [windows]');
+const [directory,label,mode='auto',route='cold',rawCount='40',rawWindows='12',layout='chests',extra]=process.argv.slice(2);
+assert(directory&&label&&['cold','pace','warm','prepare'].includes(route)&&['chests','barrels','soak'].includes(layout)&&extra===undefined,
+    'server-crowd.mjs <test-server> <new-label> [auto|off|safe] [cold|pace|warm|prepare] [players] [windows] [chests|barrels|soak]');
 const count=Number(rawCount),windows=Number(rawWindows);
 assert(/^[a-z][a-z0-9-]{0,23}$/.test(label)&&['auto','off','safe'].includes(mode));
-assert(Number.isInteger(count)&&count%4===0&&count>=4&&count<=40);
-assert(Number.isInteger(windows)&&windows>=4&&windows<=20);
+assert(Number.isInteger(count)&&count%4===0&&count>=4&&count<=60);
+assert(Number.isInteger(windows)&&windows>=4&&windows<=(layout==='soak'?120:20));
 const root=fs.realpathSync(directory),file=name=>path.join(root,name);
 const read=n=>{const f=file(n);assert.equal(fs.realpathSync(f),f);assert.equal(fs.lstatSync(f).nlink,1);return fs.readFileSync(f,'utf8')};
 assert.equal(read('.regionforge-test-only').trim(),'Disposable test server.');
@@ -30,13 +32,19 @@ for(const key of ['online-mode=true','enable-rcon=false','server-ip=127.0.0.1','
 const world='rf-crowd-'+label;
 assert(!fs.existsSync(file(world)));
 if(fs.existsSync(file('ops.json')))assert.deepEqual(JSON.parse(read('ops.json')),[]);
-for(const dir of ['mods','soil-libs','plugins'])assert.equal(fs.realpathSync(file(dir)),file(dir));
-assert.deepEqual(fs.readdirSync(file('plugins')),[]);
-const mod='regionforge-1.20.1-0.5.7.jar';
-assert.deepEqual(fs.readdirSync(file('mods')),[mod]);
+assert.equal(fs.realpathSync(file('mods')),file('mods'));
+for(const dir of ['plugins','soil-libs'])if(fs.existsSync(file(dir)))assert.equal(fs.realpathSync(file(dir)),file(dir));
+if(fs.existsSync(file('plugins')))assert.deepEqual(fs.readdirSync(file('plugins')),[]);
+const [mod,...additional]=fs.readdirSync(file('mods'));
+assert.deepEqual(additional,[]);
+const modern=mod==='regionforge-1.20.1-0.5.8.jar';
+assert(modern||mod==='regionforge-1.20.1-0.5.7.jar','Unexpected server build');
+assert(route!=='prepare'||(modern&&mode!=='off'),'Preparation needs a running 0.5.8 core');
 const sha=x=>createHash('sha256').update(x).digest('hex');
+assert.equal(fs.realpathSync(file('mods/'+mod)),file('mods/'+mod));
 const core=sha(fs.readFileSync(file('mods/'+mod)));
-assert.equal(core,'994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f');
+assert.equal(core,modern?sha(fs.readFileSync(new URL('../../build/'+mod,import.meta.url))):
+    '994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f');
 const port=await new Promise((ok,no)=>{
  const s=net.createServer();s.once('error',no);
  s.listen(0,'127.0.0.1',()=>{const n=s.address().port;s.close(()=>ok(n))});
@@ -80,7 +88,7 @@ async function sample(stage,minimum=1){
  assert.equal(players,stage==='boot'?0:count);
  assert(raw.includes('RegionForge enabled='+(mode!=='off')),'server rejected mode '+mode);
  const note={stage,elapsed:Date.now()-startAt,players,tick,cpu};
- for(const k of ['regionPeak','entityPeak','hopperPeak','entityTicks','hopperTicks','hopperTransfers','errors','workers'])if(k in m)note[k]=m[k];
+ for(const k of ['regionPeak','entityPeak','hopperPeak','entityTicks','hopperTicks','hopperTransfers','hopperBatches','hopperOwnerCalls','hopperBuffered','machineTicks','machineBatches','errors','workers'])if(k in m)note[k]=m[k];
  assert.equal(note.errors,0);
  console.log(stage,'players',players,'TPS',tick[0].tps,'p95',tick[0].workP95,'ms, >100ms',tick[0].intervalOver100,'CPU',cpu.jvmCores,cpu.regionCores,'peak',m.entityPeak,m.hopperPeak);
  return note;
@@ -109,8 +117,9 @@ async function run(){
  for(const stream of [child.stdout,child.stderr]){
   stream.setEncoding('utf8');stream.on('data',chunk=>{data+=chunk;fs.writeSync(log,chunk)});
  }
- await until(()=>data.includes('Done (')&&data.includes('For help'),'start',240000);
- assert(data.includes('Bridge inactive.')&&!data.includes('Soil plugins 0.1.3 |'));
+ await until(()=>data.includes('Done (')&&data.includes('For help')&&
+    data.includes('RegionForge enabled=true dimensions='),'start',240000);
+ assert(!data.includes('Soil plugins ')&&(modern||data.includes('Bridge inactive.')));
  await barrier('gamerule doMobSpawning false','gamerule doWeatherCycle false','weather clear','time set day','regionforge '+mode);
  await delay(1900);
  phases.push(await sample('boot'));
@@ -126,12 +135,40 @@ async function run(){
  const destinations=targets.filter((_,i)=>i%4===0).map(([x,y,z])=>[Math.floor(x),Math.floor(z)]);
  const verifyLoaded=destinations.map(([x,z],i)=>'execute if loaded '+x+' -60 '+z+' run say SOIL_READY_'+i+'_OK');
  const timeline=[];
+ let cursor;
  const capture=async tag=>{
-  const line=await barrier('regionforge health','time query gametime');
-  const metrics=parseHealth(line),game=Number(line.match(/The time is (\d+)/)?.[1]);
-  timeline.push({tag,game,ms:Date.now()-startAt,interval:metrics[0].intervalMax,work:metrics[0].workMax,stalls:metrics[1].intervalOver100});
+  const commands=modern?[cursor===undefined?'regionforge health mark':'regionforge health since '+cursor]:[];
+  const line=await barrier(...commands,'regionforge health','time query gametime');
+  const {span,next,metrics}=parseTravelHealth(line,cursor,modern);
+  const game=Number(line.match(/The time is (\d+)/)?.[1]);
+  assert(Number.isSafeInteger(game));
+  timeline.push({tag,game,ms:Date.now()-startAt,interval:metrics[0].intervalMax,work:metrics[0].workMax,
+      stalls:metrics[1].intervalOver100,span});
+  cursor=next;
  };
+ // Separate the fixed login window from travel. No extra pause after readiness.
+ await delay(5400);
  await capture('start');
+ if(travel==='prepare'){
+   const ops=destinations.map(([x,z])=>'regionforge prepare add '+x+' '+z);
+   const added=await barrier(...ops,'regionforge prepare add 1 1','regionforge prepare status');
+   assert.equal((added.match(/prepare QUEUED/g)||[]).length,destinations.length,added.slice(-450));
+   assert(added.includes('prepare DUPLICATE'));
+   const deadline=Date.now()+80000;
+   for(;;) {
+     await delay(310);
+     const report=await barrier('regionforge prepare status');
+     const status=numberFields(report.match(/prepare waiting=[^\r\n]+/)?.[0]||'');
+     assert(status.failed===0&&status.timedOut===0&&status.releaseErrors===0,'warmup failure '+JSON.stringify(status));
+     if (status.ready===destinations.length)break;
+     assert(Date.now()<deadline,'destination timeout');
+   }
+   await capture('ready');
+   const ready=await barrier(...verifyLoaded,...destinations.map(([x,z])=>'regionforge prepare check '+x+' '+z),'forceload query');
+   assert.equal((ready.match(/prepare ready=true/g)||[]).length,destinations.length,'incorrect ready count');
+   assert(destinations.every((_,i)=>ready.includes('[Server] SOIL_READY_'+i+'_OK')),'native chunk missing');
+   assert(/No force loaded chunks|No chunks are marked for force loading/i.test(ready),ready.slice(-275));
+ }
  if(travel==='warm'){
   for(const [x,z] of destinations){
    await barrier('forceload add '+x+' '+z);
@@ -161,6 +198,11 @@ async function run(){
  await until(()=>bots.every((s,i)=>s.moves>old[i]&&Math.abs(s.pos.x-targets[i][0])<.01&&Math.abs(s.pos.z-targets[i][2])<.01),'spread');
  const spreadMs=Date.now()-beforeSpread;
  await capture('arrived');
+ if(travel==='prepare'){
+  const removed=await barrier('regionforge prepare clear','regionforge prepare status');
+  assert(removed.includes('prepare cleared='+destinations.length)&&removed.includes('draining='+destinations.length),
+      'cleanup schedule');
+ }
  if(travel==='warm')await barrier(...destinations.map(([x,z])=>'forceload remove '+x+' '+z));
  console.log('TRAVEL',travel,spreadMs,'ms',timeline.at(-1).stalls-timeline[0].stalls,'new stalls','peak',timeline.at(-1).interval);
  const t0=await ticks();
@@ -174,9 +216,23 @@ async function run(){
  }
  await delay(1400);
  phases.push(await sample('spread'));
- const finish=await startFarm(count,barrier);
+ await capture('settled');
+ if(travel==='prepare'){
+  const deadline=Date.now()+30000;
+  for(;;){
+   const line=await barrier('regionforge prepare status');
+   const state=numberFields(line.match(/prepare waiting=[^\r\n]+/)?.[0]||'');
+   if(state.draining===0){assert.equal(state.released,destinations.length);assert.equal(state.releaseErrors,0);break;}
+   assert(Date.now()<deadline);await delay(190);
+  }
+  await delay(1200);
+  await capture('released');
+ }
+ for(const {tag,span} of timeline)if(span)console.log('SPAN',tag,span.samples,span.intervalMax,span.workMax,span.intervalOver100);
+ const finish=await startFarm(count,barrier,layout);
  await delay(6200);
  phases.push(await sample('farm',100));
+ if(modern)await capture('steady');
  const start=bots.map(s=>({x:s.pos.x,y:s.pos.y,z:s.pos.z,moves:s.moves}));
  let previous=await ticks(),positions=0;
  for(let round=0;round<windows;round++){
@@ -188,10 +244,13 @@ async function run(){
    }
   }
   await delay(290);
-  // Check the actual server position instead of counting packets sent.
-  const checked=await barrier(...bots.map(s=>'execute positioned '+s.target.join(' ')+' if entity @a[name='+s.name+',distance=..0.2] run say RF_MOVED_'+s.i+'_OK'));
+  // Each uniquely named player can match only its own target once.
+  // Avoid broadcasting one success line per player to every connected client.
+  const checked=await barrier('scoreboard players set tickproof soilfarm 0',
+     ...bots.map(s=>'execute positioned '+s.target.join(' ')+' if entity @a[name='+s.name+',distance=..0.2] run scoreboard players add tickproof soilfarm 1'),
+     'scoreboard players get tickproof soilfarm');
+  assert(checked.includes('tickproof has '+count+' [soilfarm]'),'incorrect number of arrivals');
   for(const s of bots){
-   assert(checked.includes('[Server] RF_MOVED_'+s.i+'_OK'),'movement '+s.i);
    assert.equal(s.moves,start[s.i].moves,'unexpected teleport correction');
    positions++;
   }
@@ -199,16 +258,22 @@ async function run(){
   const deadline=Date.now()+70000;
   while(now-previous<105){assert(Date.now()<deadline);await delay(Math.min(1200,Math.max(90,(105+previous-now)*50)));now=await ticks()}
   const mark=await sample('walk-'+(round+1),100);mark.elapsedTicks=now-previous;rows.push(mark);previous=now;
+  if(modern){
+   await capture('span-'+(round+1));
+   mark.span=timeline.at(-1).span;
+   if(mark.span.intervalOver100||round%10===9)console.log('CONTINUOUS',round+1,mark.span.samples,
+       mark.span.tps,mark.span.intervalMax,mark.span.workMax,mark.span.intervalOver100);
+  }
  }
  assert(bots.every(b=>b.keep>0&&!b.closed&&b.chunks>0));
  const farm=await finish();
  assert.equal(farm.itemsBefore,farm.itemsAfter);
- stats={travel,timeline,spreadMs,positions,steps:positions*40,keepMin:Math.min(...bots.map(b=>b.keep)),chunksMin:Math.min(...bots.map(b=>b.chunks)),farm};
+ stats={travel,layout,timeline,spreadMs,positions,steps:positions*40,keepMin:Math.min(...bots.map(b=>b.keep)),chunksMin:Math.min(...bots.map(b=>b.chunks)),farm};
  closed=true;
  for(const b of bots)b.client.end('done');
  await until(()=>bots.every(s=>s.closed),'disconnect');
- await delay(1700);
- assert((await barrier('list')).includes('There are 0 of a max of'));
+ stats.disconnect=await waitForEmpty(()=>barrier('list'),count);
+ console.log('DISCONNECT',stats.disconnect.elapsedMs,stats.disconnect.polls,stats.disconnect.remaining);
  // A synchronous disk flush is reported separately from the full-server windows.
  const flushAt=Date.now();
  const s=await barrier('save-all flush');
@@ -227,11 +292,15 @@ finally{
  fs.closeSync(log);
  fs.writeFileSync(file('server.properties'),orig);
  assert.equal(read('eula.txt'),agreement);assert.equal(read('server.properties'),orig);
- assert.deepEqual(fs.readdirSync(file('plugins')),[]);
+ if(fs.existsSync(file('plugins')))assert.deepEqual(fs.readdirSync(file('plugins')),[]);
 }
 saved=data.includes('All dimensions are saved');
 const logErrors=data.split(/\r?\n/).filter(l=>/\/ERROR\]|^Exception in thread|^Caused by:|^java\..*(Error|Exception):/.test(l)).length;
 const result={core,label,mode,route,count,windows,loginMs,phases,rows,stats,errors,failed,exitCode,stopMs,saved,logErrors};
+if(exitCode===0&&!failed&&saved&&logErrors===0&&!errors.length){
+ try{result.audit=inspectCrowdSave(root,result)}
+ catch(error){failed=result.failed='Stopped save audit failed: '+error.message;console.error(error)}
+}
 fs.writeFileSync(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
 assert.equal(exitCode,0);assert(!failed&&saved&&logErrors===0&&!errors.length);assert.equal(rows.length,windows);
 console.log('PASS',count,mode,windows,'stops',stopMs,'farm',stats.farm.areas,stats.farm.cows,stats.farm.itemsAfter);

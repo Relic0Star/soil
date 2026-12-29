@@ -31,8 +31,8 @@ async function freePort() {
 }
 function compiled(mode) {
     const result={};
-    for (const [dir,file] of [['../build','regionforge-1.20.1-0.5.7.jar'],['build','soil-plugins-1.20.1-0.1.3.jar'],
-            ['build','soil-runtime-1.20.1-0.1.3.jar'],['build','soil-plugins-installer.jar']])
+    for (const [dir,file] of [['../build','regionforge-1.20.1-0.5.8.jar'],['build','soil-plugins-1.20.1-0.1.4.jar'],
+            ['build','soil-runtime-1.20.1-0.1.4.jar'],['build','soil-plugins-installer.jar']])
         result[file]=digest(fs.readFileSync(path.join(moduleRoot,dir,file)));
     if(mode.startsWith('cmilib')) {
         const probe='test-library-probe-'+mode+'.jar';
@@ -400,7 +400,7 @@ async function test(folder,requested) {
                 stream.on('data',text=>{output+=text});
             }
             const count=Object.keys(expected).filter(n=>n.startsWith('plugins/')).length;
-            await wait(()=>output.includes('Done (') && output.includes('Soil plugins 0.1.3 | enabled='+count+' failed=0'),
+            await wait(()=>output.includes('Done (') && output.includes('Soil plugins 0.1.4 | enabled='+count+' failed=0'),
                 'plugin startup',135000);
             check('all-enabled');
             if(mode==='full-utility') {
@@ -426,7 +426,7 @@ async function test(folder,requested) {
                 if(auth) {
                     assert.ok(output.includes('SQLite Setup finished') && output.includes('Hooked successfully into Essentials'));
                     const prepared=output.indexOf('AuthMe registration services ready');
-                    assert.ok(prepared>=0 && prepared<output.indexOf('Soil plugins 0.1.3 | enabled='),'registration before admission');
+                    assert.ok(prepared>=0 && prepared<output.indexOf('Soil plugins 0.1.4 | enabled='),'registration before admission');
                     check('registration-services-ready');
                 }
                 check('plugin-hooks');

@@ -83,7 +83,7 @@ lp user TestPlayer permission unset soilplugins.bukkit.myplugin.build
 
 ### 7. 登记插件在运行时检查的节点
 
-Forge 在启动阶段收集权限。0.1.3 同时读取插件描述文件与命令声明，内置部分 EssentialsX 和 CMILib 节点（例如 `essentials.heal.cooldown.bypass`）。如果某条动态权限没有出现在 `soilplugins nodes`，可在停服后新建 `config/soil-plugin-nodes.txt`，每行填写插件名和一个完整节点，中间留空格。
+Forge 在启动阶段收集权限。0.1.4 同时读取插件描述文件与命令声明，内置部分 EssentialsX 和 CMILib 节点（例如 `essentials.heal.cooldown.bypass`）。如果某条动态权限没有出现在 `soilplugins nodes`，可在停服后新建 `config/soil-plugin-nodes.txt`，每行填写插件名和一个完整节点，中间留空格。
 
 ```text
 # 使用插件描述文件中的 name
@@ -108,11 +108,11 @@ Essentials essentials.warps.market
 
 可先运行 [SoilWhere 1.0.0](examples/where/README.md)。它以 [Bukkit 命令](examples/where/plugin/WherePlugin.java)发起请求，在 [Forge 接收端](examples/where/mod/src/example/where/mod/WhereMod.java)反向确认会话并查权，完全通过同一进程内的 API 往返。完整构建会同时生成两份示例 JAR，空服不会自动启用。
 
-构建产物 `soil-plugin-api-1.20.1-0.1.3.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
+构建产物 `soil-plugin-api-1.20.1-0.1.4.jar` 只用于编译。模组和插件都使用同一个 `dev.soil.api.Soil`。**不要 shade 或将 API JAR 放入 `mods/`、`plugins/`、`soil-libs/`。** API 类由运行时模组提供。需要强依赖时，Forge 的 `mods.toml` 使用 `modId="soilplugins"`、`mandatory=true`、`ordering="AFTER"`、`side="SERVER"`。桥接模组不属于 Bukkit 插件，不能在 `plugin.yml` 的 `depend` 中写入它。
 
 ```groovy
 dependencies {
-    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.3.jar')
+    compileOnly files('libs/soil-plugin-api-1.20.1-0.1.4.jar')
 }
 ```
 

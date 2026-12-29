@@ -2,6 +2,7 @@ package dev.regionforge.core;
 
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * Server-owner only. A sample becomes complete at the NEXT tick start.
@@ -14,10 +15,13 @@ public final class TickHealth {
     private final long[] intervals = new long[HISTORY], work = new long[HISTORY];
     private int next, count;
     private long start, duration, lost;
+    // Distinguish successive server processes. The clock is read only at construction.
+    private long sequence = System.currentTimeMillis();
     private boolean started, ended;
 
     public void start(long now) {
         if (started) {
+            sequence++;
             long elapsed = now - start;
             if (ended && elapsed > 0 && duration >= 0 && duration <= elapsed) {
                 intervals[next] = elapsed;
@@ -41,15 +45,26 @@ public final class TickHealth {
         ended = true;
     }
 
+    /** No global reset. Multiple operators may measure overlapping intervals. */
+    public long mark() { return sequence; }
+
+    /** Refuse empty, overwritten and discontinuous intervals instead of truncating them. */
+    public Optional<Window> since(long cursor) {
+        if (cursor < 0 || cursor >= sequence || cursor < sequence - count) return Optional.empty();
+        return Optional.of(window((int)(sequence - cursor)));
+    }
+
     public record Window(int limit, int samples, long gaps, double tps,
                          double intervalMs, double intervalP95, double intervalMax, int over100,
-                         double workMs, double workP95, double workMax, int over56) {
+                         double workMs, double workP95, double workMax, int over50) {
+        /** Historical field name. The threshold has always been 50 ms. */
+        public int over56() { return over50; }
         public String describe() {
             if (samples == 0) return "health window=" + limit + " samples=0 gaps=" + gaps + " collecting";
             return String.format(Locale.ROOT,
                     "health window=%d samples=%d gaps=%d tps=%.2f intervalMs=%.2f intervalP95=%.2f intervalMax=%.2f intervalOver100=%d"
-                    + " workMs=%.2f workP95=%.2f workMax=%.2f workOver56=%d",
-                    limit, samples, gaps, tps, intervalMs, intervalP95, intervalMax, over100, workMs, workP95, workMax, over56);
+                    + " workMs=%.2f workP95=%.2f workMax=%.2f workOver56=%d workOver50=%d",
+                    limit, samples, gaps, tps, intervalMs, intervalP95, intervalMax, over100, workMs, workP95, workMax, over50, over50);
         }
     }
 

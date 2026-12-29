@@ -14,7 +14,7 @@ import java.util.zip.*;
  * from a vanilla Forge install, never with that server's settings or saves.
  */
 class Release {
-    static final String VERSION = "1.20.1-0.5.7";
+    static final String VERSION = "1.20.1-0.5.8";
     static final String MOD = "regionforge-" + VERSION + ".jar";
     static final String NAME = "RegionForge-1.20.1";
     static final String SETUP = "regionforge-setup.jar";
@@ -57,7 +57,7 @@ class Release {
     // Only source files and raw evidence outside this small set point to the repository.
     static void manuals(Path local) throws IOException {
         var included=Set.of("README.md","docs/OPERATIONS.md","docs/API.md","docs/VALIDATION.md","docs/BENCHMARK.html",
-                "docs/PLAYERS.html","docs/PLUGINS.html",
+                "docs/PLAYERS.html","docs/PLUGINS.html","docs/SERVER-TESTING.md","docs/TRAVEL.html",
                 "plugin-bridge/README.md","plugin-bridge/COMMON.md","plugin-bridge/INTEROP.md","plugin-bridge/VALIDATION.md",
                 "plugin-bridge/examples/where/README.md","plugin-bridge/examples/placeholders/README.md",
                 "plugin-bridge/examples/quietstop/README.md","plugin-bridge/NOTICE.md");
@@ -190,7 +190,7 @@ class Release {
     // catalog, installer preset, example, source bundle or report is copied.
     static Map<String,Path> serverBinaries() {
         var bridge=ROOT.resolve("plugin-bridge/build");
-        String runtime="soil-runtime-1.20.1-0.1.3.jar", mod="soil-plugins-1.20.1-0.1.3.jar";
+        String runtime="soil-runtime-1.20.1-0.1.4.jar", mod="soil-plugins-1.20.1-0.1.4.jar";
         return Map.of("mods/"+MOD,BUILD.resolve(MOD),SETUP,bridge.resolve("soil-server-setup.jar"),
                 "soil-libs/"+runtime,bridge.resolve(runtime),"soil-libs/bridge/"+mod,bridge.resolve(mod));
     }
@@ -276,7 +276,7 @@ class Release {
             // Keep the original empty distribution and preinstalled tree unchanged.
             var bridge=ROOT.resolve("plugin-bridge");
             var installer=bridge.resolve("build/soil-plugins-installer.jar");
-            var api=bridge.resolve("build/soil-plugin-api-1.20.1-0.1.3.jar");
+            var api=bridge.resolve("build/soil-plugin-api-1.20.1-0.1.4.jar");
             String evidence=Files.readString(bridge.resolve("common-results.json"));
             var whereMod=bridge.resolve("build/soilwhere-mod.jar");
             var wherePlugin=bridge.resolve("build/soilwhere-plugin.jar");
@@ -299,7 +299,7 @@ class Release {
                 copy(bridge.resolve("server").resolve(file),normalized);
                 optional.put(file,normalized);
             }
-            Path bundle=out.resolve("Soil-"+VERSION+"-plugins-0.1.3.zip");
+            Path bundle=out.resolve("Soil-"+VERSION+"-plugins-0.1.4.zip");
             archive(bundle,"Soil-1.20.1",optional);
             outputs.add(bundle);
             outputs.add(example(out,"SoilWhere-1.0.0","where",

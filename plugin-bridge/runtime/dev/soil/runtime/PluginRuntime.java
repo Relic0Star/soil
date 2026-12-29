@@ -332,6 +332,7 @@ public final class PluginRuntime extends Events implements Bridge {
         owner();
         if (args.length==0) return status();
         if (args.length==1 && args[0].equalsIgnoreCase("channels")) return bus.status();
+        if (args.length==1 && args[0].equalsIgnoreCase("chunks")) return List.of(host.chunkStatus());
         if (args[0].equalsIgnoreCase("nodes")) {
             String prefix=args.length<2 || args[1].equals("*") ? "" : Descriptor.key(args[1]);
             if (args.length>3 || !prefix.matches("[a-z0-9_.:/-]{0,256}") ||
@@ -361,7 +362,7 @@ public final class PluginRuntime extends Events implements Bridge {
                     " explicit="+explicitPermission(id,key)+" forge="+host.forgePermission(id,key),
                     "  plugin="+key+" target="+host.permissionTarget(key)+" handler="+host.permissionHandler());
         }
-        return List.of("Usage: /soilplugins [channels | nodes [prefix | *] [page] | permission <online player> <node>]");
+        return List.of("Usage: /soilplugins [channels | chunks | nodes [prefix | *] [page] | permission <online player> <node>]");
     }
     @Override public boolean allowed(UUID id,boolean admin,String label) {
         if (!primary() || closed || (id==null && !admin)) return false;

@@ -66,7 +66,11 @@ class BridgeTest implements Host {
     public void message(UUID id,String json,boolean overlay) { require(user.equals(id)&&primary(),"sender"); messages.add(json); }
     public void console(String line) { messages.add(line); }
     public void kick(UUID id,String json) { throw new AssertionError("kick"); }
-    public void teleport(UUID id,Position target) { throw new AssertionError("teleport"); }
+    private final List<Position> teleports=new ArrayList<>();
+    public void teleport(UUID id,Position target) {
+        require(primary() && user.equals(id),"teleport belongs to owner and player");
+        teleports.add(target);
+    }
     public void gameMode(UUID id,String mode) { throw new AssertionError("game mode"); }
     public void health(UUID id,double n) { throw new AssertionError("health"); }
     public void food(UUID id,int n) { throw new AssertionError("food"); }
@@ -153,14 +157,41 @@ class BridgeTest implements Host {
             });
             for (int i=0; !result.isDone()&&i<200; i++) { cycle(bridge); Thread.sleep(2); }
             require(result.get(1,TimeUnit.SECONDS),"async world access blocked");
+            var target=new Location(world,513.5,70,7.5);
+            var async=player.teleportAsync(target);
+            target.setX(4);
+            require(!async.isDone() && delayed.size()==1 && teleports.isEmpty(),"teleport returns before terrain");
+            delayed.remove(0).complete(true);
+            require(async.join() && teleports.size()==1 && teleports.get(0).x()==513.5,"snapshot mutable destination");
+            var cancel=player.teleportAsync(new Location(world,516,70,7.5));
+            require(cancel.cancel(false),"cancel a waiting teleport");
+            delayed.remove(0).complete(true);
+            require(teleports.size()==1,"cancelled teleport has no movement");
+            var offThread=CompletableFuture.supplyAsync(()->player.teleportAsync(new Location(world,517,70,7.5)))
+                    .get(3,TimeUnit.SECONDS);
+            require(!offThread.isDone()&&delayed.isEmpty(),"worker only enqueues teleport");
+            cycle(bridge);
+            require(delayed.size()==1,"owner requests target");
+            var ownerCheck=offThread.thenApply(ok->ok&&primary());
+            delayed.remove(0).complete(true);
+            require(ownerCheck.join() && teleports.size()==2,"worker request completes on owner");
+            var invalid=player.teleportAsync(new Location(world,Double.NaN,70,7.5));
+            require(invalid.isCompletedExceptionally() && delayed.isEmpty(),"reject invalid target before loading");
+            var broken=player.teleportAsync(new Location(world,518,70,1));
+            delayed.remove(0).completeExceptionally(new TimeoutException("terrain"));
+            require(broken.isCompletedExceptionally()&&teleports.size()==2,"forward timeout without teleporting");
+            var leaving=player.teleportAsync(new Location(world,519,70,0));
+            var pendingMove=delayed.remove(0);
+            bridge.quit(user);
+            pendingMove.complete(true);
+            require(!leaving.join() && teleports.size()==2,"retired login cannot receive delayed movement");
+            require(has("WITNESS quit SoilTester"),"player quit");
             for (int i=0;i<128;i++) world.getChunkAtAsync(32,i).cancel(false);
             require(delayed.size()==128 && world.getChunkAtAsync(32,128).isCompletedExceptionally(),
                     "a cancelled caller cannot exceed the in-flight native chunk limit");
             delayed.get(0).complete(true);
             var outstanding=world.getChunkAtAsync(32,129);
             require(!outstanding.isDone() && delayed.size()==129,"account for native completion");
-            bridge.quit(user);
-            require(has("WITNESS quit SoilTester"),"player quit");
             bridge.close();
             require(outstanding.isCancelled(),"shutdown cancels outstanding chunk futures");
             delayed.forEach(f->f.complete(true));

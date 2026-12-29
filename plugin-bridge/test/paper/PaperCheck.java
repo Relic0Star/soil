@@ -17,6 +17,64 @@ public final class PaperCheck extends JavaPlugin implements Listener {
             getLogger().info("WITNESS paper global");
         }, 3);
     }
+    // This command is intercepted only in the disposable integration fixture.
+    private int redirects;
+    @EventHandler public void redirect(PlayerTeleportEvent e) {
+        if (e.getCause()!=PlayerTeleportEvent.TeleportCause.PLUGIN || e.getTo()==null) return;
+        if (e.getTo().getBlockX()==810) throw new AssertionError("cancelled async teleport reached event");
+        if (e.getTo().getBlockX()==721) {
+            if (!Bukkit.isPrimaryThread() || ++redirects!=1) throw new AssertionError("duplicate or off-thread event");
+            e.setTo(new Location(e.getFrom().getWorld(),-703.5,64,0.5));
+        }
+    }
+    @EventHandler public void terrain(PlayerCommandPreprocessEvent e) {
+        boolean saved=e.getMessage().equals("/soilhello terrain saved");
+        if (!saved && !e.getMessage().equals("/soilhello terrain")) return;
+        e.setCancelled(true);
+        var p=e.getPlayer();
+        var w=p.getWorld();
+        int start=Bukkit.getCurrentTick();
+        var absent=w.getChunkAtAsync(53,53,false);
+        if (absent.isDone() || w.isChunkLoaded(53,53) || w.isChunkLoaded(40,40))
+            throw new AssertionError("disk lookup must be asynchronous and cold");
+        var first=w.getChunkAtAsync(40,40,!saved);
+        var shared=w.getChunkAtAsync(40,40,!saved).thenApply(chunk->{
+            if (chunk==null || !Bukkit.isPrimaryThread() || Thread.currentThread().getContextClassLoader()!=getClassLoader())
+                throw new AssertionError("disk completion thread or missing terrain");
+            var block=w.getBlockAt(641,67,641);
+            if (!saved) block.setType(org.bukkit.Material.EMERALD_BLOCK);
+            if (block.getType()!=org.bukkit.Material.EMERALD_BLOCK)
+                throw new AssertionError("stored terrain marker");
+            getLogger().info(saved?"WITNESS stored terrain restored":"WITNESS stored terrain marked");
+            return chunk;
+        });
+        if (first.isDone() || shared.isDone() || !first.cancel(false))
+            throw new AssertionError("cold request waited for terrain on owner");
+        var cancelled=p.teleportAsync(new Location(w,810.5,64,0.5));
+        if (!cancelled.cancel(false)) throw new AssertionError("late cancellation");
+        var destination=new Location(w,721.5,64,0.5);
+        var move=p.teleportAsync(destination);
+        destination.setX(123);
+        if (move.isDone()) throw new AssertionError("synchronous terrain load");
+        getLogger().info("WITNESS terrain calls returned");
+        shared.thenCombine(absent,(chunk,missing)->{
+            if (missing!=null || w.isChunkLoaded(53,53) || !Bukkit.isPrimaryThread())
+                throw new AssertionError("absent request generated terrain");
+            return chunk;
+        }).thenCombine(move,(chunk,ok)->{
+            if (!Bukkit.isPrimaryThread() || Thread.currentThread().getContextClassLoader()!=getClassLoader()
+                    || Bukkit.getCurrentTick()<=start || !first.isCancelled() || !cancelled.isCancelled()
+                    || !ok || redirects!=1 || p.getLocation().getX()!=-703.5
+                    || chunk==null || chunk.getX()!=40 || chunk.getZ()!=40 || chunk.getWorld()!=w)
+                throw new AssertionError("async shared chunk, owner or redirected destination");
+            getLogger().info("WITNESS terrain owner redirect and shared chunk");
+            return ok;
+        }).thenCompose(ok->p.teleportAsync(new Location(w,11,64,0.5))).whenComplete((moved,error)->{
+            if (error!=null || Boolean.TRUE.equals(moved) || !Bukkit.isPrimaryThread() || p.getLocation().getX()!=-703.5)
+                getLogger().log(java.util.logging.Level.SEVERE,"WITNESS terrain failure",error);
+            else getLogger().info("WITNESS terrain event cancelled");
+        });
+    }
     @EventHandler public void chat(io.papermc.paper.event.player.AsyncChatEvent e) {
         if (!e.isAsynchronous() || Bukkit.isPrimaryThread() || !e.viewers().contains(e.getPlayer()))
             throw new AssertionError("Paper chat thread/viewers");

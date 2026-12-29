@@ -1,0 +1,217 @@
+{
+  "mode": "auto",
+  "world": "rf-spawning-r58-caps",
+  "profile": "r58-caps",
+  "mods": [
+    "regionforge-1.20.1-0.5.8.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.8.jar": "07d364073f014d2126a6568410aab016e6c8492194a874ba341a0fe73d1bf089"
+  },
+  "runs": [
+    {
+      "phases": [
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "allowed": 1968,
+            "denied": 42,
+            "worker": 0
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 22339,
+            "denied": 245,
+            "worker": 0
+          }
+        },
+        {
+          "policy": "safe",
+          "before": {
+            "verified": 128,
+            "allowed": 65232,
+            "denied": 485,
+            "worker": 350
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 65232,
+            "denied": 485,
+            "worker": 350
+          }
+        },
+        {
+          "policy": "off",
+          "before": {
+            "verified": 128,
+            "allowed": 65232,
+            "denied": 485,
+            "worker": 350
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 65232,
+            "denied": 485,
+            "worker": 350
+          }
+        },
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "allowed": 66412,
+            "denied": 485,
+            "worker": 350
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 96759,
+            "denied": 485,
+            "worker": 350
+          }
+        }
+      ],
+      "overworld": {
+        "verified": 128,
+        "allowed": 23541,
+        "denied": 245,
+        "worker": 0
+      },
+      "nether": {
+        "verified": 128,
+        "allowed": 58225,
+        "denied": 245,
+        "worker": 300
+      },
+      "serial": false,
+      "visits": 0,
+      "noTables": false,
+      "tablePhases": [
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "reused": 4588,
+            "nonempty": 3887
+          },
+          "after": {
+            "verified": 128,
+            "reused": 48863,
+            "nonempty": 40510
+          }
+        },
+        {
+          "policy": "safe",
+          "before": {
+            "verified": 128,
+            "reused": 145523,
+            "nonempty": 119377
+          },
+          "after": {
+            "verified": 128,
+            "reused": 145523,
+            "nonempty": 119377
+          }
+        },
+        {
+          "policy": "off",
+          "before": {
+            "verified": 128,
+            "reused": 145523,
+            "nonempty": 119377
+          },
+          "after": {
+            "verified": 128,
+            "reused": 145523,
+            "nonempty": 119377
+          }
+        },
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "reused": 148396,
+            "nonempty": 121775
+          },
+          "after": {
+            "verified": 128,
+            "reused": 218934,
+            "nonempty": 180131
+          }
+        }
+      ],
+      "spawned": true,
+      "reconnected": 1,
+      "errors": 0
+    }
+  ],
+  "policy": [
+    "enabled=true",
+    "workers=0",
+    "login-approvals-per-tick=0",
+    "cell-chunks=4",
+    "scheduled-ticks=true",
+    "min-queue-size=8",
+    "min-batch=256",
+    "parallel-scheduled-callbacks=true",
+    "min-callbacks=64",
+    "parallel-circuits=true",
+    "parallel-random-ticks=true",
+    "min-random-ticks=16",
+    "parallel-chunk-reads=true",
+    "entity-ticks=true",
+    "min-entities=8",
+    "idle-villagers=true",
+    "settled-poi-reads=true",
+    "lease-chunk-cache=true",
+    "owner-batching=true",
+    "adaptive-entity-batches=false",
+    "spawn-player-filter=true",
+    "local-mob-cap-scan=true",
+    "reuse-spawn-tables=true",
+    "walk-neighbour-filter=true",
+    "empty-fluid-finish=true",
+    "supporting-block-search=true",
+    "movement-block-search=true",
+    "chunk-border-search=true",
+    "dry-section-filter=true",
+    "section-palette-counts=true",
+    "skip-stored-heightmaps=true",
+    "prepare-section-counts=true",
+    "independent-tasks=true",
+    "player-clocks=true",
+    "entity-clocks=true",
+    "block-entity-clocks=true",
+    "independent-campfires=true",
+    "independent-furnaces=true",
+    "independent-item-merges=true",
+    "min-merge-items=8",
+    "machine-ticks=true",
+    "min-machines=96",
+    "hopper-transfers=true",
+    "fast-tracking=true",
+    "tracking-window=true",
+    "entity-data-index=true",
+    "goal-player-filter=true",
+    "small-section-queries=true",
+    "fast-packet-compression=false",
+    "center-first-transfers=true",
+    "chunk-watch-delta=true",
+    "block-page-cache=true",
+    "protect-hot-pages=true",
+    "expanded-block-cache=false",
+    "parallel-dimensions=auto",
+    "dimension-workers=2",
+    "trusted-mods=",
+    "compatibility-profile=strict",
+    "reviewed-mods.dimensions=",
+    "reviewed-mods.entities=",
+    "reviewed-mods.scheduled=",
+    "reviewed-mods.random=",
+    "reviewed-mods.machines=",
+    "reviewed-mods.hoppers=",
+    "reviewed-mods.furnaces=",
+    "reviewed-mods.campfires="
+  ]
+}

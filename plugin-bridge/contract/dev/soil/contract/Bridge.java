@@ -98,6 +98,10 @@ public interface Bridge extends AutoCloseable {
         default java.util.concurrent.CompletableFuture<Boolean> requestChunk(String world,int x,int z,boolean generate) {
             throw new UnsupportedOperationException();
         }
+        default java.util.concurrent.CompletableFuture<Boolean> prepareTeleport(Position target) {
+            return requestChunk(target.world(),(int)Math.floor(target.x())>>4,(int)Math.floor(target.z())>>4,true);
+        }
+        default String chunkStatus() { return "asyncChunks unavailable"; }
         default Abilities abilities(UUID id) { return new Abilities(false,false,0.2F,0.1F); }
         default void abilities(UUID id,Abilities next) { throw new UnsupportedOperationException(); }
         default int selected(UUID id) { return 0; }

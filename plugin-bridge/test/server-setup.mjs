@@ -28,7 +28,7 @@ const run=(args,code,pattern)=>{
     assert.equal(result.status,code,result.stdout+result.stderr);
     if(pattern)assert.match(result.stdout+result.stderr,pattern);
 };
-const core='regionforge-1.20.1-0.5.7.jar',version='1.20.1-0.1.3.jar';
+const core='regionforge-1.20.1-0.5.8.jar',version='1.20.1-0.1.4.jar';
 const mod='soil-plugins-'+version,runtime='soil-runtime-'+version;
 put(path.join(root,'server/eula.txt'),'eula.txt');
 run(['--java17'],0);

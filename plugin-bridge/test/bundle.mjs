@@ -13,7 +13,8 @@ const args=process.argv.slice(2);
 const checking=args[0]==='--check';
 const historical=checking && args[1]==='--historical';
 const proof=checking ? JSON.parse(fs.readFileSync(new URL(historical?'../test-results.json':'../common-results.json',import.meta.url),'utf8')) : null;
-const version=historical?'0.1.1':'0.1.3';
+const version=historical?'0.1.1':'0.1.4';
+const core=historical?'0.5.7':'0.5.8';
 const manifest=JSON.parse(fs.readFileSync(new URL('plugins.json',import.meta.url),'utf8'));
 const libs=fs.readFileSync(new URL('../dependencies.lock',import.meta.url),'utf8')
     .split(/\r?\n/).filter(l=>l.startsWith('runtime ')).map(l=>l.split(/\s+/));
@@ -24,7 +25,7 @@ const routes=['mod:soilwhere/v1/position','plugin:soilwhere/v1/current'];
 function expected(mode) {
     assert.ok(modes.includes(mode));
     const files={};
-    for (const entry of ['mods/regionforge-1.20.1-0.5.7.jar','mods/soil-plugins-1.20.1-'+version+'.jar',
+    for (const entry of ['mods/regionforge-1.20.1-'+core+'.jar','mods/soil-plugins-1.20.1-'+version+'.jar',
         'soil-libs/soil-runtime-1.20.1-'+version+'.jar','mods/soilwhere-mod.jar','plugins/soilwhere-plugin.jar',
         'plugins/soilplaceholders-plugin.jar','plugins/soilquietstop-plugin.jar']) {
         const name=path.basename(entry),dir=name.startsWith('regionforge-')?'../../build/':'../build/';

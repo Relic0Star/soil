@@ -8,6 +8,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 import {followTeleports} from '../../test/integration/teleport.mjs';
+import {openTestSave} from '../../test/integration/anvil.mjs';
 
 // Reuse the core test suite's locked client instead of requiring a global install.
 const mc=createRequire(new URL('../../test/integration/package.json',import.meta.url))('minecraft-protocol');
@@ -36,7 +37,7 @@ function inventory() {
 const installed=inventory();
 const quiet=Boolean(installed['plugins/soilquietstop-plugin.jar']);
 if (quiet) assert.ok(mode==='forgeperms'&&phase==='normal');
-let quietStop;
+let quietStop,asyncChunks;
 const display=Boolean(installed['plugins/soilplaceholders-plugin.jar']);
 const displayChecks=[];
 if (display) assert.ok(['group-store','group-restore'].includes(phase),'Use a permission group phase');
@@ -83,13 +84,13 @@ let child,bot,exit,closed=false,leaving=false,connection='',serverLog='',status,
 const chat=[],errors=[],positions=[],tabs=[],playerChat=[];
 const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
 const say=command=>{assert.ok(!closed,'server exited');child.stdin.write(command+'\n')};
-async function until(fn,what,limit=15000) {
+async function until(fn,what,limit=15000,record=true) {
     const end=Date.now()+limit;
     while (!fn()) {
         if (closed || errors.length || Date.now()>end) throw Error(what+': '+JSON.stringify({closed,errors,chat:chat.slice(-8),connection}));
         await delay(35);
     }
-    mark.push(what);
+    if (record) mark.push(what);
 }
 const see=(line,timeout)=>until(()=>serverLog.includes(line),line,timeout);
 const message=line=>until(()=>chat.some(c=>c.text.includes(line)),line);
@@ -279,6 +280,42 @@ async function main() {
     await message('WITNESS teleport cancelled and redirected');
     say('execute as SoilTester at @s if entity @s[gamemode=creative,x=7.5,y=64,z=0.5,distance=..0.05] run say SOIL_TELEPORT_PROOF');
     await see('SOIL_TELEPORT_PROOF',5000);
+    if (mode==='bridge' && !paced) {
+        await send('soilhello terrain'+(returning?' saved':''));
+        await see('WITNESS terrain calls returned',5000);
+        await see('WITNESS stored terrain '+(returning?'restored':'marked'),45000);
+        await see('WITNESS terrain owner redirect and shared chunk',45000);
+        await see('WITNESS terrain event cancelled',45000);
+        assert.ok(serverLog.indexOf('WITNESS terrain calls returned')<serverLog.indexOf('WITNESS terrain owner redirect'));
+        say('execute as SoilTester at @s if entity @s[x=-703.5,y=64,z=0.5,distance=..0.05] run say SOIL_ASYNC_PROOF');
+        await see('SOIL_ASYNC_PROOF',5000);
+        // Check the native queue after handover, including requests whose public
+        // futures have been cancelled. Never grant the test player operator rights.
+        const deadline=Date.now()+12000;
+        let stats;
+        for (;;) {
+            const offset=serverLog.length;
+            say('soilplugins chunks');
+            await until(()=>serverLog.slice(offset).includes('asyncChunks queued='),'native chunk accounting',5000,false);
+            const line=serverLog.slice(offset).match(/asyncChunks queued=[^\r\n]+/)[0];
+            stats=Object.fromEntries([...line.matchAll(/\b([A-Za-z]+)=(\d+)/g)].map(([,key,n])=>[key,Number(n)]));
+            if (stats.retained===0) break;
+            assert(Date.now()<deadline,'stuck native chunk tickets');
+            await delay(250);
+        }
+        assert.ok(stats.queued>=5 && stats.shared>=1 && stats.completed+stats.absent===stats.queued);
+        assert.equal(stats.checked,returning?2:1);
+        assert.equal(stats.absent,1);
+        assert.equal(stats.reading,0);
+        assert.equal(stats.loading+stats.timedOut+stats.rejected+stats.failed+stats.releaseErrors,0);
+        assert.equal(stats.released,stats.completed);
+        asyncChunks=stats;
+        mark.push('all temporary chunk tickets released');
+        say('tp SoilTester 7.5 64 0.5');
+        await delay(350);
+        say('execute as SoilTester at @s if entity @s[x=7.5,y=64,z=0.5,distance=..0.05] run say SOIL_RETURN_PROOF');
+        await see('SOIL_RETURN_PROOF',5000);
+    }
     if (mode==='regional') {
         await see('mod:soilregioncheck/sum');
         say('forceload add 512 0');
@@ -575,7 +612,17 @@ if (!closed || !serverLog.includes('Soil plugin runtime closed') || !serverLog.i
     errors.push('missing clean shutdown');
 if (display && !serverLog.includes('Soil placeholders unregistered')) errors.push('expansion still registered');
 try { assert.deepEqual(inventory(),installed); } catch { errors.push('test JARs changed during run'); }
-const result={mode,phase,pacing,quietStop,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
+if (!failure && asyncChunks && closed && code===0) {
+    const {read}=openTestSave(dir,'world');
+    const chunk=read('','region',40,40);
+    assert.equal(chunk.Status,'minecraft:full');
+    assert.equal(chunk.xPos,40);
+    assert.equal(chunk.zPos,40);
+    assert.ok(chunk.sections.find(s=>s.Y===4).block_states.palette.some(b=>b.Name==='minecraft:emerald_block'));
+    assert.equal(read('','region',53,53),undefined,'no-generate lookup created a region entry');
+    mark.push('stored FULL terrain, absent region entry unchanged');
+}
+const result={mode,phase,pacing,quietStop,asyncChunks,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
     errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
 fs.writeFileSync(file(base+'.json'),JSON.stringify(result,null,2)+'\n');
 if (failure) throw failure;

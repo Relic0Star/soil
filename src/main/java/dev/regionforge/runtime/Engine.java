@@ -30,6 +30,7 @@ public final class Engine implements AutoCloseable {
     public final PlayerRegions players;
     public final EntityRegions entityJobs;
     public final BlockRegions blockJobs;
+    final DestinationPrep destinations;
     public final BlockPages blockPages;
     public final DropMerges merges;
     public final FurnaceClocks furnaces;
@@ -120,6 +121,7 @@ public final class Engine implements AutoCloseable {
     public Engine(MinecraftServer server, Settings settings) {
         this.server = server;
         this.settings = settings;
+        destinations = new DestinationPrep(server,settings.enabled());
         // Even a trusted extension can change passenger enumeration. Keep this
         // optimization separate from the operator's world-parallelism allowlist.
         var vanillaIds = Set.of("minecraft", "forge", "regionforge");
@@ -178,6 +180,7 @@ public final class Engine implements AutoCloseable {
             long now = System.nanoTime();
             health.start(now);
             cpu.sample(now);
+            destinations.tick();
             blockPages.tick();
             players.tick();
             entityJobs.tick();
@@ -196,6 +199,14 @@ public final class Engine implements AutoCloseable {
         if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
         return List.of("CPU visible=" + Runtime.getRuntime().availableProcessors() + " regionLimit=" + regions.width()
                         + " (logical cores, JVM includes all pools)", cpu.describe(5), cpu.describe(60));
+    }
+    public long healthMark() {
+        if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
+        return health.mark();
+    }
+    public Optional<TickHealth.Window> healthSince(long cursor) {
+        if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
+        return health.since(cursor);
     }
     public List<String> health() {
         if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
@@ -590,6 +601,7 @@ public final class Engine implements AutoCloseable {
             case "auto" -> { enabled = settings.enabled(); permitWorlds = settings.parallelWorlds(); permitMachines = settings.machineTicks(); }
             default -> throw new IllegalArgumentException(mode);
         }
+        destinations.setEnabled(enabled);
         blockPages.setEnabled(enabled && vanillaTracking && mode.equals("auto") && settings.blockPages());
         permitTracking = mode.equals("auto") && settings.fastTracking();
         permitDataIndex = mode.equals("auto") && settings.entityDataIndex();
@@ -741,6 +753,7 @@ public final class Engine implements AutoCloseable {
     }
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
+        destinations.close();
         blockPages.setEnabled(false);
         preparedSections.setEnabled(false);
         // Disable the entire wave before any synchronous shutdown listener

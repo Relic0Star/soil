@@ -1,12 +1,12 @@
-# Soil Plugin Bridge 0.1.3
+# Soil Plugin Bridge 0.1.4
 
 适用于 **Minecraft 1.20.1、Forge 47.4.32、JDK 17 专用服**。从空 Forge 安装开始。模组照常放在 `mods/`，兼容的 Bukkit、Spigot 和 Paper 插件放在 `plugins/`。此模块可选，默认不修改原版服务端文件、Forge 权限处理器或 RegionForge 的并行审查策略。
 
 **实验版，请在空服或存档副本验证后使用。** 现有实现覆盖一部分插件 API，仍有不支持的方法。不要仅凭启动成功判断领地、权限、经济、反作弊或物品保护是否生效。
 
 - [EssentialsX、AuthMe 与 CMILib](COMMON.md) 给出六插件和八插件预设、手动部署、重启验收及已知限制。CMI 本体尚未实测。
-- [0.1.3 离线报告](../docs/PLUGINS.html)展示各组合、两份全新账号库的 24 客户端响应与每轮 tick 样本。
-- [0.1.3 匿名实服记录](common-results.json)列出版本、构建摘要、重启、拒绝启动和并发客户端测试。
+- [0.1.4 离线报告](../docs/PLUGINS.html)展示各组合、两份全新账号库的 24 客户端响应与每轮 tick 样本。
+- [0.1.4 匿名实服记录](common-results.json)列出版本、构建摘要、重启、拒绝启动和并发客户端测试。
 - [权限和双向通信](INTEROP.md)介绍配置、调用示例、线程和失效规则。
 - [SoilWhere 示例](examples/where/README.md)包含能实际运行的命令插件和配套 Forge 模组，可用 `/soilwhere` 检查双向请求和撤权。
 - [SoilPlaceholders](examples/placeholders/README.md)让服主把指定的模组或插件权限显示为 `%soil_build%` 等占位符。
@@ -20,7 +20,7 @@
 
 ## 安装
 
-[GitHub 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.7)已包含待启用的 Forge 兼容模块，`plugins/` 为空。服主自行放入可信插件后运行 `start.bat` 或 `sh start.sh`。启动器只补齐运行库，再把桥接模组从 `soil-libs/bridge/` 移入 `mods/`。删除最后一个插件不会自动移除桥接模组。还原步骤见包内 `开服说明.txt`。已有 Forge 服请先停服并备份，勿覆盖旧目录。
+[GitHub 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.8)已包含待启用的 Forge 兼容模块，`plugins/` 为空。服主自行放入可信插件后运行 `start.bat` 或 `sh start.sh`。启动器只补齐运行库，再把桥接模组从 `soil-libs/bridge/` 移入 `mods/`。删除最后一个插件不会自动移除桥接模组。还原步骤见包内 `开服说明.txt`。已有 Forge 服请先停服并备份，勿覆盖旧目录。
 
 ### 从源码构建的安装工具
 
@@ -52,8 +52,8 @@ java -jar plugin-bridge/build/soil-plugins-installer.jar /srv/minecraft
 
 ```text
 mods/
-  regionforge-1.20.1-0.5.7.jar     使用 Soil 区域调度时安装
-  soil-plugins-1.20.1-0.1.3.jar    桥接模组
+  regionforge-1.20.1-0.5.8.jar     使用 Soil 区域调度时安装
+  soil-plugins-1.20.1-0.1.4.jar    桥接模组
 soil-libs/                          安装器管理的运行库
 plugins/                            服主自行选择的可信插件
 config/
@@ -92,6 +92,15 @@ config/
 | API 边界 | 没有完整 CraftBukkit、NMS 或 Paper 实现。依赖特定内部字段、协议、世界生成、GUI、跨版本反射或私有服务端补丁的插件可能失败 |
 
 同步任务及 Paper 的全局、区域、实体调度回调都在 Forge 服务端线程执行。后台插件任务有独立工作池。需要区域并行时，让模组提交只处理脱离世界的数据的 [RegionScheduler 任务](../docs/API.md)，再通过[异步回复](INTEROP.md)交还结果。不要将实时世界对象传给工作线程。添加模组可能触发 `dimensions=unreviewed-mods` 等保护，执行 `regionforge compat` 检查。不要为提升显示的并发数批量信任未知模组。
+
+## 异步区块与玩家传送
+
+兼容层 0.1.4 可处理部分 Paper `World.getChunkAtAsync` 与 `Player.teleportAsync` 调用。区块未就绪时先返回 future。请用后续回调接收结果，避免在服务端主线程上用 `join()` 或 `get()` 等待。已加载的区块可能立即完成。
+
+- `generate=false` 请求会先查已加载的区块，再通过原版存储工作线程检查保存记录。只有坐标相符、状态为 `minecraft:full` 的现有区块才会申请加载。缺失或不完整时返回 `null`。同一时间有其他调用明确允许生成时，两者可以共享结果。紧急参数不保证插队。
+- 同维度、同坐标、同类请求可共用一次加载。每个调用者持有自己的 future，取消一份不影响其他调用者。本功能至多接纳 128 份未结请求，每刻最多启动一次新加载和一次存储查询，各自至多两个同时进行。队列已满时请求会异常完成，等待上限为 600 刻。
+- 异步传送会复制目标坐标，准备完成后在主线程触发一次传送事件。若监听器改写目标区块或维度，会先准备新地点。事件取消或玩家会话已改变时不会执行传送。准备完成后，普通加载票据保留 2 刻，传送票据保留 40 刻，随后交回原版。
+- 本轮实服测试覆盖了区块共享、单独取消、目标改写、监听器取消、存档重启和未生成区块检查。不会授予异步线程直接读写世界的权限。其他实体类型、外部插件自带调度器及直接调用服务端内部类仍需单独验证。
 
 ## 运行维护
 

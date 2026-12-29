@@ -31,12 +31,14 @@ import net.minecraftforge.fml.ModList;
 
 final class ForgeHost implements Bridge.Host {
     final MinecraftServer server;
+    final PluginChunks chunks;
     private final Path root;
     private final Consumer<Set<String>> registration;
     private final ForgePermissions permissions;
     private final Map<UUID,Boolean> priorLogins=new HashMap<>();
     ForgeHost(MinecraftServer server,Path root,ForgePermissions permissions,Consumer<Set<String>> registration) {
         this.server=server;
+        chunks=new PluginChunks(server);
         this.root=root;
         this.registration=registration;
         this.permissions=permissions;
@@ -291,21 +293,30 @@ final class ForgeHost implements Bridge.Host {
     }
     public java.util.concurrent.CompletableFuture<Boolean> requestChunk(String world,int x,int z,boolean generate) {
         owner();
-        var source=level(world).getChunkSource();
-        if (source.getChunkNow(x,z)!=null) return java.util.concurrent.CompletableFuture.completedFuture(true);
-        return source.getChunkFuture(x,z,net.minecraft.world.level.chunk.ChunkStatus.FULL,generate)
-                .thenApplyAsync(result->result.left().isPresent(),server);
+        return chunks.load(level(world),x,z,generate,false);
+    }
+    public java.util.concurrent.CompletableFuture<Boolean> prepareTeleport(Position target) {
+        owner();
+        validateDestination(target);
+        return chunks.load(level(target.world()),(int)Math.floor(target.x())>>4,(int)Math.floor(target.z())>>4,true,true);
+    }
+    public String chunkStatus() {
+        owner();
+        return chunks.describe();
     }
     public void compass(UUID id,Position p) {
         var player=player(id);
         player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket(pos(p),p.yaw()));
     }
-    public void teleport(UUID id,Position p) {
-        var world=level(p.world());
+    private static void validateDestination(Position p) {
         if (!Double.isFinite(p.x()) || !Double.isFinite(p.y()) || !Double.isFinite(p.z()) ||
                 !Float.isFinite(p.yaw()) || !Float.isFinite(p.pitch()) ||
                 Math.abs(p.x())>=30_000_000 || Math.abs(p.z())>=30_000_000 || Math.abs(p.y())>20_000_000)
             throw new IllegalArgumentException("Invalid teleport destination");
+    }
+    public void teleport(UUID id,Position p) {
+        validateDestination(p);
+        var world=level(p.world());
         player(id).teleportTo(world,p.x(),p.y(),p.z(),p.yaw(),p.pitch());
     }
     public void gameMode(UUID id,String mode) {

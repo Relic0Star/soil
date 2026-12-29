@@ -2,12 +2,19 @@
 // No extra probe mod, forced chunks, or changes to the test player's authority.
 import assert from 'node:assert/strict';
 
-const cowsPerPen=24,stacks=5,amount=stacks*64;
+const cowsPerPen=24;
 const position=(x,y,z)=>[x,y,z].join(' ');
-const inventory=Array.from({length:stacks},(_,i)=>
-    '{Slot:'+i+'b,id:"minecraft:iron_ingot",Count:64b}').join(',');
-
-export async function startFarm(count,barrier) {
+export async function startFarm(count,barrier,layout='chests') {
+    assert.ok(['chests','barrels','soak'].includes(layout),'Unknown farm layout');
+    // A transfer can move one item every eight ticks. A full 27-slot
+    // source keeps all chains active for the ten-minute movement trial.
+    const stacks=layout==='soak'?27:5,amount=stacks*64;
+    const inventory=Array.from({length:stacks},(_,i)=>
+        '{Slot:'+i+'b,id:"minecraft:iron_ingot",Count:64b}').join(',');
+    // Closed single barrels and plain items exercise the reviewed worker route.
+    // Space both ends away from the floor and from the other transfer chains.
+    const barrels=layout!=='chests',perArea=barrels?8:4,bottom=barrels?-55:-60;
+    const container=barrels?'minecraft:barrel':'minecraft:chest';
     const areas=Math.ceil(count/4),census=[],machines=[],setup=['scoreboard objectives add soilfarm dummy'];
     for(let i=0;i<areas;i++) {
         const x=320*(i%3),z=320*Math.floor(i/3);
@@ -19,13 +26,13 @@ export async function startFarm(count,barrier) {
         }
         census.push('execute store result score pen'+i+' soilfarm if entity @e[type=minecraft:cow,tag=soil_cows_'+i+']',
             'scoreboard players get pen'+i+' soilfarm');
-        for(let k=0;k<4;k++) {
-            const mx=x+3*k,mz=z+5;
+        for(let k=0;k<perArea;k++) {
+            const mx=x+3*(barrels?k-4:k),mz=z+5;
             const block=y=>position(mx,y,mz);
             machines.push({x:mx,z:mz,block});
-            setup.push('setblock '+block(-60)+' minecraft:chest',
-                'setblock '+block(-59)+' minecraft:hopper[facing=down]',
-                'setblock '+block(-58)+' minecraft:chest{Items:['+inventory+']}');
+            setup.push('setblock '+block(bottom)+' '+container,
+                'setblock '+block(bottom+1)+' minecraft:hopper[facing=down]',
+                'setblock '+block(bottom+2)+' '+container+'{Items:['+inventory+']}');
         }
     }
     function population(log) {
@@ -39,11 +46,11 @@ export async function startFarm(count,barrier) {
     return async function finish() {
         // Lock all funnels before reading their three inventories. Console
         // commands may otherwise straddle a tick and double-count a transfer.
-        const locks=machines.map(m=>'setblock '+position(m.x+1,-59,m.z)+' minecraft:redstone_block');
+        const locks=machines.map(m=>'setblock '+position(m.x+1,bottom+1,m.z)+' minecraft:redstone_block');
         await barrier(...locks);
         const queries=machines.flatMap(({block},i)=>[
-            'execute if block '+block(-59)+' minecraft:hopper[enabled=false] run say SOIL_LOCKED_'+i+'_OK',
-            ...[-60,-59,-58].map(y=>'data get block '+block(y)+' Items')]);
+            'execute if block '+block(bottom+1)+' minecraft:hopper[enabled=false] run say SOIL_LOCKED_'+i+'_OK',
+            ...[bottom,bottom+1,bottom+2].map(y=>'data get block '+block(y)+' Items')]);
         const log=await barrier(...census,...queries);
         assert.equal(population(log),cows);
         const totals=new Map();
@@ -62,7 +69,7 @@ export async function startFarm(count,barrier) {
         const transferred=[];
         for(const [i,{block}] of machines.entries()) {
             assert.ok(log.includes('SOIL_LOCKED_'+i+'_OK'),'hopper lock '+i);
-            const [out,hopper,source]=[-60,-59,-58].map(y=>totals.get(block(y)));
+            const [out,hopper,source]=[bottom,bottom+1,bottom+2].map(y=>totals.get(block(y)));
             assert.ok(out>0,'inactive hopper '+i);
             assert.equal(out+hopper+source,amount,'item conservation for hopper '+i);
             transferred.push(out);

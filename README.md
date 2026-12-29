@@ -1,18 +1,18 @@
-# Soil 0.5.7 · 多线程 Forge 服务端
+# Soil 0.5.8 · 多线程 Forge 服务端
 
-> [下载 v0.5.7 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.7)，选择 `Soil-1.20.1-0.5.7-server.zip`。运行环境为 Minecraft Java 1.20.1、Forge 47.4.32 和 64 位 Java 17。模组 ID 保留 `regionforge`。
+> [下载 v0.5.8 空服包](https://github.com/Relic0Star/soil/releases/tag/v0.5.8)，选择 `Soil-1.20.1-0.5.8-server.zip`。运行环境为 Minecraft Java 1.20.1、Forge 47.4.32 和 64 位 Java 17。模组 ID 保留 `regionforge`。
 
-0.5.7 核心已通过本机 132 组集成测试，其中 34 组另读停服存档。新增集中重连、登录拒绝和权限占位符测试。可在[实测和限制](docs/VALIDATION.md)与[交互图表](docs/BENCHMARK.html)中查看同一主世界、跨维度和串并行对照。
+[0.5.8 复测记录](docs/VALIDATION.md)覆盖 132 组核心场景，其中 34 组另读停服存档。[交互图表](docs/BENCHMARK.html)可查看同一主世界、跨维度和串并行对照。
 
-[查看 E5 空服 40 客户端对照与复测方法](docs/SERVER-TESTING.md)。超平坦世界、视距和模拟距离均为 4 时，满员移动阶段测到 20 TPS。集中传送到新区仍出现约一秒停顿，请结合最长 tick 间隔判断实际体验。
+[查看 E5 的 40 人与 60 人实测](docs/SERVER-TESTING.md)，或下载[分阶段图表](docs/TRAVEL.html)离线打开。超平坦世界、视距和模拟距离均为 4 时，60 名模拟玩家持续活动约 10 分 36 秒，各窗口均为 20 TPS，仍有两次超过 100 毫秒的间隔。直接集中传送到新区曾有约 1.6 秒停顿。已知目的地时可在倒计时期间[提前准备区块](docs/OPERATIONS.md#集体传送前怎样准备区块)。
 
-**可选插件兼容层 0.1.3** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件的安装与验收](plugin-bridge/COMMON.md)。空服默认不加载兼容层。
+**可选插件兼容层 0.1.4** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件的安装与验收](plugin-bridge/COMMON.md)。空服默认不加载兼容层。
 
 **包内没有第三方插件。** `plugins/` 为空，默认安装只准备 Forge 及其依赖。需要插件时，请停服、备份，再自行把可信插件和配套插件依赖放入 `plugins/`。下次使用启动脚本时会准备桥接运行库并启用兼容层，部分并行操作会受限。CMILib 已做局部验证，CMI 本体尚未实测。
 
-[查看 0.1.3 常用插件与 24 人认证测试](docs/PLUGINS.html)，可切换响应耗时、展开每轮 tick 明细。另有[0.1.1 的 24 人和 40 人实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
+[查看 0.1.4 常用插件与 24 人认证测试](docs/PLUGINS.html)，可切换响应耗时、展开每轮 tick 明细。另有[0.1.1 的 24 人和 40 人实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
 
-**权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.3 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
+**权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.4 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
 
 面向 Minecraft Java 版 **1.20.1 · Forge 47.4.32 · Java 17** 的实验性多线程专用服务端。它从全新安装的 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 起步，默认只加载 RegionForge，不带地图、整合包、测试模组或玩家资料。
 
@@ -28,13 +28,13 @@
 
 请使用发行包内的 `start.bat` 或 `start.sh`。首次安装联网获取并校验 Forge 文件。`--install` 只准备依赖，`--verify` 只离线核对文件。请勿把新包覆盖到已有存档。
 
-1. 将 `Soil-1.20.1-0.5.7-server.zip` 整包解压到空目录，进入 `Soil-1.20.1` 文件夹。
+1. 将 `Soil-1.20.1-0.5.8-server.zip` 整包解压到空目录，进入 `Soil-1.20.1` 文件夹。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
 3. Windows 双击 `start.bat`。Linux 使用 `sh start.sh`。脚本需要 64 位 Java 17，可用 `JAVA17_HOME` 指定。默认堆内存为 1 至 4 GiB，可在 `user_jvm_args.txt` 调整。
 4. 控制台出现 `Done` 后，用 Java 版 1.20.1 连接 `127.0.0.1:25565`。首次开服生成普通地形生存世界，默认只接受本机连接并保留正版验证。
 5. 在控制台输入 `regionforge health` 和 `regionforge cpu` 查看运行情况。关服用 `stop`，等所有维度保存完毕。
 
-已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.5.7.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
+已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.5.8.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
 
 ## 怎样确认真的在并行
 
@@ -76,11 +76,13 @@
 设计参考 [Folia 的区域模型](https://docs.papermc.io/folia/reference/region-logic/)。核心按 Forge 生命周期运行。加载已验证的 Bukkit、Spigot 和 Paper 插件需要另装兼容层。面向 Folia 的插件若依赖独立区域的 Bukkit 世界线程语义，仍需单独适配。玩家移动、网络和实际世界写入仍依赖服务端或维度线程。维度和直接访问世界的区域任务在阶段末汇合，慢回调仍可拖慢整服。独立时钟用于跟随玩家或普通实体的任务、营火和熔炉的稳定进度、掉落物候选搜索及分离的数据任务。不同线程上的随机数序列和远区事件顺序可能变化。
 
 - [开服配置、保护条件与排错](docs/OPERATIONS.md)
-- [0.5.7 离线图表](docs/BENCHMARK.html) 和[验证范围](docs/VALIDATION.md)
+- [0.5.8 离线图表](docs/BENCHMARK.html) 和[验证范围](docs/VALIDATION.md)
 - 源码包另含 `docs/API.md`、`docs/DEVELOPMENT.md`、试验结果和可复跑的测试脚本。
 - 项目代码采用 MIT 许可。Minecraft、Forge 和第三方模组各自的许可独立适用。
 
 ## 版本变化与单项开关
+
+**0.5.8 增加目的地准备和分阶段计时。** `regionforge prepare` 使用临时票据分批准备活动地点。`regionforge health mark` 和 `regionforge health since` 可以分别测量进服、传送、活动和保存。可选兼容层 0.1.4 增加了异步区块请求和玩家传送的实服回归，包括重启后只读已有区块的请求。
 
 **0.5.7 修复集中进服时可能出现的断线。** 多条网络线程创建登录监听器时，串行执行原版共享随机数源的一次取值。此修复默认生效。另提供可选的登录分批配置 `login-approvals-per-tick`，默认关闭。参阅[进服排查](docs/OPERATIONS.md)和[两种权限方案的重连测试](plugin-bridge/VALIDATION.md)。
 

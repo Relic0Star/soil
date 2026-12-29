@@ -16,11 +16,11 @@ const target=file('common-results.json');
 const json=f=>JSON.parse(fs.readFileSync(f,'utf8'));
 const sha=data=>createHash('sha256').update(data).digest('hex');
 const names=[
-    'regionforge-1.20.1-0.5.7.jar',
+    'regionforge-1.20.1-0.5.8.jar',
     'soil-plugins-installer.jar',
-    'soil-plugin-api-1.20.1-0.1.3.jar',
-    'soil-plugins-1.20.1-0.1.3.jar',
-    'soil-runtime-1.20.1-0.1.3.jar',
+    'soil-plugin-api-1.20.1-0.1.4.jar',
+    'soil-plugins-1.20.1-0.1.4.jar',
+    'soil-runtime-1.20.1-0.1.4.jar',
     'test-soilcheck.jar',
     'test-region-roundtrip.jar',
     'test-interop.jar',
@@ -90,7 +90,7 @@ function buildHashes(probes=true) {
 function validateBuild(build) {
     assert.deepEqual(Object.keys(build).sort(),[...names].sort());
     for(const digest of Object.values(build))assert.match(digest,/^[0-9a-f]{64}$/);
-    assert.equal(build[names[0]],'994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f');
+    assert.equal(build[names[0]],'07d364073f014d2126a6568410aab016e6c8492194a874ba341a0fe73d1bf089');
     const lines=fs.readFileSync(file('public-plugins.lock'),'utf8').split(/\r?\n/).filter(l=>l.startsWith('runtime '));
     assert.deepEqual(lines.sort(),selectedPlugins('full-stack').map(e=>['runtime',e.sha256,e.name,e.url].join(' ')).sort());
     const profilesDir='runtime-resources/META-INF/soil-profiles/';
@@ -105,7 +105,7 @@ function validateBuild(build) {
         for(const line of libs)assert.match(line,/^runtime [a-f0-9]{64} [A-Za-z0-9.+_-]+\.jar https:\/\/[^\s]+$/);
     }
 }
-const versions={minecraft:'1.20.1',forge:'47.4.32',java:17,regionForge:'0.5.7',pluginBridge:'0.1.3'};
+const versions={minecraft:'1.20.1',forge:'47.4.32',java:17,regionForge:'0.5.8',pluginBridge:'0.1.4'};
 function recordProfile(mode,dir,build) {
     const local=json(dir(mode,'common.json'));
     if(loadTrials.includes(mode)) {
@@ -157,6 +157,10 @@ function regressionFiles(fixture,build) {
     for(const sha of Object.values(files))assert.match(sha,/^[a-f0-9]{64}$/);
     return files;
 }
+function chunkResults(restart) {
+    return {queued:5,shared:1,loading:0,retained:0,completed:4,timedOut:0,
+        rejected:0,failed:0,released:4,releaseErrors:0,checked:restart?2:1,absent:1,reading:0};
+}
 function recordRegression([fixture,run],dir,build) {
     const row=json(dir(fixture,'plugin-'+run+'.json'));
     const mode=fixture==='guard'?'luckperms':fixture;
@@ -169,6 +173,14 @@ function recordRegression([fixture,run],dir,build) {
     assert.equal(row.checks,row.mark.length);
     for(const marker of ['WITNESS async-to-owner','Bukkit and Paper chat edits, cancellation and restricted viewers',
             'no permission or cancellation bypass'])assert.ok(row.mark.includes(marker),marker);
+    if (fixture==='bridge') {
+        for (const marker of ['WITNESS terrain calls returned','WITNESS terrain owner redirect and shared chunk',
+                'WITNESS terrain event cancelled','SOIL_ASYNC_PROOF','all temporary chunk tickets released','SOIL_RETURN_PROOF'])
+            assert.ok(row.mark.includes(marker),marker);
+        assert.ok(row.mark.includes('WITNESS stored terrain '+(row.returning?'restored':'marked')));
+        assert.ok(row.mark.includes('stored FULL terrain, absent region entry unchanged'));
+        assert.deepEqual(row.asyncChunks,chunkResults(row.returning));
+    }
     const enabled=row.status.match(/Soil plugins (\d+[.]\d+[.]\d+) [|] enabled=\d+ failed=0\b/);
     assert.equal(enabled?.[1],versions.pluginBridge,fixture+' runtime version or failed plugin count');
     assert.deepEqual(row.sha256,regressionFiles(fixture,build),fixture+' installed files');
@@ -176,7 +188,7 @@ function recordRegression([fixture,run],dir,build) {
         assert.deepEqual(row.bad,[knownPlatform]);
         assert.ok(row.mark.includes('WITNESS Essentials running and alias expanded'));
     } else assert.deepEqual(row.bad,[]);
-    return {fixture,run,checks:row.checks,inventorySha256:receipt(row.sha256),strictPass:row.bad.length===0,
+    return {fixture,run,checks:row.checks,...(fixture==='bridge'?{chunks:row.asyncChunks}:{}),inventorySha256:receipt(row.sha256),strictPass:row.bad.length===0,
         platformWarnings:row.bad.length,code:row.code};
 }
 function check(proof) {
@@ -203,10 +215,11 @@ function check(proof) {
     regression.forEach(([fixture,run],i)=>{
         const {inventorySha256,checks,...row}=regressions[i];
         assert.equal(inventorySha256,receipt(regressionFiles(fixture,build)),fixture+' inventory');
-        const expectedChecks={bridge:60,default:60,external:60,regional:67,common:64,worldedit:65,extras:70,
+        const expectedChecks={bridge:68,default:60,external:60,regional:67,common:64,worldedit:65,extras:70,
             guard:run==='store'?93:86,forgeperms:run==='store'?100:93,luckperms:run==='store'?93:86};
         assert.equal(checks,expectedChecks[fixture],fixture+' '+run+' check count');
-        assert.deepEqual(row,{fixture,run,strictPass:fixture!=='extras',platformWarnings:fixture==='extras'?1:0,code:0});
+        assert.deepEqual(row,{fixture,run,...(fixture==='bridge'?{chunks:chunkResults(run==='returning')}:{}),
+            strictPass:fixture!=='extras',platformWarnings:fixture==='extras'?1:0,code:0});
     });
     assert.equal(exampleBundles.length,2);
     for(let i=0;i<2;i++) {

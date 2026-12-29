@@ -40,7 +40,7 @@ final class GameApi {
     private volatile Map<String,World> worldIndex=Map.of();
     private volatile List<World> worldSnapshot=List.of();
     private final ArrayBlockingQueue<Runnable> outgoing=new ArrayBlockingQueue<>(4096);
-    private final Set<CompletableFuture<Chunk>> loading=new HashSet<>();
+    private final Set<CompletableFuture<?>> loading=new HashSet<>();
     private final TickRates rates=new TickRates();
     private final Registries registries;
     final PluginHelp help=new PluginHelp();
@@ -96,36 +96,55 @@ final class GameApi {
     void owner() { runtime.owner(); }
     void stopping() {
         stopping=true;
+        List<CompletableFuture<?>> pending;
         synchronized(loading) {
-            for (var future:List.copyOf(loading)) future.cancel(false);
+            pending=List.copyOf(loading);
             loading.clear();
         }
+        // Plugin cancellation handlers may call back into this API.
+        for (var future:pending) future.cancel(false);
     }
     CompletableFuture<Chunk> requestChunk(String world,int x,int z,boolean generate,Supplier<Chunk> result) {
         if (x < -1875000 || x >= 1875000 || z < -1875000 || z >= 1875000)
             return CompletableFuture.failedFuture(new IllegalArgumentException("Chunk outside the world"));
-        var answer=new CompletableFuture<Chunk>();
+        return requestLoad(answer->host.requestChunk(world,x,z,generate).thenApply(loaded->{
+            owner();
+            if (answer.isDone()) return null;
+            if (loaded) return result.get();
+            if (!generate) return null;
+            throw new IllegalStateException("Failed to load chunk");
+        }));
+    }
+
+    /** Reserve before crossing threads and hold capacity until all native work settles.
+     * Cancelling an observer does not remove tickets shared with other requests. */
+    <T> CompletableFuture<T> requestLoad(Function<CompletableFuture<T>,CompletableFuture<T>> start) {
+        var answer=new CompletableFuture<T>();
+        var context=Thread.currentThread().getContextClassLoader();
         synchronized(loading) {
             if (stopping || loading.size()>=128)
                 return CompletableFuture.failedFuture(new RejectedExecutionException("Chunk request unavailable"));
             loading.add(answer);
         }
-        // Hold capacity until the actual native request settles. Cancelling the
-        // plugin's view cannot cancel a Forge chunk load that is already queued.
         Runnable release=()->{ synchronized(loading) { loading.remove(answer); } };
         try {
             send(()->{
                 if (answer.isDone()) { release.run();return; }
                 try {
-                    host.requestChunk(world,x,z,generate).whenComplete((loaded,failure)->{
+                    owner();
+                    start.apply(answer).whenComplete((value,failure)->{
                         release.run();
                         if (answer.isDone()) return;
                         try {
                             owner();
-                            if (failure!=null) answer.completeExceptionally(failure);
-                            else if (loaded) answer.complete(result.get());
-                            else if (!generate) answer.complete(null);
-                            else answer.completeExceptionally(new IllegalStateException("Failed to load chunk"));
+                            PluginAccess.call(context,()->{
+                                if (failure==null) answer.complete(value);
+                                else {
+                                    PluginAccess.fatal(failure);
+                                    answer.completeExceptionally(PluginAccess.root(failure));
+                                }
+                                return null;
+                            });
                         } catch (Throwable t) { PluginAccess.fatal(t);answer.completeExceptionally(t); }
                     });
                 } catch (Throwable t) { release.run();PluginAccess.fatal(t);answer.completeExceptionally(t); }

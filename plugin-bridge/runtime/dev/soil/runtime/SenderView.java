@@ -2,6 +2,9 @@ package dev.soil.runtime;
 
 import dev.soil.api.Soil.Decision;
 import dev.soil.contract.Bridge.User;
+import dev.soil.contract.Bridge.Position;
+import java.util.concurrent.CompletableFuture;
+import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import dev.soil.contract.Bridge.Abilities;
 import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
@@ -178,6 +181,44 @@ final class SenderView {
         @Override public int getPing() { return user.ping(); }
         @Override public InetSocketAddress getRawAddress() { return address(); }
     };
+    private Position teleportEvent(Location dest,TeleportCause cause) {
+        var from=api.location(live().position());
+        var event=new org.bukkit.event.player.PlayerTeleportEvent((Player)handle,from,dest.clone(),cause);
+        api.runtime.callEvent(event);
+        if (event.isCancelled() || event.getTo()==null || !connected) return null;
+        return api.position(event.getTo());
+    }
+    private boolean activeSession() {
+        api.owner();
+        return connected && api.current(id)==handle && api.host.user(id)!=null;
+    }
+    private static boolean sameChunk(Position a,Position b) {
+        return a.world().equals(b.world()) && Math.floor(a.x()/16)==Math.floor(b.x()/16)
+                && Math.floor(a.z()/16)==Math.floor(b.z()/16);
+    }
+    private CompletableFuture<Boolean> teleportAsync(Location target,TeleportCause cause) {
+        // Never retain a plugin's mutable Location across a tick or a thread boundary.
+        var snapshot=target.clone();
+        return api.requestLoad(answer->{
+            if (!activeSession()) return CompletableFuture.completedFuture(false);
+            var original=api.position(snapshot);
+            return api.host.prepareTeleport(original).thenCompose(loaded->{
+                if (!loaded || answer.isDone() || !activeSession()) return CompletableFuture.completedFuture(false);
+                var dest=teleportEvent(snapshot,cause);
+                if (dest==null || answer.isDone() || !activeSession()) return CompletableFuture.completedFuture(false);
+                // An event may redirect to a different dimension or an unloaded
+                // chunk. Prepare the new endpoint without firing the event twice.
+                var ready=sameChunk(original,dest) ? CompletableFuture.completedFuture(true)
+                        : api.host.prepareTeleport(dest);
+                return ready.thenApply(ok->{
+                    if (!ok || answer.isDone() || !activeSession()) return false;
+                    api.host.teleport(id,dest);
+                    return true;
+                });
+            });
+        });
+    }
+
     private InetSocketAddress address() { return new InetSocketAddress(user.address(),0); }
     private Object call(Object target,Method m,Object[] a) throws Throwable {
         String method=m.getName();
@@ -356,17 +397,18 @@ final class SenderView {
             case "canSee": return !(a[0] instanceof Player p) || p.isOnline();
             case "updateCommands": live();api.host.updateCommands(id);return null;
             case "performCommand": return api.dispatch(handle,(String)a[0]);
+            case "teleportAsync": {
+                var cause=a.length>1 ? Objects.requireNonNull((TeleportCause)a[1]) : TeleportCause.PLUGIN;
+                return teleportAsync(Objects.requireNonNull((Location)a[0]),cause);
+            }
             case "teleport": {
-                var from=api.location(live().position());
                 Location dest=a[0] instanceof Entity entity ? entity.getLocation() : (Location)a[0];
                 if (a.length>2 && java.lang.reflect.Array.getLength(a[2])!=0)
                     throw new UnsupportedOperationException("Relative teleport flags");
-                var cause=a.length>1 ? (org.bukkit.event.player.PlayerTeleportEvent.TeleportCause)a[1] :
-                        org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN;
-                var event=new org.bukkit.event.player.PlayerTeleportEvent((Player)handle,from,dest.clone(),cause);
-                api.runtime.callEvent(event);
-                if (event.isCancelled() || event.getTo()==null || !connected) return false;
-                api.host.teleport(id,api.position(event.getTo()));
+                var cause=a.length>1 ? (TeleportCause)a[1] : TeleportCause.PLUGIN;
+                var position=teleportEvent(dest,cause);
+                if (position==null) return false;
+                api.host.teleport(id,position);
                 return true;
             }
             case "kick": case "kickPlayer": {

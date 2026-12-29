@@ -102,6 +102,10 @@ public final class SoilPlugins {
         } catch (RuntimeException | LinkageError problem) {
             LOG.error("Plugin shutdown failed",problem);
         } finally {
+            if (host!=null) {
+                try { host.chunks.close(); }
+                catch (RuntimeException | LinkageError failure) { LOG.error("Chunk queue shutdown failed",failure); }
+            }
             permissions.stop();
             runtime=null;
             host=null;
@@ -115,7 +119,8 @@ public final class SoilPlugins {
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent event) {
         if (accepting && event.getServer()==host.server) {
             if (event.phase==TickEvent.Phase.END) clicks.clear();
-            runtime.tick(event.phase==TickEvent.Phase.START);
+            else host.chunks.tick();
+            if (accepting) runtime.tick(event.phase==TickEvent.Phase.START);
         }
     }
     private boolean active(ServerPlayer p) {

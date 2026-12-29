@@ -8,7 +8,7 @@ import java.util.stream.*;
 public final class BridgeBuild {
     private static final Path DIR = Path.of("plugin-bridge");
     private static final Path OUTPUT = DIR.resolve("build").toAbsolutePath();
-    private static final String RELEASE = "1.20.1-0.1.3";
+    private static final String RELEASE = "1.20.1-0.1.4";
     private static final String RUNTIME = "soil-runtime-" + RELEASE + ".jar";
     private static final String MOD = "soil-plugins-" + RELEASE + ".jar";
     private static final Path CACHE = DIR.resolve("downloads");
@@ -63,9 +63,9 @@ public final class BridgeBuild {
             var type=Class.forName(iface,false,loader);
             var methods=new TreeMap<String,java.lang.reflect.Method>();
             for (var m:type.getMethods()) {
-                boolean messaging=player && m.isDefault() &&
-                        Set.of("sendMessage","sendActionBar").contains(m.getName());
-                if (!java.lang.reflect.Modifier.isAbstract(m.getModifiers()) && !messaging) continue;
+                boolean intercept=player && m.isDefault() &&
+                        Set.of("sendMessage","sendActionBar","teleportAsync").contains(m.getName());
+                if (!java.lang.reflect.Modifier.isAbstract(m.getModifiers()) && !intercept) continue;
                 String key=m.getName()+Arrays.toString(m.getParameterTypes());
                 methods.merge(key,m,(a,b)->a.getReturnType().isAssignableFrom(b.getReturnType()) ? b : a);
             }
@@ -196,7 +196,7 @@ public final class BridgeBuild {
             Build.compile(Build.files(DIR.resolve("test-driver"),".java"),driver,cp);
             cp.add(driver);
             Files.writeString(OUTPUT.resolve("test-classpath.txt"),Build.cp(cp));
-            for (String name:List.of("BridgeTest","ScheduleTest","LifecycleTest","InterconnectTest","TranslationTest")) {
+            for (String name:List.of("BridgeTest","ScheduleTest","LifecycleTest","InterconnectTest","TranslationTest","ChunkRequestsTest")) {
                 if (!Files.exists(driver.resolve("dev/soil/runtime/" + name + ".class"))) continue;
                 Build.tool("soil-"+name,"-ea","-Dfile.encoding=UTF-8","-Duser.language=en","-cp",Build.cp(cp),"dev.soil.runtime."+name,OUTPUT.toString());
                 System.out.print(Files.readString(Build.BUILD.resolve("soil-"+name+".log")));
@@ -237,10 +237,10 @@ public final class BridgeBuild {
     // This opt-in fixture needs a local core development build. It is never a
     // dependency of the installer, the bridge mod, or the public API.
     private static void regionalTest() throws Exception {
-        var core=Build.BUILD.resolve("regionforge-1.20.1-0.5.7-dev.jar");
+        var core=Build.BUILD.resolve(Build.RELEASE+"-dev.jar");
         if (!Files.isRegularFile(core)) {
             Files.deleteIfExists(OUTPUT.resolve("test-region-roundtrip.jar"));
-            System.out.println("No 0.5.7 core dev JAR. Skipping the optional region round-trip fixture.");
+            System.out.println("No "+Build.RELEASE+" dev JAR. Skipping the optional region round-trip fixture.");
             return;
         }
         var compiled=classes("region-roundtrip");

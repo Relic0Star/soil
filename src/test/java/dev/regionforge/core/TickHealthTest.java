@@ -9,7 +9,42 @@ final class TickHealthTest {
         checks++;
     }
     private static final long MS=1_000_000L;
+    private void marks() {
+        var h = new TickHealth();
+        long t = 0;
+        h.start(t);
+        long boot = h.mark();
+        ok(h.since(boot).isEmpty() && h.since(boot+1).isEmpty() && h.since(-1).isEmpty());
+        for (int i=0;i<5;i++) {
+            h.end(t+10*MS);
+            h.start(t+=(i==1?120:50)*MS);
+        }
+        var a=h.since(boot).orElseThrow();
+        ok(a.samples()==5 && a.limit()==5 && a.over100()==1 && a.intervalMax()==120);
+        long after=h.mark();
+        h.end(t+55*MS);
+        h.start(t+=65*MS);
+        var b=h.since(after).orElseThrow();
+        ok(b.samples()==1 && b.workMax()==55 && b.over100()==0 && b.over50()==1);
+        ok(b.describe().contains("workOver50=1") && b.describe().contains("workOver56=1"));
+        ok(h.since(boot).orElseThrow().samples()==6);
+        h.start(t+=30*MS); // missing END invalidates even a just-issued mark
+        h.end(t+50*MS);
+        h.start(t+=50*MS);
+        ok(h.since(after).isEmpty() && h.since(h.mark()-1).orElseThrow().over50()==0);
+        long beforeRing=h.mark();
+        for (int i=0;i<TickHealth.HISTORY;i++) {
+            h.end(t+MS);
+            h.start(t+=10*MS);
+        }
+        ok(h.since(beforeRing).orElseThrow().samples()==TickHealth.HISTORY);
+        h.end(t+MS);
+        h.start(t+=10*MS);
+        ok(h.since(beforeRing).isEmpty());
+        ok(h.since(Long.MIN_VALUE).isEmpty() && h.since(Long.MAX_VALUE).isEmpty());
+    }
     int run() {
+        marks();
         var h = new TickHealth();
         ok(h.window(100).describe().contains("samples=0"));
         h.end(50);

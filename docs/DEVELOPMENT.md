@@ -1,6 +1,6 @@
-# 构建和复现 0.5.7
+# 构建和复现 0.5.8
 
-> 仓库已附 0.5.7 的 132 组集成测试摘要和 5 组附加验证。执行 `node tools/Results.mjs --check` 可离线核对核心结果。修改服务端或更新测试版本后需重新运行相应验证，旧记录仅适用于原有构建。
+> 仓库已附 0.5.8 的 132 组集成测试摘要和 5 组附加验证。执行 `node tools/Results.mjs --check` 可离线核对核心结果。修改服务端或更新测试版本后需重新运行相应验证，旧记录仅适用于原有构建。
 
 玩家与权限实测记录在 `plugin-bridge/test-results.json`。用 `node tools/PlayerReport.mjs --check` 复核公开的[玩家负载图表](PLAYERS.html)及全部组合，`--write` 重新生成页面。复现步骤见[插件实服测试](../plugin-bridge/TESTING.md)。
 
@@ -28,7 +28,7 @@ java tools/Build.java "D:/Forge-1.20.1" fixture
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.7-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.7.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.8-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.8.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -154,22 +154,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r57
-node tools/Results.mjs --collect .work r57
+node test/integration/suite.mjs .work r58
+node tools/Results.mjs --collect .work r58
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r57/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r58/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r57 flight=verify4
+node tools/Results.mjs --collect .work r58 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r57` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r58` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -194,6 +194,20 @@ node test/integration/audit.mjs .work/v2-main rf-crossover-inspect6 crossover
 `crossover.mjs` 专用于标有 `.regionforge-test-only` 的空白实验目录。它暂时将区域线程设为 2 或 4，关闭实体以外的并行模块，同时固定关闭跟踪、实体元数据索引、生物选目标预筛、区块段查询、落点优先和快速压缩。完成后恢复原配置。每组预热两次，随后在原进程和原存档中切换 `off` 与 `auto`，分别以 01101001、10010110 为窗口顺序，1 表示并行。每个窗口都记录 Forge 的整服平均时间、最近一百刻的分位数、区域工作量与动物数量。
 
 `tools/Results.mjs --collect` 要求完整结果及相符的构建摘要。它会重新扫描所有熔炉压力测试存档，逐台核对物品和进度。仅收录机器可读摘要，不收录整个控制台、世界、第三方二进制或个人目录。`--check` 可以仅用源码包内的结果重算并核验离线图表和验证记录的测量表。测量说明见 [VALIDATION.md](VALIDATION.md)。
+
+## 目的地和玩家移动复测
+
+[实服操作与结果](SERVER-TESTING.md)包含 40 人短测和 60 人长测。`prepare` 模式会逐一检查实际加载状态，清理临时票据后才开始搭建农场。另可在只装本轮核心的独立测试目录运行 `node test/integration/destinations.mjs .work/v2-main prepcheck`，用两次启动检查负坐标、世界边界、队列上限、切换模式和已有的原版常加载票据。请使用未出现过的测试名。
+
+```sh
+node tools/TravelResults.mjs --check
+node test/integration/travel-proof-test.mjs
+node test/integration/travel-health-test.mjs
+node test/integration/disconnect-test.mjs
+node plugin-bridge/test/farm-test.mjs
+```
+
+公开文件 `docs/results/v0.5.8/travel.json` 保留指标、逐窗口数据和校验值。`--check` 核对本版核心摘要、场景、时间顺序、连续覆盖、停服盘点计数及重算的统计值，并逐字比对生成的[离线图表](TRAVEL.html)。公开数据无法替代对原始存档的独立检查。`--collect <目录>` 仅用于同时持有 12 份指定标签的原始记录、匹配的停服盘点证据和构建文件时再生成摘要。完整日志、客户端身份和存档留在本地。用 `node test/integration/crowd-audit-test.mjs <停服测试根目录> <标签>` 对实际存档重算，再验证篡改后的记录会被拒绝。
 
 ## 独立的实体跟踪回归
 
@@ -334,17 +348,17 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 ```powershell
 node plugin-bridge/test/common-report.mjs --check --build
 node plugin-bridge/test/server-setup.mjs "D:/Forge-1.20.1"
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.7-server --server-only
-java tools/CheckServer.java dist-v0.5.7-server
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.8-server --server-only
+java tools/CheckServer.java dist-v0.5.8-server
 ```
 
-`--server-only` 只写出 `Soil-1.20.1-0.5.7-server.zip`。核心、暂存的兼容模块、运行时及启动器须与本次测试记录一致。`CheckServer` 独立检查输出目录、ZIP 清单、初始配置、内部 JAR、运行库清单与摘要。目录中出现多余附件、插件或安装预设都会导致失败。核验后还需从新的解压目录实测 EULA 提示、首次联网安装、空服启动、保存和重启。请勿上传下列开发用输出。
+`--server-only` 只写出 `Soil-1.20.1-0.5.8-server.zip`。核心、暂存的兼容模块、运行时及启动器须与本次测试记录一致。`CheckServer` 独立检查输出目录、ZIP 清单、初始配置、内部 JAR、运行库清单与摘要。目录中出现多余附件、插件或安装预设都会导致失败。核验后还需从新的解压目录实测 EULA 提示、首次联网安装、空服启动、保存和重启。请勿上传下列开发用输出。
 
 ### 本地核心与源码归档
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.7
-java tools/CheckRelease.java dist-v0.5.7
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.8
+java tools/CheckRelease.java dist-v0.5.8
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。
@@ -356,14 +370,14 @@ java tools/CheckRelease.java dist-v0.5.7
 如需同时构建带安装器和示例的开发包，先按本版记录构建核心和[可选插件模块](../plugin-bridge/TESTING.md)，再换一个全新输出目录。该选项会核对核心、兼容层安装器、示例和开发 API 与 `plugin-bridge/common-results.json` 的 SHA-256。自改版请独立复测，避免使用另一份程序的测试记录。
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.7-plugins --plugins
-java tools/CheckRelease.java dist-v0.5.7-plugins
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.8-plugins --plugins
+java tools/CheckRelease.java dist-v0.5.8-plugins
 ```
 
-额外生成 `Soil-1.20.1-0.5.7-plugins-0.1.3.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。`SoilPlaceholders-1.0.0.zip` 单独提供[权限占位符插件](../plugin-bridge/examples/placeholders/README.md)、测试和源码，使用时另装 PlaceholderAPI。`SoilQuietStop-1.0.0.zip` 含[空服关服命令](../plugin-bridge/examples/quietstop/README.md)、测试和源码。这三份示例均为单独选装。两种空服包都可
+额外生成 `Soil-1.20.1-0.5.8-plugins-0.1.4.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。`SoilPlaceholders-1.0.0.zip` 单独提供[权限占位符插件](../plugin-bridge/examples/placeholders/README.md)、测试和源码，使用时另装 PlaceholderAPI。`SoilQuietStop-1.0.0.zip` 含[空服关服命令](../plugin-bridge/examples/quietstop/README.md)、测试和源码。这三份示例均为单独选装。两种空服包都可
 离线阅读权限、通信、版本实测和示例说明。源码及原始摘要等未装入空服的链接指向公开仓库。安装器版空服另增加两份安装脚本、一份说明和安装器。检查程序逐项比较它和原空服包，确保不夹带外部插件、测试模组、运行库、已接受的 EULA 或预先选择的权限处理器。解压后运行 `install-plugins.bat` 或 `sh install-plugins.sh`，校验通过后再按开服说明启动。
 
-`node plugin-bridge/test/common-report.mjs --check --build` 复核 0.1.3 的常用插件记录及本次构建文件。`node tools/PluginReport.mjs --check` 复算[离线插件报告](PLUGINS.html)。协议测试、安装器冲突检查、24 个认证客户端和重启的复现步骤见[兼容层测试](../plugin-bridge/TESTING.md)。
+`node plugin-bridge/test/common-report.mjs --check --build` 复核 0.1.4 的常用插件记录及本次构建文件。`node tools/PluginReport.mjs --check` 复算[离线插件报告](PLUGINS.html)。协议测试、安装器冲突检查、24 个认证客户端和重启的复现步骤见[兼容层测试](../plugin-bridge/TESTING.md)。
 
 `node plugin-bridge/test/concurrent-proof.mjs` 复核两台主机的并发权限与调用记录。`node tools/PlayerReport.mjs --check` 重新计算 24 种视图，并对比 `docs/PLAYERS.html`。更新实测数据后用 `--write` 生成新文件，再运行复核。请保留失败记录和对应的程序摘要。
 维护安装清单使用 `tools/Lock.mjs`，正常编译和开服无须刷新上游清单。不要把 `build/`、`.work/` 或测试服中接受过的 EULA 文件加入发行包。

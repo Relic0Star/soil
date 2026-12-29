@@ -13,7 +13,7 @@ const jar=path.join(root,'build','soil-plugins-installer.jar');
 const digest=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const libs=fs.readFileSync(path.join(root,'dependencies.lock'),'utf8').split(/\r?\n/).filter(s=>s.startsWith('runtime '))
     .map(s=>s.split(' ').slice(1,3));
-const version='1.20.1-0.1.3';
+const version='1.20.1-0.1.4';
 const run=(dest,pattern,source=cache,auth=false)=>{
     const result=spawnSync(java,['-jar',jar,...(auth?[auth===true?'--authme':auth]:[]),dest,source],{timeout:30000,encoding:'utf8',windowsHide:true});
     if (result.error) throw result.error;

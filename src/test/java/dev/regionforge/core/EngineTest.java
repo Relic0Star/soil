@@ -40,6 +40,7 @@ public final class EngineTest {
         assertions += new ClockDrainTest().run();
         assertions += new WorkerScopeTest().run();
         assertions += new LoginPacerTest().run();
+        assertions += new ChunkWarmupTest().run();
         assertions += new RegionPackingTest().run();
         assertions += new CapScanTest().run();
         assertions += new SpawnTableTest().run();

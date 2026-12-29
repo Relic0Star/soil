@@ -1,6 +1,6 @@
 # 兼容层 0.1.1 历史实测记录
 
-> 本页保留旧版本结果，包含当时未通过的项目。0.1.3 的 [EssentialsX、AuthMe 和 CMILib 验收](COMMON.md)与[实服摘要](common-results.json)另列。旧版 EssentialsX 组合在 0.1.3 仍触发上游的混合服警告。
+> 本页保留旧版本结果，包含当时未通过的项目。0.1.4 的 [EssentialsX、AuthMe 和 CMILib 验收](COMMON.md)与[实服摘要](common-results.json)另列。旧版 EssentialsX 组合在 0.1.4 仍触发上游的混合服警告。
 
 环境为专用服务端 Minecraft 1.20.1、Forge 47.4.32、RegionForge 0.5.7、Java 17。测试从空 Forge 目录创建隔离副本。使用 [锁定版本的第三方插件](test/plugins.json)、[测试插件](test/) 和 [Forge 验证模组](test-mod/src/check/mod/ModWitness.java)。参阅[复测步骤](TESTING.md)和[构建摘要与分组结果](test-results.json)。
 

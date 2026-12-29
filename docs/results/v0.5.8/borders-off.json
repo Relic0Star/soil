@@ -1,0 +1,38 @@
+{
+  "mode": "disabled",
+  "world": "rf-borders-r58-borders-off",
+  "profile": "r58-borders-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.8.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.8.jar": "07d364073f014d2126a6568410aab016e6c8492194a874ba341a0fe73d1bf089"
+  },
+  "runs": [
+    {
+      "pens": 4,
+      "rounds": [
+        {
+          "policy": "auto",
+          "landed": 68,
+          "repeat": 68,
+          "oneCorner": 4,
+          "fell": 4,
+          "wall": 4,
+          "fence": 4,
+          "movementBorder": 0,
+          "movementBorderVerified": 0,
+          "movementFenceFallback": 64,
+          "supportBorder": 0,
+          "supportBorderVerified": 0,
+          "supportFenceFallback": 44,
+          "animalTicks": 2108
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "chunk-border-search=false"
+  ]
+}

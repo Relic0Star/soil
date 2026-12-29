@@ -1,9 +1,11 @@
 package dev.regionforge;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import dev.regionforge.core.Settings;
 import dev.regionforge.core.LoginPacer;
 import dev.regionforge.runtime.Engine;
+import dev.regionforge.runtime.DestinationPrep;
 import net.minecraft.commands.*;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -94,6 +96,7 @@ public final class RegionForge {
         var root = Commands.literal("regionforge").requires(source -> source.hasPermission(2))
                 .executes(ctx -> show(ctx.getSource()))
                 .then(Commands.literal("status").executes(ctx -> show(ctx.getSource())))
+                .then(DestinationPrep.command())
                 .then(Commands.literal("nearby").executes(ctx -> {
                     var source = ctx.getSource();
                     var position = net.minecraft.core.BlockPos.containing(source.getPosition());
@@ -116,7 +119,28 @@ public final class RegionForge {
                     for (String line : e.cpu()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
                     return 1;
                 }))
-                .then(Commands.literal("health").executes(ctx -> {
+                .then(Commands.literal("health")
+                    .then(Commands.literal("mark").executes(ctx -> {
+                        var e = current;
+                        if (e == null) return 0;
+                        long cursor = e.healthMark();
+                        ctx.getSource().sendSuccess(() -> Component.literal("health cursor=" + cursor),false);
+                        return 1;
+                    }))
+                    .then(Commands.literal("since").then(Commands.argument("cursor",LongArgumentType.longArg(0))
+                        .executes(ctx -> {
+                            var e = current;
+                            if (e == null) return 0;
+                            var measured = e.healthSince(LongArgumentType.getLong(ctx,"cursor"));
+                            if (measured.isEmpty()) {
+                                ctx.getSource().sendFailure(Component.literal("No complete continuous tick history for this cursor."));
+                                return 0;
+                            }
+                            String report = measured.get().describe() + " cursor=" + e.healthMark();
+                            ctx.getSource().sendSuccess(() -> Component.literal(report),false);
+                            return measured.get().samples();
+                        })))
+                    .executes(ctx -> {
                     var e = current;
                     if (e == null) return 0;
                     for (String line : e.health()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);

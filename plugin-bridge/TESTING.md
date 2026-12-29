@@ -13,7 +13,7 @@ node plugin-bridge/test/installer.mjs
 npm ci --prefix test/integration --ignore-scripts
 ```
 
-只生成安装器时可以直接构建桥接模块。若存在 `build/regionforge-1.20.1-0.5.7-dev.jar`，构建时会额外生成区域往返测试模组。`-Target fixtures` 只编译插件材料，`-Target test` 再执行 JVM 测试，默认 `build` 还生成重映射后的运行文件和安装器。每次完整构建都要检查退出码与日志末尾的安装器摘要。构建缓存目录为 `plugin-bridge/downloads/`，输出位于 `plugin-bridge/build/`。
+只生成安装器时可以直接构建桥接模块。若存在 `build/regionforge-1.20.1-0.5.8-dev.jar`，构建时会额外生成区域往返测试模组。`-Target fixtures` 只编译插件材料，`-Target test` 再执行 JVM 测试，默认 `build` 还生成重映射后的运行文件和安装器。每次完整构建都要检查退出码与日志末尾的安装器摘要。构建缓存目录为 `plugin-bridge/downloads/`，输出位于 `plugin-bridge/build/`。
 
 - `BridgeTest` 使用真实 API 类和隔离运行环境，包含故意在启用时抛错的测试插件，验证单个插件的失败能够回滚。
 - `ScheduleTest` 检查服务端线程、任务顺序、取消、玩家重新登录、异步回调和停用后的行为。
@@ -30,7 +30,7 @@ npm ci --prefix test/integration --ignore-scripts
 
 另用新解压的包进行联网安装。未同意 EULA 时直接运行启动脚本应退出，不能创建世界。先运行 `--install` 和 `--verify`，`plugins/` 必须为空，`mods/` 只有核心。自行阅读并同意 EULA 后，仅在隔离的测试副本启动，保存关服并重启。检查 `regionforge status` 中的维度保护和区域线程。再手动提供原件，在另一轮启服前校验 16 个运行库和对应认证依赖，确认启动器不会添加第三方插件。
 
-## 0.1.3 常用插件复测
+## 0.1.4 常用插件复测
 
 只读检查可以在源码根目录直接执行 `node plugin-bridge/test/common-report.mjs --check`。完成前述构建后加 `--build`，将 15 份本机构建产物逐一与[匿名结果](common-results.json)的 SHA-256 比较。两个 CMILib 测试插件由准备脚本使用对应版本编译，完整的本地实服检查还会核对它们。`node plugin-bridge/test/bundle.mjs --check --historical` 可单独复核 0.1.1 的旧示例记录。
 
@@ -87,6 +87,10 @@ EssentialsX 的[版本检查](https://github.com/EssentialsX/Essentials/blob/2.2
 旧构建中，4 个新账号同时发送注册命令时，连续两次出现 3 个成功、1 个超时。失败账号不同，控制台都出现 `InjectorException` 和重复创建 `PasswordRegisterExecutor` 的记录。AuthMe 在[异步注册流程](https://github.com/AuthMe/AuthMeReloaded/blob/5.7.0/src/main/java/fr/xephi/authme/process/register/AsyncRegister.java)首次取用注册服务时发生竞争。
 
 在已锁定的两个构件中，桥接层在 AuthMe 启用后、开放玩家登录前，由服务器线程通过插件自己的依赖注入器一次性取得四个注册服务。实际认证、账号写入和异步任务仍由 AuthMe 执行，测试不重新发送失败的注册指令，也不把同批账号的注册串行化。此适配依赖两个已核对版本的内部字段，升级 AuthMe 之前需重新验证。
+
+### Paper 区块与传送回归
+
+完整实服复测在同一个 `bridge` 目录依次执行 `first` 与 `returning`。首次会在未加载的新区块写入绿宝石方块。重启后调用 `getChunkAtAsync` 并关闭生成，检查相同坐标、相同方块。两次均验证未知坐标返回空、共享请求取消隔离、事件重定向仅触发一次和取消传送。关服后再核对实际区块文件。普通区块和传送票据均需释放，读盘、失败与超时计数会进入 `common-results.json`。
 
 ### 完整实服复测
 

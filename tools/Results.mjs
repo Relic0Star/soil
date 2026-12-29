@@ -9,13 +9,13 @@ import {cases} from '../test/integration/cases.mjs';
 import {reportModel} from './report-model.mjs';
 import {validationData} from './validation-data.mjs';
 import {verifyHealth} from '../test/integration/tick-health.mjs';
-const output='docs/results/v0.5.7', mod='regionforge-1.20.1-0.5.7.jar';
+const output='docs/results/v0.5.8', mod='regionforge-1.20.1-0.5.8.jar';
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const encode=o=>JSON.stringify(o,null,2)+'\n';
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hash=p=>digest(fs.readFileSync(p));
 const report='docs/BENCHMARK.html', indexFile=path.join(output,'index.json');
-const [action='--check',work='.work',prefix='r57',...override]=process.argv.slice(2);
+const [action='--check',work='.work',prefix='r58',...override]=process.argv.slice(2);
 assert.ok(['--collect','--partial','--check','--render'].includes(action),'Unknown report action');
 
 function validate(test,r,meta){
@@ -822,7 +822,7 @@ if(action==='--collect'||action==='--partial'){
     const revisions=Object.fromEntries(override.map(x=>x.split('=')));
     const planned=cases(prefix);
     for(const k of Object.keys(revisions))assert.ok(planned.some(t=>t.id===k),k);
-    meta={version:'0.5.7',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
+    meta={version:'0.5.8',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
         probeSha256:hash('build/regionforgeprobe.jar'),setupSha256:hash('build/regionforge-setup.jar'),cases:[]};
     for(const ref of planned){
         const version=revisions[ref.id]??prefix;
@@ -858,7 +858,7 @@ if(action==='--collect'||action==='--partial'){
     fs.writeFileSync(indexFile,encode(meta));
 }else{
     meta=json(indexFile);
-    assert.equal(meta.version,'0.5.7');
+    assert.equal(meta.version,'0.5.8');
     assert.deepEqual(meta.cases.map(t=>t.id),cases().map(t=>t.id));
     for(const test of meta.cases){
         const file=path.join(output,test.id+'.json');
@@ -879,7 +879,7 @@ const visibility=[
 const transitions=['safe','off','auto'].flatMap(mode=>[
     [mode+' near','101,102,103,104'],[mode+' far','102,103,104']]);
 for(const mode of ['baseline','auto','disabled','guard']){
-    const r=json(path.join('docs/results/tracking',mode+'.json'));
+    const r=json(path.join(output,'tracking',mode+'.json'));
     assert.equal(r.mode,mode);
     assert.equal(r.passed,true);
     const changes=[['initial',7.5,true],['updated',6.5,false]];
@@ -912,7 +912,7 @@ for(const mode of ['baseline','auto','disabled','guard']){
     }
 }
 console.log('PASS 4 entity tracking scenarios, 62 visibility checks, 14 live health and glow changes');
-const legacyReads=json('docs/results/reads-disabled.json');
+const legacyReads=json(path.join(output,'reads-disabled.json'));
 assert.equal(legacyReads.sha256[mod],meta.modSha256);
 assert.equal(legacyReads.sha256['regionforgeprobe.jar'],meta.probeSha256);
 assert.ok(legacyReads.policy.includes('settled-poi-reads=false')&&legacyReads.policy.includes('lease-chunk-cache=false'));
