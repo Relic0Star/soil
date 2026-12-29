@@ -14,7 +14,7 @@ import java.util.zip.*;
  * from a vanilla Forge install, never with that server's settings or saves.
  */
 class Release {
-    static final String VERSION = "1.20.1-0.5.6";
+    static final String VERSION = "1.20.1-0.5.7";
     static final String MOD = "regionforge-" + VERSION + ".jar";
     static final String NAME = "RegionForge-1.20.1";
     static final String SETUP = "regionforge-setup.jar";
@@ -57,8 +57,10 @@ class Release {
     // Only source files and raw evidence outside this small set point to the repository.
     static void manuals(Path local) throws IOException {
         var included=Set.of("README.md","docs/OPERATIONS.md","docs/API.md","docs/VALIDATION.md","docs/BENCHMARK.html",
+                "docs/PLAYERS.html",
                 "plugin-bridge/README.md","plugin-bridge/INTEROP.md","plugin-bridge/VALIDATION.md",
-                "plugin-bridge/examples/where/README.md","plugin-bridge/NOTICE.md");
+                "plugin-bridge/examples/where/README.md","plugin-bridge/examples/placeholders/README.md",
+                "plugin-bridge/examples/quietstop/README.md","plugin-bridge/NOTICE.md");
         var link=java.util.regex.Pattern.compile("(\\[[^\\]\\n]+\\]\\()([^\\s()]+)(\\))");
         for (String doc:included) {
             Path source=ROOT.resolve(doc),dest=local.resolve(doc);
@@ -124,11 +126,27 @@ class Release {
                 if (!name.endsWith(".java") && !name.endsWith(".mjs") && !name.endsWith(".yml") &&
                         !name.endsWith("/resources/pack.mcmeta") && !name.endsWith("/resources/META-INF/mods.toml") &&
                         !name.equals("test/plugins.json") && !name.equals("examples/where/README.md") &&
+                        !name.equals("examples/placeholders/README.md") && !name.equals("examples/quietstop/README.md") &&
                         !name.equals("runtime-resources/META-INF/services/org.bukkit.plugin.PluginLoader"))
                     throw new IOException("Unexpected bridge source "+name);
                 sources.put("plugin-bridge/"+name,file);
             }
         }
+    }
+    static Path example(Path out,String name,String folder,Map<String,Path> jars,Map<String,Path> sources)
+            throws Exception {
+        var files=new TreeMap<>(jars);
+        files.put("LICENSE",ROOT.resolve("LICENSE"));
+        String prefix="plugin-bridge/examples/"+folder+"/";
+        sources.forEach((key,file)->{
+            if (key.startsWith(prefix)) {
+                String relative=key.substring(prefix.length());
+                files.put(relative.equals("README.md") ? relative : "src/"+relative,file);
+            }
+        });
+        Path target=out.resolve(name+".zip");
+        archive(target,name,files);
+        return target;
     }
     static void cleanServer(Path server) throws Exception {
         if (!Files.readString(server.resolve("eula.txt")).contains("\neula=false") ||
@@ -196,7 +214,9 @@ class Release {
             String evidence=Files.readString(bridge.resolve("test-results.json"));
             var whereMod=bridge.resolve("build/soilwhere-mod.jar");
             var wherePlugin=bridge.resolve("build/soilwhere-plugin.jar");
-            for (var file:List.of(installer,api,BUILD.resolve(MOD),whereMod,wherePlugin)) {
+            var placeholders=bridge.resolve("build/soilplaceholders-plugin.jar");
+            var stop=bridge.resolve("build/soilquietstop-plugin.jar");
+            for (var file:List.of(installer,api,BUILD.resolve(MOD),whereMod,wherePlugin,placeholders,stop)) {
                 if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS) ||
                         !evidence.contains("\""+file.getFileName()+"\": \""+hash(file)+"\""))
                     throw new IOException("Expected the tested bridge and core binaries, check "+file);
@@ -216,20 +236,12 @@ class Release {
             Path bundle=out.resolve("Soil-"+VERSION+"-plugins-0.1.1.zip");
             archive(bundle,"Soil-1.20.1",optional);
             outputs.add(bundle);
-            var example=new TreeMap<String,Path>();
-            example.put("mods/soilwhere-mod.jar",whereMod);
-            example.put("plugins/soilwhere-plugin.jar",wherePlugin);
-            example.put("LICENSE",ROOT.resolve("LICENSE"));
-            String prefix="plugin-bridge/examples/where/";
-            sources.forEach((name,file)->{
-                if (name.startsWith(prefix)) {
-                    String relative=name.substring(prefix.length());
-                    example.put(relative.equals("README.md") ? relative : "src/"+relative,file);
-                }
-            });
-            Path exampleZip=out.resolve("SoilWhere-1.0.0.zip");
-            archive(exampleZip,"SoilWhere-1.0.0",example);
-            outputs.add(exampleZip);
+            outputs.add(example(out,"SoilWhere-1.0.0","where",
+                    Map.of("mods/soilwhere-mod.jar",whereMod,"plugins/soilwhere-plugin.jar",wherePlugin),sources));
+            outputs.add(example(out,"SoilPlaceholders-1.0.0","placeholders",
+                    Map.of("plugins/soilplaceholders-plugin.jar",placeholders),sources));
+            outputs.add(example(out,"SoilQuietStop-1.0.0","quietstop",
+                    Map.of("plugins/soilquietstop-plugin.jar",stop),sources));
         }
         // Copy only the library files from the verified empty baseline. No run
         // scripts, test plugins, profiles, EULA state, world, or operator lists.

@@ -1,6 +1,6 @@
 {
   "sha256": {
-    "regionforge-1.20.1-0.5.6.jar": "148ed68e385e9242bae9df60f779a10433eff36e6d3775a1b48d724741a82bff"
+    "regionforge-1.20.1-0.5.7.jar": "994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f"
   },
   "mode": "disabled",
   "observations": [
@@ -85,30 +85,30 @@
     "health": [
       {
         "window": 100,
-        "samples": 27,
+        "samples": 26,
         "gaps": 0,
         "tps": 20,
-        "intervalMs": 49.42,
-        "intervalP95": 66.48,
-        "intervalMax": 108.52,
+        "intervalMs": 49.39,
+        "intervalP95": 73.3,
+        "intervalMax": 124.22,
         "intervalOver100": 1,
-        "workMs": 17.58,
-        "workP95": 65.96,
-        "workMax": 98.12,
+        "workMs": 19.73,
+        "workP95": 72.95,
+        "workMax": 115.66,
         "workOver56": 2
       },
       {
         "window": 1200,
-        "samples": 27,
+        "samples": 26,
         "gaps": 0,
         "tps": 20,
-        "intervalMs": 49.42,
-        "intervalP95": 66.48,
-        "intervalMax": 108.52,
+        "intervalMs": 49.39,
+        "intervalP95": 73.3,
+        "intervalMax": 124.22,
         "intervalOver100": 1,
-        "workMs": 17.58,
-        "workP95": 65.96,
-        "workMax": 98.12,
+        "workMs": 19.73,
+        "workP95": 72.95,
+        "workMax": 115.66,
         "workOver56": 2
       }
     ]
@@ -128,27 +128,27 @@
         "samples": 100,
         "gaps": 0,
         "tps": 20,
-        "intervalMs": 50,
-        "intervalP95": 51.12,
-        "intervalMax": 51.68,
+        "intervalMs": 49.98,
+        "intervalP95": 51.09,
+        "intervalMax": 51.96,
         "intervalOver100": 0,
-        "workMs": 2.07,
-        "workP95": 3.51,
-        "workMax": 4.42,
+        "workMs": 2.21,
+        "workP95": 3.88,
+        "workMax": 5.22,
         "workOver56": 0
       },
       {
         "window": 1200,
-        "samples": 210,
+        "samples": 211,
         "gaps": 0,
         "tps": 20,
         "intervalMs": 49.92,
-        "intervalP95": 51.42,
-        "intervalMax": 108.52,
-        "intervalOver100": 2,
-        "workMs": 5.48,
-        "workP95": 15.2,
-        "workMax": 101.35,
+        "intervalP95": 51.53,
+        "intervalMax": 124.22,
+        "intervalOver100": 1,
+        "workMs": 5.79,
+        "workP95": 17.64,
+        "workMax": 115.66,
         "workOver56": 3
       }
     ]

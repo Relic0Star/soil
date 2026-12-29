@@ -13,7 +13,7 @@ import java.util.stream.*;
 class Build {
     static final String VERSION = "1.20.1-47.4.32";
     static final String MCP = "1.20.1-20230612.114412";
-    static final String RELEASE = "regionforge-1.20.1-0.5.6";
+    static final String RELEASE = "regionforge-1.20.1-0.5.7";
     static final Path BUILD = Path.of("build").toAbsolutePath().normalize();
     static final Path JAVA = Path.of(System.getProperty("java.home"), "bin", "java");
     static final Path GAME = BUILD.resolve("local-named.jar");
@@ -159,10 +159,14 @@ class Build {
             var sources = new ArrayList<>(files(Path.of("src/main/java/dev/regionforge/core"), ".java"));
             sources.add(Path.of("src/main/java/dev/regionforge/api/RegionTask.java"));
             sources.addAll(files(Path.of("src/test/java"), ".java"));
+            sources.add(Path.of("tools/installer/Setup.java"));
+            sources.add(Path.of("tools/installer/SetupTest.java"));
             var tests = BUILD.resolve("test-classes");
             compile(sources, tests, List.of(tests));
             tool("test", "-ea", "-cp", tests.toString(), "dev.regionforge.core.EngineTest");
             System.out.print(Files.readString(BUILD.resolve("test.log")));
+            tool("setup-test", "-ea", "-cp", tests + File.pathSeparator + "tools/installer", "SetupTest");
+            System.out.print(Files.readString(BUILD.resolve("setup-test.log")));
             return;
         }
         if (action.equals("setup")) {

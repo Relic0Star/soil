@@ -2,6 +2,7 @@ package dev.regionforge;
 
 import com.mojang.logging.LogUtils;
 import dev.regionforge.core.Settings;
+import dev.regionforge.core.LoginPacer;
 import dev.regionforge.runtime.Engine;
 import net.minecraft.commands.*;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -9,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.entity.player.PlayerNegotiationEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.*;
 import net.minecraftforge.fml.common.Mod;
@@ -20,6 +22,7 @@ import org.slf4j.Logger;
 public final class RegionForge {
     public static final Logger LOG = LogUtils.getLogger();
     private static volatile Engine current;
+    private volatile LoginPacer logins;
 
     public RegionForge() {
         if (FMLEnvironment.dist != Dist.DEDICATED_SERVER) return;
@@ -31,6 +34,7 @@ public final class RegionForge {
         MinecraftForge.EVENT_BUS.addListener(this::stop);
         MinecraftForge.EVENT_BUS.addListener(this::commands);
         MinecraftForge.EVENT_BUS.addListener(this::beforeTick);
+        MinecraftForge.EVENT_BUS.addListener(this::negotiate);
     }
     public static Engine engine() { return current; }
 
@@ -42,19 +46,42 @@ public final class RegionForge {
             LOG.error("Invalid regionforge.properties. All parallel features disabled.", e);
             settings = Settings.disabled();
         }
+        releaseLogins();
         if (current != null) current.close();
         current = new Engine(event.getServer(), settings);
+        logins = new LoginPacer(settings.enabled() ? settings.loginBudget() : 0);
+        LOG.info("[RegionForge] {}", logins.snapshot());
         current.status().forEach(line -> LOG.info("[RegionForge] {}", line));
+    }
+
+    private void negotiate(PlayerNegotiationEvent event) {
+        var queue = logins;
+        if (queue == null || !queue.enabled()) return;
+        var next = queue.defer(event.getConnection()::isConnected);
+        if (next != null) event.enqueueWork(next);
+    }
+
+    private void releaseLogins() {
+        var queue = logins;
+        logins = null;
+        if (queue != null) {
+            queue.close();
+            LOG.info("[RegionForge] Closed {}", queue.snapshot());
+        }
     }
 
     private void beforeTick(TickEvent.ServerTickEvent event) {
         Engine e = current;
         if (e == null) return;
-        if (event.phase == TickEvent.Phase.START) e.beforeTick(event.getServer());
-        else if (event.phase == TickEvent.Phase.END) e.afterTick(event.getServer());
+        if (event.phase == TickEvent.Phase.START) {
+            e.beforeTick(event.getServer());
+            var queue = logins;
+            if (queue != null && queue.enabled()) queue.tick();
+        } else if (event.phase == TickEvent.Phase.END) e.afterTick(event.getServer());
     }
 
     private void stop(ServerStoppingEvent event) {
+        releaseLogins();
         Engine e = current;
         current = null;
         if (e != null) {
@@ -75,6 +102,13 @@ public final class RegionForge {
                     source.sendSuccess(() -> Component.literal("spawnChunk=" + pos.x + "," + pos.z
                             + " spawnNearby=" + count), false);
                     return count;
+                }))
+                .then(Commands.literal("logins").executes(ctx -> {
+                    var queue = logins;
+                    if (queue == null) return 0;
+                    var stats = queue.snapshot();
+                    ctx.getSource().sendSuccess(() -> Component.literal(stats.toString()), false);
+                    return 1;
                 }))
                 .then(Commands.literal("cpu").executes(ctx -> {
                     var e = current;

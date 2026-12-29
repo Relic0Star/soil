@@ -12,7 +12,8 @@ import {followTeleports} from '../../test/integration/teleport.mjs';
 // Reuse the core test suite's locked client instead of requiring a global install.
 const mc=createRequire(new URL('../../test/integration/package.json',import.meta.url))('minecraft-protocol');
 const [dirArg,mode='bridge',run='test',phase='normal']=process.argv.slice(2);
-assert.ok(phase==='normal'||(['forgeperms','luckperms'].includes(mode)&&['group-store','group-restore'].includes(phase)));
+const paced=phase==='paced-denial'&&mode==='bridge';
+assert.ok(phase==='normal'||paced||(['forgeperms','luckperms'].includes(mode)&&['group-store','group-restore'].includes(phase)));
 assert.ok(['bridge','default','external','regional','common','luckperms','forgeperms','worldedit','extras'].includes(mode));
 assert.match(run,/^[A-Za-z0-9_-]{1,64}$/);
 const dir=fs.realpathSync(dirArg);
@@ -33,6 +34,12 @@ function inventory() {
     return hashes;
 }
 const installed=inventory();
+const quiet=Boolean(installed['plugins/soilquietstop-plugin.jar']);
+if (quiet) assert.ok(mode==='forgeperms'&&phase==='normal');
+let quietStop;
+const display=Boolean(installed['plugins/soilplaceholders-plugin.jar']);
+const displayChecks=[];
+if (display) assert.ok(['group-store','group-restore'].includes(phase),'Use a permission group phase');
 const original=read('server.properties');
 assert.match(original,/^server-ip=127\.0\.0\.1\r?$/m);
 assert.match(original,/^level-name=world\r?$/m);
@@ -40,6 +47,16 @@ const config='world/serverconfig/forge-server.toml';
 const aliases='config/soil-permissions.properties';
 const oldFile=name=>fs.existsSync(file(name)) ? read(name) : undefined;
 const oldConfig=oldFile(config),oldAliases=oldFile(aliases),oldOps=oldFile('ops.json');
+const loginConfig='config/regionforge.properties';
+let previousLoginConfig,pacing;
+if (paced) {
+    assert.ok(fs.lstatSync(file('config')).isDirectory());
+    const stat=fs.lstatSync(file(loginConfig),{throwIfNoEntry:false});
+    if (stat) {
+        assert.ok(stat.isFile()&&stat.nlink===1);
+        previousLoginConfig=fs.readFileSync(file(loginConfig));
+    }
+}
 // Offline UUID of the fixed, isolated protocol client used by this test.
 const returning=fs.existsSync(file('world/playerdata/5bdfd81d-9077-31af-9659-2b9583d43cf0.dat'));
 assert.ok(!oldOps||!JSON.parse(oldOps).some(o=>o.name?.toLowerCase()==='soiltester'),'test user must start without op');
@@ -100,6 +117,8 @@ async function freshReply(command,expected) {
     await until(()=>chat.slice(start).some(c=>c.text.includes(expected)),expected);
 }
 async function main() {
+    if (paced) fs.writeFileSync(file(loginConfig),Buffer.concat([previousLoginConfig||Buffer.alloc(0),
+        Buffer.from('\nlogin-approvals-per-tick=1\n')]));
     fs.writeFileSync(file('server.properties'),props+'\nenable-command-block=false\nallow-flight=true\ngamemode=creative\n');
     fs.mkdirSync(file('world/serverconfig'),{recursive:true});
     let conf=oldConfig||'[server]\npermissionHandler = "forge:default_handler"\n';
@@ -123,6 +142,7 @@ async function main() {
     await see('WITNESS mod-to-plugin plugin:ready primary=true',25000);
     await see('WITNESS plugin-to-mod mod:ready');
     await see('Active Forge permission handler '+handler);
+    if (display) await see('Soil placeholders active, aliases=4');
     await see('WITNESS async-to-owner');
     await see('WITNESS paper global');
     await see('WITNESS three');
@@ -170,6 +190,11 @@ async function main() {
     say('soilplugins permission SoilTester soil.mapped');
     await see('Soil permission SoilTester soil.mapped effective=true');
     await see('plugin=soil.mapped target=soilcheck.granted handler='+handler);
+    if (quiet) {
+        await freshReply('soilquietstop start','SoilQuietStop requires the server console.');
+        say('soilquietstop start');
+        await see('SoilQuietStop refused: players online.');
+    }
     await send('soilplugins channels');
     await send('soilplugins nodes soil.');
     await send('soilplugins permission SoilTester soil.mapped');
@@ -318,6 +343,20 @@ async function main() {
     leaving=true;
     bot.end('complete');
     await see('WITNESS quit SoilTester');
+    async function quietCommand(action,expected) {
+        const from=serverLog.length;
+        say('soilquietstop '+action);
+        await until(()=>serverLog.slice(from).includes('SoilQuietStop '+expected),expected);
+    }
+    const beginQuiet=()=>quietCommand('start','waiting for 60 ticks and 3 seconds.');
+    if (quiet) {
+        await beginQuiet();
+        await quietCommand('start','already waiting.');
+        await quietCommand('status','waiting.');
+        await quietCommand('cancel','cancelled.');
+        await quietCommand('status','idle.');
+        await beginQuiet();
+    }
     const refused=mc.createClient({host:'127.0.0.1',port,username:'SoilRefused',version:'1.20.1',auth:'offline',hideErrors:true});
     let denied=false,admitted=false,refusal='';
     refused.on('login',()=>{admitted=true});
@@ -330,6 +369,36 @@ async function main() {
         assert.ok(!admitted && !serverLog.includes('WITNESS login SoilRefused'),refusal);
         assert.match(refusal,/Soil refused this login/);
     } finally { if (!denied) refused.end('cleanup'); }
+    if (quiet) {
+        await see('SoilQuietStop cancelled by login activity.');
+        await quietCommand('status','idle.');
+        const markSave=serverLog.length;
+        say('save-all flush');
+        await until(()=>serverLog.slice(markSave).includes('Saved the game'),'saved before stop');
+        const before=performance.now();
+        await beginQuiet();
+        await see('SoilQuietStop quiet period complete, requesting normal shutdown.',30000);
+        const elapsed=Math.floor(performance.now()-before);
+        assert.ok(elapsed>=3000,'must not request early shutdown');
+        await until(()=>closed,'normal shutdown completed',120000);
+        assert.equal(serverLog.split('quiet period complete, requesting normal shutdown.').length-1,1);
+        assert.ok(!serverLog.includes('did not accept the stop command'));
+        assert.ok(!serverLog.includes('slow shutdown'));
+        quietStop={elapsedMs:elapsed,playerRefused:true,occupiedRefused:true,manualCancel:true,
+            loginCancel:true,dispatches:1};
+    }
+    if (paced) {
+        // A released pacing task does not override another negotiation listener's refusal.
+        await see('WITNESS pre-login SoilRefused');
+        const from=serverLog.length;
+        say('regionforge logins');
+        const row=/\blogins rate=1 capacity=40 pending=0 peak=1 queued=2 released=\d+ departed=\d+ overflow=0 stopped=0 errors=0\b/;
+        await until(()=>row.test(serverLog.slice(from)),'paced login queue drained');
+        const line=row.exec(serverLog.slice(from))[0];
+        pacing=Object.fromEntries([...line.matchAll(/([a-z]+)=(\d+)/g)].map(m=>[m[1],Number(m[2])]));
+        assert.ok(pacing.released>=1);
+        assert.equal(pacing.released+pacing.departed,2);
+    }
     status=serverLog.split(/\r?\n/).filter(s=>s.includes('Soil plugins ')&&s.includes('enabled=')).at(-1);
     assert.ok(status?.includes('failed=0'),String(status));
 }
@@ -350,33 +419,47 @@ async function groupPermissions(restoreGrant) {
     async function check(value) {
         await confirm('soilplugins permission SoilTester soil.secret','Soil permission SoilTester soil.secret effective='+value);
     }
+    async function show(stage,secret,granted) {
+        if (!display) return;
+        const label='SoilDisplay-'+stage+'=';
+        const values='%soil_secret%|%soil_build%|%soil_native%|%soil_missing%|%soil_unlisted%';
+        const expected=[secret,granted,granted,false,'%soil_unlisted%'].join('|');
+        await confirm('papi parse SoilTester '+label+values,label+expected);
+        displayChecks.push({stage,secret,granted});
+    }
     if (!restoreGrant) {
         await check(false);
+        await show('initial',false,true);
         await confirm('lp creategroup '+group,group+' was successfully created');
         await confirm('lp group '+group+' permission set '+node+' true','Set '+node+' to true');
         await confirm('lp group '+group+' permission set '+native+' false','Set '+native+' to false');
         await confirm(user+'parent add '+group,'now inherits permissions from '+group);
         await mapped(false);
         await check(true);
+        await show(restoreGrant?'restart':'inherited',true,false);
         await freshReply('soiladmincheck','WITNESS admin SoilTester');
         await confirm(user+'permission set '+node+' false','Set '+node+' to false');
         await check(false);
+        await show('denied',false,false);
         const before=chat.length;
         await send('soiladmincheck');
         await freshReply('soilhello override','Hello SoilTester override online=1');
         assert.ok(!chat.slice(before).some(c=>c.text.includes('WITNESS admin SoilTester')));
         await confirm(user+'permission unset '+node,'Unset '+node);
         await check(true);
+        await show('unset',true,false);
         await mapped(false);
         mark.push('persistent group inheritance with direct deny and unset');
     } else {
         assert.ok(returning,'run the matching group-store phase first');
         await mapped(false);
         await check(true);
+        await show(restoreGrant?'restart':'inherited',true,false);
         await freshReply('soiladmincheck','WITNESS admin SoilTester');
         await confirm(user+'parent remove '+group,'no longer inherits permissions from '+group);
         await check(false);
         await mapped(true);
+        await show('removed',false,true);
         await confirm('lp deletegroup '+group,group+' was successfully deleted');
         mark.push('group grant survived restart and removal revoked it');
     }
@@ -478,12 +561,18 @@ finally {
     restore(config,oldConfig);
     restore(aliases,oldAliases);
     restore('ops.json',oldOps);
+    if (paced) {
+        restore(loginConfig,previousLoginConfig);
+        assert.deepEqual(fs.existsSync(file(loginConfig))?fs.readFileSync(file(loginConfig)):undefined,previousLoginConfig);
+    }
 }
 const bad=serverLog.split(/\r?\n/).filter(line=>/^SEVERE:|^Exception in thread|^Caused by:|\/ERROR\]|^java\..*(Error|Exception):/.test(line));
 if (!closed || !serverLog.includes('Soil plugin runtime closed') || !serverLog.includes('All dimensions are saved'))
     errors.push('missing clean shutdown');
+if (display && !serverLog.includes('Soil placeholders unregistered')) errors.push('expansion still registered');
 try { assert.deepEqual(inventory(),installed); } catch { errors.push('test JARs changed during run'); }
-const result={mode,phase,returning,code,checks:mark.length,mark,status,errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
+const result={mode,phase,pacing,quietStop,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
+    errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
 fs.writeFileSync(file(base+'.json'),JSON.stringify(result,null,2)+'\n');
 if (failure) throw failure;
 assert.equal(code,0);

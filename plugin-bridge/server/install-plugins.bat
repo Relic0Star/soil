@@ -10,10 +10,14 @@ if errorlevel 1 (
     goto failed
 )
 if not exist "soil-plugins-installer.jar" goto failed
-if not exist "libraries\net\minecraftforge\forge\1.20.1-47.4.32\win_args.txt" (
-    "%BRIDGE_JAVA%" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar --install
-    if errorlevel 1 goto failed
-)
+set "BRIDGE_FORGE=libraries\net\minecraftforge\forge\1.20.1-47.4.32"
+if not exist "%BRIDGE_FORGE%\win_args.txt" goto install
+if not exist "%BRIDGE_FORGE%\unix_args.txt" goto install
+if exist "%BRIDGE_FORGE%\forge-1.20.1-47.4.32-server.jar" goto verify
+:install
+"%BRIDGE_JAVA%" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar --install
+if errorlevel 1 goto failed
+:verify
 "%BRIDGE_JAVA%" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar --verify
 if errorlevel 1 goto failed
 "%BRIDGE_JAVA%" -Dfile.encoding=UTF-8 -jar soil-plugins-installer.jar .

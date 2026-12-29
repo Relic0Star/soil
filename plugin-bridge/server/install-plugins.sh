@@ -12,7 +12,9 @@ if ! "$JAVA" -jar regionforge-setup.jar --java17 >/dev/null 2>&1; then
     exit 2
 fi
 test -f soil-plugins-installer.jar
-if [ ! -f libraries/net/minecraftforge/forge/1.20.1-47.4.32/unix_args.txt ]; then
+FORGE=libraries/net/minecraftforge/forge/1.20.1-47.4.32
+if [ ! -f "$FORGE/unix_args.txt" ] || [ ! -f "$FORGE/win_args.txt" ] ||
+        [ ! -f "$FORGE/forge-1.20.1-47.4.32-server.jar" ]; then
     "$JAVA" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar --install
 fi
 "$JAVA" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar --verify

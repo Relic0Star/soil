@@ -18,7 +18,7 @@ assert.ok(fs.existsSync(file('.regionforge-test-only')));
 assert.match(fs.readFileSync(file('eula.txt'),'utf8'),/^eula=true\s*$/mi);
 const mods=fs.readdirSync(file('mods')).filter(f=>f.endsWith('.jar'));
 if(mode==='baseline')assert.equal(mods.length,0);
-else assert.ok(mods.some(x=>/^regionforge-1\.20\.1-0\.5\.6\.jar$/.test(x)));
+else assert.ok(mods.some(x=>/^regionforge-1\.20\.1-0\.5\.7\.jar$/.test(x)));
 const world='rf-tracking-'+tag;
 assert.ok(!fs.existsSync(file(world)));
 const host='127.0.0.1';
@@ -130,7 +130,13 @@ try{
  bot.on('entity_destroy',p=>{for(const n of p.entityIds)if(byId.has(n)){visible.delete(byId.get(n));byId.delete(n)}});
  await until(()=>teleports>0,'login');
  await move(0);
- if(mode!=='baseline')initial=await stats();
+ if(mode!=='baseline'){
+   initial=await stats();
+   const hint=mode==='disabled'?'disabled requires fast-tracking=false and entity-data-index=false':
+     'Unexpected tracking policy for '+mode+' (check the fixture configuration and installed mods)';
+   assert.equal(initial.active,mode==='auto',hint);
+   assert.equal(initial.dataIndex,mode==='auto',hint);
+ }
  await batch('summon minecraft:cow 5 172 3 {UUID:[I;0,0,0,106],NoAI:1b,NoGravity:1b,Tags:["mutable"]}');
  await until(()=>mutableId!==undefined,'cow spawn');
  await metadata('initial',7.5,true);

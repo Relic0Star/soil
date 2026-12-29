@@ -1,0 +1,72 @@
+{
+  "mode": "guard",
+  "world": "rf-packets-r57-packets-guard",
+  "profile": "r57-packets-guard",
+  "mods": [
+    "regionforge-1.20.1-0.5.7.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.7.jar": "994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f",
+    "regionforgeprobe.jar": "fcfaf22e1d4cd7d9be746038e84584f30130d7938494d8c8556f2b02b79a6835"
+  },
+  "runs": [
+    {
+      "players": 2,
+      "verified": [
+        8,
+        8
+      ],
+      "chunks": [
+        327,
+        327
+      ],
+      "proof": [
+        {
+          "option": "guard",
+          "chunk": 32,
+          "packets": 0,
+          "bytes": 0,
+          "transfers": 0,
+          "visits": 0,
+          "counts": [
+            [
+              109,
+              0,
+              55
+            ],
+            [
+              109,
+              0,
+              55
+            ]
+          ]
+        },
+        {
+          "option": "guard",
+          "chunk": -32,
+          "packets": 0,
+          "bytes": 0,
+          "transfers": 0,
+          "visits": 0,
+          "counts": [
+            [
+              109,
+              109,
+              55
+            ],
+            [
+              109,
+              109,
+              55
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "fast-packet-compression=true"
+  ]
+}

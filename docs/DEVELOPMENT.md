@@ -1,6 +1,8 @@
-# 构建和复现 0.5.6
+# 构建和复现 0.5.7
 
-> 仓库已附 0.5.6 的 132 组集成测试摘要和 5 组附加验证。执行 `node tools/Results.mjs --check` 可离线核对核心结果。修改服务端或更新测试版本后需重新运行相应验证，旧记录仅适用于原有构建。
+> 仓库已附 0.5.7 的 132 组集成测试摘要和 5 组附加验证。执行 `node tools/Results.mjs --check` 可离线核对核心结果。修改服务端或更新测试版本后需重新运行相应验证，旧记录仅适用于原有构建。
+
+玩家与权限实测记录在 `plugin-bridge/test-results.json`。用 `node tools/PlayerReport.mjs --check` 复核公开的[玩家负载图表](PLAYERS.html)及全部组合，`--write` 重新生成页面。复现步骤见[插件实服测试](../plugin-bridge/TESTING.md)。
 
 ## 从空 Forge 服务端编译
 
@@ -13,14 +15,20 @@ java tools/Build.java - setup
 java tools/Build.java "D:/Forge-1.20.1" fixture
 ```
 
-没有运行库时，可把生成的 `build/regionforge-setup.jar` 与 `server/` 下的启动模板复制到新目录，在该目录执行 `java -jar regionforge-setup.jar --install`。安装步骤不会代替服主接受 EULA。
+没有运行库时，可把生成的 `build/regionforge-setup.jar` 与 `server/` 下的启动模板复制到新目录，在该目录执行 `java -jar regionforge-setup.jar --install`。安装步骤不会代替服主接受 EULA。安装器使用 `libraries.tsv` 中锁定的官方服务端映射文件。Forge 47.4.32 的安装流程在离线模式下仍会尝试重新读取版本清单。Soil 在核对映射的大小和 SHA-256 后，从已核验的官方安装器读取安装参数，在临时 JAR 中只放一份 `install_profile.json`，给 `DOWNLOAD_MOJMAPS` 传入 `--skipIfExists`。这个参数本身只检查是否存在。子进程结束后还会复查同一份映射，再核对 `runtime.tsv` 中的运行库。不会修改官方安装器或在发布包内分发映射。切换 Forge 版本时必须重新核对安装参数、锁定文件及启动结果。
+
+下载较大的 Mojang 服务端和映射文件时，先请求首个缺失分片。如果连接已经失败，后面的分片不再逐个排队重试。Java 下载失败时，只对这两个官方地址尝试系统自带的 `curl`。Linux 使用 `/usr/bin/curl`，Windows 使用系统目录中的 `System32\curl.exe`。不从当前目录或用户的 PATH 查找程序。备用下载保持 HTTPS 校验，不跟随重定向，文件大小和 SHA-256 必须同时匹配原清单才能替换目标。系统没有 curl 时仍可正常使用 Java 下载。网络故障后可重新运行安装脚本，查找 `Retrying verified HTTPS download` 了解是否使用了备用路径。
+
+
+`java tools/Build.java - test` 包含安装参数生成、重复和缺失处理器、错误文件内容、分片中断、续传和错误地址拒绝等离线检查。真实安装还应分别测试首次联网下载、安装中断后重试，以及安装完成时直接核验。Windows、Linux 安装脚本都检查 `win_args.txt`、`unix_args.txt` 与对应版本的 Forge 服务端 JAR。只剩参数文件时，应再次进入 Forge 安装步骤。
+
 
 | 操作 | 结果 |
 | --- | --- |
 | `- test` | 不依赖游戏文件。检查区域连通性、同优先级顺序和配额、线程池饱和、所有者交接、相邻互斥、取消与关闭、空间搜索参考结果和烹饪边界 |
 | `- setup` | 生成带下载与校验清单的独立启动工具 |
 | `<安装目录> prepare` | 在 `build/` 创建本地映射及命名环境 |
-| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.6-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.6.jar` |
+| `<安装目录> build` | 生成 `regionforge-1.20.1-0.5.7-dev.jar` 和可直接放入 Forge 服务端的 `regionforge-1.20.1-0.5.7.jar` |
 | `<安装目录> fixture` | 额外编译 `regionforgeprobe.jar`。该模组注册测试方块、观察 Forge 事件并提供测试命令，只允许放进隔离测试服 |
 
 构建使用本地 ForgeAutoRenamingTool、srgutils、Forge 补丁、服务端 SRG 类及官方映射。合并补丁时优先采用 Forge 已覆盖的类。Java 17 编译完成后，对项目类进行反向重映射。Mixin 目标固定为此版本的 SRG 名称并设置 `remap=false`。更改游戏或加载器版本时要重新核对描述符、字段、线程假设和全部回归用例。游戏类和映射文件仅供本地构建，不能打入项目源码包。
@@ -146,22 +154,22 @@ foreach ($name in $profiles.Keys) {
 生成正式报告前，按下文的实体跟踪与关闭读取优化步骤刷新五份额外结果。`--collect` 会核对二进制摘要，上个版本的记录不能混入本轮。
 
 ```powershell
-node test/integration/suite.mjs .work r56
-node tools/Results.mjs --collect .work r56
+node test/integration/suite.mjs .work r57
+node tools/Results.mjs --collect .work r57
 node tools/Results.mjs --check
 node test/integration/report.mjs
 ```
 
-`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r56/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
+`test/integration/cases.mjs` 定义完整矩阵。套件按顺序运行，每次只有一个服务器进程。每种场景使用新的世界名。`.work/suite-r57/` 保留逐项日志及成功标记。重新执行同一前缀会核对产品、探针和已有结果的摘要，跳过已通过的用例。失败用例保留现场，修复后可用新前缀重跑特定名称。产品或探针改变后应整套重跑。
 
 ```powershell
 node test/integration/suite.mjs .work verify2 live serial isolate cook
 node test/integration/suite.mjs .work verify3 circuits circuits-guard hoppers hoppers-guard
 node test/integration/suite.mjs .work verify4 flight
-node tools/Results.mjs --collect .work r56 flight=verify4
+node tools/Results.mjs --collect .work r57 flight=verify4
 ```
 
-最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r56` 核对已完成部分，该命令不会发布报告。
+最后一行演示如何仅替换 `flight` 的测试前缀。若有多个重跑用例，可追加多个 `用例名=前缀` 参数。所有摘要必须对应同一套生产和探针二进制。运行中可用 `node tools/Results.mjs --partial .work r57` 核对已完成部分，该命令不会发布报告。
 
 单个脚本也可独立运行。示例使用不同的世界名，不会覆盖套件世界。
 
@@ -320,8 +328,8 @@ java -XX:ActiveProcessorCount=2 -cp build/test-classes tools/ClockAllocation.jav
 ## 打包和核验
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.6
-java tools/CheckRelease.java dist-v0.5.6
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.7
+java tools/CheckRelease.java dist-v0.5.7
 ```
 
 发布工具拒绝覆盖已有输出目录。它只复制允许的项目文件和本机预装目录所需的运行库。便携 ZIP 不含 Minecraft 运行库，源码 ZIP 不含构建产物。检查工具核对 ZIP 条目、防止混入测试资料、验证摘要和启动配置，并确认未接受 EULA 时不会进入游戏。
@@ -331,12 +339,14 @@ java tools/CheckRelease.java dist-v0.5.6
 如需同时生成带兼容层安装器的空服包，先按本版记录构建核心和[可选插件模块](../plugin-bridge/TESTING.md)，再换一个全新输出目录。该选项会核对核心、兼容层安装器和开发 API 与 `plugin-bridge/test-results.json` 的 SHA-256。自改版请独立复测，避免把已有记录归到另一份程序上。
 
 ```powershell
-java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.6-plugins --plugins
-java tools/CheckRelease.java dist-v0.5.6-plugins
+java tools/Release.java "D:/Forge-1.20.1" dist-v0.5.7-plugins --plugins
+java tools/CheckRelease.java dist-v0.5.7-plugins
 ```
 
-额外生成 `Soil-1.20.1-0.5.6-plugins-0.1.1.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。两种空服包都可离线阅读权限、通信、版本实测和示例说明。源码及原始摘要等未装入空服的链接指向公开仓库。安装器版空服另增加两份安装脚本、一份说明和安装器。检查程序逐项比较它和原空服包，确保不夹带外部插件、测试模组、运行库、已接受的 EULA 或预先选择的权限处理器。解压后运行 `install-plugins.bat` 或 `sh install-plugins.sh`，校验通过后再按开服说明启动。
+额外生成 `Soil-1.20.1-0.5.7-plugins-0.1.1.zip`、独立的兼容层安装器和仅供编译的 API。另有可单独解压的 `SoilWhere-1.0.0.zip`，收录一对[插件与 Forge 模组示例](../plugin-bridge/examples/where/README.md)及其源码。`SoilPlaceholders-1.0.0.zip` 单独提供[权限占位符插件](../plugin-bridge/examples/placeholders/README.md)、测试和源码，使用时另装 PlaceholderAPI。`SoilQuietStop-1.0.0.zip` 含[空服关服命令](../plugin-bridge/examples/quietstop/README.md)、测试和源码。这三份示例均为单独选装。两种空服包都可
+离线阅读权限、通信、版本实测和示例说明。源码及原始摘要等未装入空服的链接指向公开仓库。安装器版空服另增加两份安装脚本、一份说明和安装器。检查程序逐项比较它和原空服包，确保不夹带外部插件、测试模组、运行库、已接受的 EULA 或预先选择的权限处理器。解压后运行 `install-plugins.bat` 或 `sh install-plugins.sh`，校验通过后再按开服说明启动。
 
+`node plugin-bridge/test/concurrent-proof.mjs` 复核两台主机的并发权限与调用记录。`node tools/PlayerReport.mjs --check` 重新计算 24 种视图，并对比 `docs/PLAYERS.html`。更新实测数据后用 `--write` 生成新文件，再运行复核。请保留失败记录和对应的程序摘要。
 维护安装清单使用 `tools/Lock.mjs`，正常编译和开服无须刷新上游清单。不要把 `build/`、`.work/` 或测试服中接受过的 EULA 文件加入发行包。
 
 ## 计划刻队列的顺序

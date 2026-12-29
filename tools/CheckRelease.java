@@ -7,7 +7,7 @@ import java.util.zip.*;
 
 /** Inspect a built release without starting the game or changing its contents. */
 class CheckRelease {
-    static final String MOD = "regionforge-1.20.1-0.5.6.jar", SETUP = "regionforge-setup.jar";
+    static final String MOD = "regionforge-1.20.1-0.5.7.jar", SETUP = "regionforge-setup.jar";
     static final String LOCAL = "RegionForge-1.20.1", PREFIX = LOCAL + "/";
     static void check(boolean condition, String message) {
         if (!condition) throw new IllegalStateException(message);
@@ -52,7 +52,14 @@ class CheckRelease {
                         "plugin-bridge/contract/dev/soil/api/Soil.java","plugin-bridge/runtime/dev/soil/runtime/Interconnect.java",
                         "plugin-bridge/forge/src/dev/soil/forge/ForgePermissions.java","plugin-bridge/test/mappings.mjs",
                         "plugin-bridge/examples/where/README.md","plugin-bridge/test/concurrent.mjs",
+                        "plugin-bridge/examples/placeholders/README.md","plugin-bridge/examples/placeholders/plugin/plugin.yml",
+                        "plugin-bridge/examples/placeholders/plugin/Rules.java","plugin-bridge/examples/placeholders/test/RulesTest.java",
+                        "plugin-bridge/examples/quietstop/README.md","plugin-bridge/examples/quietstop/plugin/plugin.yml",
+                        "plugin-bridge/examples/quietstop/plugin/QuietStop.java","plugin-bridge/examples/quietstop/plugin/QuietPeriod.java",
+                        "plugin-bridge/examples/quietstop/test/QuietPeriodTest.java",
+                        "plugin-bridge/examples/placeholders/plugin/SoilPlaceholders.java",
                         "plugin-bridge/test/concurrent-proof.mjs","plugin-bridge/examples/where/plugin/WherePlugin.java",
+                        "plugin-bridge/test/farm.mjs","plugin-bridge/test/farm-test.mjs",
                         "plugin-bridge/examples/where/mod/src/example/where/mod/WhereMod.java",
                         "plugin-bridge/examples/where/plugin/plugin.yml","plugin-bridge/examples/where/mod/resources/META-INF/mods.toml",
                         "plugin-bridge/test/integration.mjs","plugin-bridge/test/plugins.json","plugin-bridge/test-results.json")),
@@ -62,12 +69,15 @@ class CheckRelease {
                 check(entries.containsAll(List.of("tools/Build.java","tools/Release.java","tools/installer/Setup.java",
                     "src/main/java/dev/regionforge/RegionForge.java","test/integration/verify.mjs",
                     "src/main/java/dev/regionforge/core/IndependentRegions.java",
+                    "src/main/java/dev/regionforge/core/LoginPacer.java","src/main/java/dev/regionforge/mixin/LoginRandomMixin.java",
+                    "src/test/java/dev/regionforge/core/LoginPacerTest.java",
                     "src/main/java/dev/regionforge/core/TrackingFrame.java","src/test/java/dev/regionforge/core/TrackingFrameTest.java",
                     "src/main/java/dev/regionforge/runtime/ActorTicks.java","src/main/java/dev/regionforge/runtime/RandomTicks.java",
                     "src/test/java/dev/regionforge/core/EngineTest.java","src/test/java/dev/regionforge/core/ConcurrencyTest.java",
                     "test/integration/cases.mjs","test/integration/suite.mjs","test/integration/audit.mjs",
                     "test/fixture/java/dev/regionforgeprobe/HopperProbe.java","tools/report-model.mjs",
-                    "tools/validation-data.mjs","tools/Results.mjs","tools/FlightCheck.java","tools/bench-report.html",
+                    "tools/validation-data.mjs","tools/Results.mjs","tools/PlayerReport.mjs","docs/PLAYERS.html",
+                    "tools/FlightCheck.java","tools/bench-report.html",
                     "test/integration/report.mjs","test/integration/topology.mjs","test/integration/crossover.mjs",
                     "docs/results/reads-disabled.json","src/main/java/dev/regionforge/core/ReadLease.java",
                     "src/main/java/dev/regionforge/mixin/VillageDistanceMixin.java","src/test/java/dev/regionforge/core/ReadLeaseTest.java",
@@ -82,10 +92,10 @@ class CheckRelease {
                     "src/test/java/dev/regionforge/core/LandingOrderTest.java","src/main/java/dev/regionforge/core/LandingOrder.java","src/main/java/dev/regionforge/mixin/LandingOrderMixin.java",
                     "src/main/java/dev/regionforge/core/BlockPages.java","src/main/java/dev/regionforge/mixin/BlockPageMixin.java",
                     "src/main/java/dev/regionforge/core/DispatchTuner.java","src/test/java/dev/regionforge/core/DispatchTunerTest.java",
-                    "test/integration/dispatch.mjs","docs/results/v0.5.6/dispatch-2.json","docs/results/v0.5.6/dispatch-4.json",
-                    "docs/results/v0.5.6/dispatch-off.json","docs/results/v0.5.6/dispatch-guard.json",
-                    "test/integration/modes.mjs","docs/results/v0.5.6/modes.json",
-                    "docs/results/v0.5.6/modes-create.json",
+                    "test/integration/dispatch.mjs","docs/results/v0.5.7/dispatch-2.json","docs/results/v0.5.7/dispatch-4.json",
+                    "docs/results/v0.5.7/dispatch-off.json","docs/results/v0.5.7/dispatch-guard.json",
+                    "test/integration/modes.mjs","docs/results/v0.5.7/modes.json",
+                    "docs/results/v0.5.7/modes-create.json",
                     "src/main/java/dev/regionforge/core/ChunkDelta.java",
                     "src/main/java/dev/regionforge/core/DryVolume.java",
                     "src/main/java/dev/regionforge/core/PaletteCounts.java",
@@ -95,81 +105,81 @@ class CheckRelease {
                     "src/main/java/dev/regionforge/core/PackedSection.java",
                     "src/main/java/dev/regionforge/runtime/PreparedSections.java",
                     "src/test/java/dev/regionforge/core/PackedSectionTest.java","tools/PreparedCheck.java",
-                    "docs/results/v0.5.6/prepared-off.json","docs/results/v0.5.6/prepared-direct.json",
+                    "docs/results/v0.5.7/prepared-off.json","docs/results/v0.5.7/prepared-direct.json",
                     "src/main/java/dev/regionforge/runtime/StoredHeights.java",
                     "src/main/java/dev/regionforge/mixin/StoredHeightMixin.java",
-                    "test/integration/heightmaps.mjs","docs/results/v0.5.6/heightmaps-off.json",
-                    "test/integration/palette.mjs","docs/results/v0.5.6/palette.json",
-                    "docs/results/v0.5.6/palette-base.json","docs/results/v0.5.6/palette-off.json",
-                    "docs/results/v0.5.6/palette-guard.json",
-                    "test/integration/drybox.mjs","docs/results/v0.5.6/drybox.json",
-                    "docs/results/v0.5.6/drybox-base.json","docs/results/v0.5.6/drybox-off.json",
-                    "docs/results/v0.5.6/drybox-guard.json",
-                    "test/integration/borders.mjs","docs/results/v0.5.6/borders.json",
-                    "docs/results/v0.5.6/borders-base.json","docs/results/v0.5.6/borders-off.json",
-                    "docs/results/v0.5.6/borders-guard.json",
-                    "test/integration/sweep.mjs","docs/results/v0.5.6/sweep.json",
-                    "docs/results/v0.5.6/sweep-base.json","docs/results/v0.5.6/sweep-off.json",
-                    "docs/results/v0.5.6/sweep-guard.json",
-                    "test/integration/watch.mjs","docs/results/v0.5.6/watch.json",
-                    "docs/results/v0.5.6/watch-base.json","docs/results/v0.5.6/watch-off.json",
-                    "docs/results/v0.5.6/watch-guard.json",
+                    "test/integration/heightmaps.mjs","docs/results/v0.5.7/heightmaps-off.json",
+                    "test/integration/palette.mjs","docs/results/v0.5.7/palette.json",
+                    "docs/results/v0.5.7/palette-base.json","docs/results/v0.5.7/palette-off.json",
+                    "docs/results/v0.5.7/palette-guard.json",
+                    "test/integration/drybox.mjs","docs/results/v0.5.7/drybox.json",
+                    "docs/results/v0.5.7/drybox-base.json","docs/results/v0.5.7/drybox-off.json",
+                    "docs/results/v0.5.7/drybox-guard.json",
+                    "test/integration/borders.mjs","docs/results/v0.5.7/borders.json",
+                    "docs/results/v0.5.7/borders-base.json","docs/results/v0.5.7/borders-off.json",
+                    "docs/results/v0.5.7/borders-guard.json",
+                    "test/integration/sweep.mjs","docs/results/v0.5.7/sweep.json",
+                    "docs/results/v0.5.7/sweep-base.json","docs/results/v0.5.7/sweep-off.json",
+                    "docs/results/v0.5.7/sweep-guard.json",
+                    "test/integration/watch.mjs","docs/results/v0.5.7/watch.json",
+                    "docs/results/v0.5.7/watch-base.json","docs/results/v0.5.7/watch-off.json",
+                    "docs/results/v0.5.7/watch-guard.json",
                     "src/main/java/dev/regionforge/core/SupportBox.java",
                     "src/main/java/dev/regionforge/core/StartupCheck.java",
                     "src/main/java/dev/regionforge/mixin/SupportingBlockMixin.java",
-                    "test/integration/support.mjs","docs/results/v0.5.6/support.json",
-                    "docs/results/v0.5.6/support-base.json","docs/results/v0.5.6/support-off.json",
-                    "docs/results/v0.5.6/support-guard.json",
-                    "test/integration/fluids.mjs","docs/results/v0.5.6/fluids.json",
-                    "docs/results/v0.5.6/fluids-base.json","docs/results/v0.5.6/fluids-off.json",
-                    "docs/results/v0.5.6/fluids-guard.json",
+                    "test/integration/support.mjs","docs/results/v0.5.7/support.json",
+                    "docs/results/v0.5.7/support-base.json","docs/results/v0.5.7/support-off.json",
+                    "docs/results/v0.5.7/support-guard.json",
+                    "test/integration/fluids.mjs","docs/results/v0.5.7/fluids.json",
+                    "docs/results/v0.5.7/fluids-base.json","docs/results/v0.5.7/fluids-off.json",
+                    "docs/results/v0.5.7/fluids-guard.json",
                     "src/main/java/dev/regionforge/core/WalkSection.java","src/test/java/dev/regionforge/core/WalkSectionTest.java",
                     "src/main/java/dev/regionforge/mixin/WalkNeighbourMixin.java","test/integration/walkers.mjs",
-                    "docs/results/v0.5.6/walkers.json","docs/results/v0.5.6/walkers-base.json",
-                    "docs/results/v0.5.6/walkers-off.json","docs/results/v0.5.6/walkers-guard.json",
+                    "docs/results/v0.5.7/walkers.json","docs/results/v0.5.7/walkers-base.json",
+                    "docs/results/v0.5.7/walkers-off.json","docs/results/v0.5.7/walkers-guard.json",
                     "src/main/java/dev/regionforge/core/SpawnGrid.java","src/main/java/dev/regionforge/mixin/SpawnCandidateMixin.java",
                     "src/test/java/dev/regionforge/core/SpawnGridTest.java","test/integration/spawning.mjs",
-                    "docs/results/v0.5.6/spawning.json","docs/results/v0.5.6/spawning-off.json","docs/results/v0.5.6/spawning-guard.json",
+                    "docs/results/v0.5.7/spawning.json","docs/results/v0.5.7/spawning-off.json","docs/results/v0.5.7/spawning-guard.json",
                     "src/main/java/dev/regionforge/core/CapScan.java","src/test/java/dev/regionforge/core/CapScanTest.java",
                     "src/main/java/dev/regionforge/mixin/LocalCapMixin.java","src/main/java/dev/regionforge/mixin/LocalCapAccess.java",
                     "src/main/java/dev/regionforge/mixin/MobCountAccess.java",
-                    "docs/results/v0.5.6/caps.json","docs/results/v0.5.6/caps-serial.json","docs/results/v0.5.6/caps-off.json","docs/results/v0.5.6/caps-guard.json",
+                    "docs/results/v0.5.7/caps.json","docs/results/v0.5.7/caps-serial.json","docs/results/v0.5.7/caps-off.json","docs/results/v0.5.7/caps-guard.json",
                     "src/main/java/dev/regionforge/core/SpawnTables.java","src/test/java/dev/regionforge/core/SpawnTableTest.java",
                     "src/main/java/dev/regionforge/mixin/SpawnTableMixin.java","src/main/java/dev/regionforge/mixin/SpawnWeightAccess.java",
-                    "test/fixture/java/dev/regionforgeprobe/SpawnTableProbe.java","docs/results/v0.5.6/tables-off.json",
+                    "test/fixture/java/dev/regionforgeprobe/SpawnTableProbe.java","docs/results/v0.5.7/tables-off.json",
                     "src/main/java/dev/regionforge/core/CpuUsage.java","src/main/java/dev/regionforge/core/WorkerThreads.java",
                     "src/test/java/dev/regionforge/core/CpuUsageTest.java","test/integration/cpu.mjs","test/integration/viewers.mjs",
-                    "docs/results/v0.5.6/cpu.json","docs/results/v0.5.6/cpu-guard.json",
-                    "docs/results/v0.5.6/viewers.json","docs/results/v0.5.6/viewers-guard.json",
-                    "docs/results/v0.5.6/viewers-base.json","docs/results/v0.5.6/viewers-off.json",
+                    "docs/results/v0.5.7/cpu.json","docs/results/v0.5.7/cpu-guard.json",
+                    "docs/results/v0.5.7/viewers.json","docs/results/v0.5.7/viewers-guard.json",
+                    "docs/results/v0.5.7/viewers-base.json","docs/results/v0.5.7/viewers-off.json",
                     "src/main/java/dev/regionforge/mixin/ActorEntityMixin.java","test/fixture/java/dev/regionforgeprobe/StepProbe.java",
-                    "docs/results/v0.5.6/immediate-2.json","docs/results/v0.5.6/immediate-4.json",
-                    "docs/results/v0.5.6/steps-immediate.json","test/integration/steps.mjs","docs/results/v0.5.6/steps.json","docs/results/v0.5.6/steps-guard.json",
+                    "docs/results/v0.5.7/immediate-2.json","docs/results/v0.5.7/immediate-4.json",
+                    "docs/results/v0.5.7/steps-immediate.json","test/integration/steps.mjs","docs/results/v0.5.7/steps.json","docs/results/v0.5.7/steps-guard.json",
                     "src/test/java/dev/regionforge/core/BlockPagesTest.java","test/integration/pages.mjs",
                 "src/test/java/dev/regionforge/core/PageRetentionTest.java",
-                "docs/results/v0.5.6/pages-expanded.json","docs/results/v0.5.6/pages-fifo.json","docs/results/v0.5.6/pages-pressure.json",
-                    "docs/results/v0.5.6/pages.json","docs/results/v0.5.6/pages-base.json",
-                    "docs/results/v0.5.6/pages-guard.json","docs/results/v0.5.6/pages-off.json",
+                "docs/results/v0.5.7/pages-expanded.json","docs/results/v0.5.7/pages-fifo.json","docs/results/v0.5.7/pages-pressure.json",
+                    "docs/results/v0.5.7/pages.json","docs/results/v0.5.7/pages-base.json",
+                    "docs/results/v0.5.7/pages-guard.json","docs/results/v0.5.7/pages-off.json",
                     "src/main/java/dev/regionforge/runtime/BlockRegions.java","src/main/java/dev/regionforge/runtime/TargetJobs.java",
                     "test/fixture/java/dev/regionforgeprobe/BlockJobProbe.java","test/integration/blockjobs.mjs",
-                    "docs/results/v0.5.6/blockjobs.json","docs/results/v0.5.6/blockjobs-create.json","docs/results/v0.5.6/blockjobs-disabled.json",
+                    "docs/results/v0.5.7/blockjobs.json","docs/results/v0.5.7/blockjobs-create.json","docs/results/v0.5.7/blockjobs-disabled.json",
                     "src/test/java/dev/regionforge/core/PacketModeTest.java","test/integration/packets.mjs",
-                    "docs/results/v0.5.6/packets.json","docs/results/v0.5.6/packets-off.json",
-                    "docs/results/v0.5.6/packets-base.json","docs/results/v0.5.6/packets-guard.json",
+                    "docs/results/v0.5.7/packets.json","docs/results/v0.5.7/packets-off.json",
+                    "docs/results/v0.5.7/packets-base.json","docs/results/v0.5.7/packets-guard.json",
                     "src/main/java/dev/regionforge/core/SectionOrder.java","src/main/java/dev/regionforge/mixin/SectionQueryMixin.java",
                     "src/test/java/dev/regionforge/core/SectionOrderTest.java","test/integration/sections.mjs",
-                    "docs/results/v0.5.6/sections.json","docs/results/v0.5.6/sections-off.json",
-                    "docs/results/v0.5.6/sections-base.json","docs/results/v0.5.6/sections-guard.json",
-                    "test/integration/goals.mjs","docs/results/v0.5.6/goals.json",
-                    "docs/results/v0.5.6/goals-base.json","docs/results/v0.5.6/goals-guard.json",
+                    "docs/results/v0.5.7/sections.json","docs/results/v0.5.7/sections-off.json",
+                    "docs/results/v0.5.7/sections-base.json","docs/results/v0.5.7/sections-guard.json",
+                    "test/integration/goals.mjs","docs/results/v0.5.7/goals.json",
+                    "docs/results/v0.5.7/goals-base.json","docs/results/v0.5.7/goals-guard.json",
                     "test/integration/entities.mjs","test/fixture/java/dev/regionforgeprobe/EntityJobProbe.java",
-                    "docs/results/v0.5.6/moving.json","docs/results/v0.5.6/moving-guard.json","docs/results/v0.5.6/moving-disabled.json",
-                    "docs/results/v0.5.6/residents.json","docs/results/v0.5.6/sim-guard.json","docs/results/v0.5.6/utility.json","docs/results/v0.5.6/additional.json",
-                    "docs/results/v0.5.6/only-2.json","docs/results/v0.5.6/only-4.json","docs/results/v0.5.6/topology.json",
-                    "docs/results/v0.5.6/flight.json","docs/results/v0.5.6/long.json",
+                    "docs/results/v0.5.7/moving.json","docs/results/v0.5.7/moving-guard.json","docs/results/v0.5.7/moving-disabled.json",
+                    "docs/results/v0.5.7/residents.json","docs/results/v0.5.7/sim-guard.json","docs/results/v0.5.7/utility.json","docs/results/v0.5.7/additional.json",
+                    "docs/results/v0.5.7/only-2.json","docs/results/v0.5.7/only-4.json","docs/results/v0.5.7/topology.json",
+                    "docs/results/v0.5.7/flight.json","docs/results/v0.5.7/long.json",
                     "tools/ClockContention.java","tools/ClockAllocation.java","tools/MeasurePlan.java","docs/results/seed-check-034.json",
-                    "docs/API.md","docs/DEVELOPMENT.md","docs/results/v0.5.6/index.json")), "Incomplete source");
-                var index=zip.getEntry(prefix+"docs/results/v0.5.6/index.json");
+                    "docs/API.md","docs/DEVELOPMENT.md","docs/results/v0.5.7/index.json")), "Incomplete source");
+                var index=zip.getEntry(prefix+"docs/results/v0.5.7/index.json");
                 String evidence=new String(zip.getInputStream(index).readAllBytes(), StandardCharsets.UTF_8);
                 check(evidence.contains("\"modSha256\": \""+hash(local.resolve("mods").resolve(MOD))+"\""), "Tests refer to a different mod");
                 check(evidence.contains("\"setupSha256\": \""+hash(local.resolve(SETUP))+"\""), "Tests refer to a different launcher");
@@ -185,20 +195,45 @@ class CheckRelease {
                     }
                 }
                 check(entries.containsAll(List.of("plugin-bridge/README.md","plugin-bridge/INTEROP.md",
-                        "plugin-bridge/VALIDATION.md","plugin-bridge/examples/where/README.md","plugin-bridge/NOTICE.md")),
+                        "plugin-bridge/VALIDATION.md","plugin-bridge/examples/where/README.md","plugin-bridge/examples/placeholders/README.md",
+                        "plugin-bridge/examples/quietstop/README.md","plugin-bridge/NOTICE.md")),
                         "Missing plugin guide");
                 check(jars.equals(Set.of(SETUP,"mods/"+MOD)), "Unexpected server JARs " + jars);
                 check(entries.containsAll(List.of("eula.txt","start.bat","start-forge-only.bat","start.sh","user_jvm_args.txt",
                         "config/regionforge.properties","server.properties","README.md","LICENSE","docs/OPERATIONS.md",
-                        "docs/VALIDATION.md","docs/API.md","docs/BENCHMARK.html")), "Incomplete distribution");
+                        "docs/VALIDATION.md","docs/API.md","docs/BENCHMARK.html","docs/PLAYERS.html")), "Incomplete distribution");
             }
             System.out.println("PASS " + archive.getFileName() + " (" + entries.size() + " files)");
         }
     }
+    static void verifyExample(Path out,ZipFile src,String evidence,String name,String folder,List<String> jars)
+            throws Exception {
+        try (var example=new ZipFile(out.resolve(name+".zip").toFile())) {
+            String root=name+"/";
+            String examples="RegionForge/plugin-bridge/examples/"+folder+"/";
+            var files=new TreeMap<String,String>();
+            for (String jar:jars) {
+                var entry=example.getEntry(root+jar);
+                check(entry!=null,"Missing example JAR "+jar);
+                String digest=hash(example.getInputStream(entry));
+                check(evidence.contains("\""+jar.substring(jar.indexOf('/')+1)+"\": \""+digest+"\""),
+                        "Untested example "+jar);
+                files.put(root+jar,digest);
+            }
+            files.put(root+"LICENSE",hash(src.getInputStream(src.getEntry("RegionForge/LICENSE"))));
+            for (var e:Collections.list(src.entries())) if (e.getName().startsWith(examples)) {
+                String relative=e.getName().substring(examples.length());
+                files.put(root+(relative.equals("README.md") ? relative : "src/"+relative),hash(src.getInputStream(e)));
+            }
+            for (var e:Collections.list(example.entries()))
+                check(hash(example.getInputStream(e)).equals(files.remove(e.getName())),"Unexpected example file "+e.getName());
+            check(files.isEmpty(),"Missing example files "+files.keySet());
+        }
+    }
     static void verifyOptional(Path out,Path bundle) throws Exception {
         String installer="soil-plugins-installer.jar",api="soil-plugin-api-1.20.1-0.1.1.jar";
-        try (var core=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.6-server.zip").toFile());
-             var src=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.6-source.zip").toFile());
+        try (var core=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.7-server.zip").toFile());
+             var src=new ZipFile(out.resolve("RegionForge-1.20.1-0.5.7-source.zip").toFile());
              var zip=new ZipFile(bundle.toFile())) {
             var expected=new TreeMap<String,String>();
             for(var e:Collections.list(core.entries())) expected.put(e.getName().substring(PREFIX.length()),hash(core.getInputStream(e)));
@@ -220,25 +255,12 @@ class CheckRelease {
                 check(hash(zip.getInputStream(e)).equals(expected.remove(name)),"Unexpected plugin ZIP entry "+name);
             }
             check(expected.isEmpty(),"Missing plugin ZIP entries "+expected.keySet());
-            try (var example=new ZipFile(out.resolve("SoilWhere-1.0.0.zip").toFile())) {
-                String root="SoilWhere-1.0.0/";
-                String examples="RegionForge/plugin-bridge/examples/where/";
-                var files=new TreeMap<String,String>();
-                for (String name:List.of("mods/soilwhere-mod.jar","plugins/soilwhere-plugin.jar")) {
-                    String digest=hash(example.getInputStream(example.getEntry(root+name)));
-                    check(evidence.contains("\""+name.substring(name.indexOf('/')+1)+"\": \""+digest+"\""),
-                            "Untested example "+name);
-                    files.put(root+name,digest);
-                }
-                files.put(root+"LICENSE",hash(src.getInputStream(src.getEntry("RegionForge/LICENSE"))));
-                for (var e:Collections.list(src.entries())) if (e.getName().startsWith(examples)) {
-                    String name=e.getName().substring(examples.length());
-                    files.put(root+(name.equals("README.md") ? name : "src/"+name),hash(src.getInputStream(e)));
-                }
-                for (var e:Collections.list(example.entries()))
-                    check(hash(example.getInputStream(e)).equals(files.remove(e.getName())),"Unexpected example file "+e.getName());
-                check(files.isEmpty(),"Missing example files "+files.keySet());
-            }
+            verifyExample(out,src,evidence,"SoilWhere-1.0.0","where",
+                    List.of("mods/soilwhere-mod.jar","plugins/soilwhere-plugin.jar"));
+            verifyExample(out,src,evidence,"SoilPlaceholders-1.0.0","placeholders",
+                    List.of("plugins/soilplaceholders-plugin.jar"));
+            verifyExample(out,src,evidence,"SoilQuietStop-1.0.0","quietstop",
+                    List.of("plugins/soilquietstop-plugin.jar"));
         }
         System.out.println("PASS optional installer and development API match bridge evidence, empty server settings preserved");
     }
@@ -246,11 +268,11 @@ class CheckRelease {
         var out=Path.of(args.length>0?args[0]:"dist").toRealPath();
         var local=out.resolve(LOCAL);
         var hashes=Files.readAllLines(out.resolve("SHA256SUMS.txt"));
-        Path bundle=out.resolve("Soil-1.20.1-0.5.6-plugins-0.1.1.zip");
-        var expected=new HashSet<>(List.of(MOD,"RegionForge-1.20.1-0.5.6-server.zip",
-                "RegionForge-1.20.1-0.5.6-source.zip",LOCAL+"/"+SETUP));
+        Path bundle=out.resolve("Soil-1.20.1-0.5.7-plugins-0.1.1.zip");
+        var expected=new HashSet<>(List.of(MOD,"RegionForge-1.20.1-0.5.7-server.zip",
+                "RegionForge-1.20.1-0.5.7-source.zip",LOCAL+"/"+SETUP));
         if (Files.exists(bundle)) expected.addAll(List.of(bundle.getFileName().toString(),"soil-plugins-installer.jar",
-                "soil-plugin-api-1.20.1-0.1.1.jar","SoilWhere-1.0.0.zip"));
+                "soil-plugin-api-1.20.1-0.1.1.jar","SoilWhere-1.0.0.zip","SoilPlaceholders-1.0.0.zip","SoilQuietStop-1.0.0.zip"));
         check(hashes.size()==expected.size(),"Checksum count");
         for(String line:hashes){
             String[] parts=line.split("  ",2);
@@ -261,8 +283,12 @@ class CheckRelease {
         check(hash(out.resolve(MOD)).equals(hash(local.resolve("mods").resolve(MOD))),"Mod mismatch");
         try (var jar=new java.util.jar.JarFile(out.resolve(MOD).toFile())) {
             check(jar.getManifest().getMainAttributes().getValue("MixinConfigs").equals("regionforge.mixins.json"),"Missing mixin registration");
+            try (var config=jar.getInputStream(jar.getJarEntry("regionforge.mixins.json"))) {
+                check(new String(config.readAllBytes(),StandardCharsets.UTF_8).contains("\"LoginRandomMixin\""),"Missing login Mixin");
+            }
             for(String type:List.of("core/IndependentRegions","core/GoalRange","runtime/PlayerQueries","runtime/EntityRegions",
                     "runtime/BlockRegions","runtime/TargetJobs","mixin/LandingOrderMixin","core/LandingOrder",
+                    "core/LoginPacer","mixin/LoginRandomMixin",
                     "mixin/SectionQueryMixin","core/SectionOrder","mixin/PacketCompressionMixin","mixin/PoiRetryMixin","mixin/GoalAccess","mixin/TemptPlayerMixin","mixin/LookPlayerMixin","mixin/HostilePlayerMixin",
                     "mixin/EntityDataMixin","core/TrackingFrame","mixin/TrackingWindowMixin","runtime/TrackingWindow","core/OwnerGate","api/RegionScheduler","runtime/LivePhase",
                     "runtime/ScheduledCallbacks","runtime/ActorTicks","runtime/RandomTicks","runtime/DropMerges",
@@ -273,10 +299,11 @@ class CheckRelease {
                     "Test or game classes bundled in mod");
         }
         String defaults = Files.readString(local.resolve("config/regionforge.properties"));
-        for(String policy:List.of("block-entity-clocks=true","small-section-queries=true","fast-packet-compression=false","center-first-transfers=true"))
+        for(String policy:List.of("block-entity-clocks=true","small-section-queries=true","fast-packet-compression=false","center-first-transfers=true",
+                "login-approvals-per-tick=0"))
             check(defaults.lines().anyMatch(policy::equals),"Missing or changed default " + policy);
-        verifyZip(out.resolve("RegionForge-1.20.1-0.5.6-server.zip"),local,false);
-        verifyZip(out.resolve("RegionForge-1.20.1-0.5.6-source.zip"),local,true);
+        verifyZip(out.resolve("RegionForge-1.20.1-0.5.7-server.zip"),local,false);
+        verifyZip(out.resolve("RegionForge-1.20.1-0.5.7-source.zip"),local,true);
         if (Files.exists(bundle)) verifyOptional(out,bundle);
         Properties settings=new Properties();
         try (var in=Files.newBufferedReader(local.resolve("config/regionforge.properties"))) { settings.load(in); }
@@ -291,7 +318,11 @@ class CheckRelease {
                 "independent-item-merges","independent-furnaces","machine-ticks","hopper-transfers","fast-tracking","tracking-window","entity-data-index","goal-player-filter","small-section-queries","settled-poi-reads","lease-chunk-cache","local-mob-cap-scan","reuse-spawn-tables"))
             check("true".equals(settings.getProperty(key)),"Release switch missing or disabled: "+key);
         check("false".equals(settings.getProperty("fast-packet-compression")),"Packet compression must be opt-in");
+        check("0".equals(settings.getProperty("login-approvals-per-tick")),"Login pacing must be opt-in");
         check("auto".equals(settings.getProperty("parallel-dimensions")),"Dimension policy");
+        String players=Files.readString(local.resolve("docs/PLAYERS.html"));
+        check(players.contains(hash(out.resolve(MOD))) && players.contains("figure data-picture")
+                && players.contains("E5-2666 v3"),"Invalid or stale player report");
         String page=Files.readString(local.resolve("docs/BENCHMARK.html"));
         check(page.contains(hash(out.resolve(MOD)))&&!page.contains("/*DATA*/"),"Invalid or stale benchmark report");
         check(Files.readString(local.resolve("docs/VALIDATION.md")).contains(hash(out.resolve(MOD))),"Stale measured results");

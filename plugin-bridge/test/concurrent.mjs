@@ -13,12 +13,19 @@ import {parseHealth} from '../../test/integration/tick-health.mjs';
 const mc=createRequire(new URL('../../test/integration/package.json',import.meta.url))('minecraft-protocol');
 
 const [folder,mode,label,countArg='24',samplesArg='6',extra]=process.argv.slice(2);
-assert.ok(process.argv.length<=8&&(extra===undefined||extra==='--phases'));
+const burstMatch=/^--burst=(0|[1-9]|1[0-6])$/.exec(extra||'');
+const burst=burstMatch!==null,rate=burst?Number(burstMatch[1]):0;
+const repeats=burst?4:0;
+const quiet=extra==='--farm-stop';
+const farm=extra==='--farm'||quiet;
+const walking=extra==='--walk'||farm;
+assert.ok(process.argv.length<=8&&(extra===undefined||extra==='--phases'||burst||walking));
 const count=Number(countArg),windows=Number(samplesArg);
 assert.ok(['luckperms','forgeperms'].includes(mode)&&/^[a-z0-9-]{1,20}$/.test(label||''));
-assert.ok(Number.isSafeInteger(count)&&count>=2&&count<=24&&count%2===0);
+assert.ok(Number.isSafeInteger(count)&&count>=2&&count<=(walking?40:24)&&count%2===0);
 assert.ok(Number.isSafeInteger(windows)&&windows>=0&&windows<=12);
-const diagnostic=extra==='--phases';
+if (walking) assert.ok(windows>0,'Movement requires at least one window');
+const diagnostic=extra==='--phases'||burst;
 if (diagnostic) assert.equal(windows,0,'Timing checkpoints are separate from the steady run');
 const base=fs.realpathSync(folder),file=s=>path.join(base,s),read=s=>fs.readFileSync(file(s),'utf8');
 for (const name of ['.regionforge-test-only','eula.txt','server.properties']) assert.ok(fs.lstatSync(file(name)).isFile());
@@ -34,6 +41,7 @@ assert.match(original,/^server-ip=127\.0\.0\.1\r?$/m);
 assert.match(original,/^online-mode=true\r?$/m);
 assert.ok(fs.lstatSync(file('server.properties')).isFile()&&fs.lstatSync(file('server.properties')).nlink===1);
 const checkFiles=['server.properties','config/soil-permissions.properties'];
+if(burst)checkFiles.push('config/regionforge.properties');
 const saved=checkFiles.map(n=>{
     const s=fs.lstatSync(file(n),{throwIfNoEntry:false});
     if (!s) return null;
@@ -46,11 +54,13 @@ const forge=mode==='forgeperms',handler=forge?'luckperms:permission_handler':'so
 const inventory=()=>Object.fromEntries(['mods','plugins','plugins/PlaceholderAPI/expansions','soil-libs'].flatMap(dir=>
     fs.readdirSync(file(dir)).filter(n=>n.endsWith('.jar')).sort().map(n=>[dir+'/'+n,hash(fs.readFileSync(file(dir+'/'+n)))])));
 const sha256=inventory(),reference=JSON.parse(fs.readFileSync(new URL('../test-results.json',import.meta.url),'utf8')).sha256;
-for (const name of ['mods/test-soilcheck.jar','plugins/test-interop.jar','mods/regionforge-1.20.1-0.5.6.jar',
+for (const name of ['mods/test-soilcheck.jar','plugins/test-interop.jar','mods/regionforge-1.20.1-0.5.7.jar',
     'soil-libs/soil-runtime-1.20.1-0.1.1.jar','mods/soil-plugins-1.20.1-0.1.1.jar']) {
     assert.ok(sha256[name]);assert.equal(sha256[name],reference[path.basename(name)]);
 }
-for (const name of ['mods/soilwhere-mod.jar','plugins/soilwhere-plugin.jar']) {
+const quietJar='plugins/soilquietstop-plugin.jar';
+assert.equal(Object.hasOwn(sha256,quietJar),quiet,'QuietStop must be present only in a --farm-stop fixture');
+for (const name of ['mods/soilwhere-mod.jar','plugins/soilwhere-plugin.jar',...(quiet?[quietJar]:[])]) {
     const local=hash(fs.readFileSync(new URL('../build/'+path.basename(name),import.meta.url)));
     assert.equal(sha256[name],local);
     if (reference[path.basename(name)]) assert.equal(local,reference[path.basename(name)]);
@@ -69,7 +79,7 @@ const port=await new Promise((ok,fail)=>{
 const template=fs.readFileSync(new URL('../../test/integration/server.properties',import.meta.url),'utf8');
 const props=template.replace('level-name=world','level-name='+world).replace('server-port=0','server-port='+port)
     .replace('online-mode=true','online-mode=false').replace('enforce-secure-profile=true','enforce-secure-profile=false')
-    .replace('max-players=4','max-players='+count).replace('spawn-animals=true','spawn-animals=false');
+    .replace('max-players=4','max-players='+count).replace('spawn-animals=true','spawn-animals='+farm);
 for (const k of ['server-ip=127.0.0.1','server-port='+port,'online-mode=false','level-name='+world,'max-players='+count,
     'view-distance=4','simulation-distance=4','enable-query=false','enable-rcon=false'])
     assert.ok(props.replaceAll('\r','').split('\n').includes(k));
@@ -79,6 +89,8 @@ const logs=fs.openSync(path.join(report,'server.log'),'wx');
 let output='',stopped=false,exitCode,child,exit,seq=0;
 const events=[],errors=[],sessions=[],current=[],health=[],commands=[],phases=[];
 let drained=false,emptyAfterQuit=false,locationReplies=0,locationDenials=0;
+const joinBatches=[];
+let pacing,farmReport,quietStop;
 function plain(value) {
     if (typeof value==='string') return value;
     if (Array.isArray(value)) return value.map(plain).join('');
@@ -115,7 +127,7 @@ async function checkpoint(stage) {
 }
 function make(i) {
     const name=playerPrefix+String(i).padStart(2,'0');
-    const state={name,i,messages:[],moves:0,chunks:0,keepalives:0,leaving:false,ended:false};
+    const state={name,i,messages:[],expectedWhere:[],moves:0,chunks:0,keepalives:0,leaving:false,ended:false};
     const client=mc.createClient({host:'127.0.0.1',port,username:name,version:'1.20.1',auth:'offline',hideErrors:true,checkTimeoutInterval:65000});
     state.client=client;sessions.push(state);current[i]=state;
     client.on('error',e=>{if(!state.leaving)errors.push(name+' '+e.message)});
@@ -128,14 +140,17 @@ function make(i) {
         try { text=plain(JSON.parse(p.content)); } catch { text=p.content; }
         if (!p.isActionBar) state.messages.push(text);
     });
-    followTeleports(client,p=>{state.moves++;state.position=p});
+    followTeleports(client,p=>{state.moves++;state.position=p},{echo:false});
     return state;
 }
 async function login(ids) {
-    for (let start=0;start<ids.length;start+=6) {
-        const incoming=ids.slice(start,start+6).map(make);
+    const width=burst?ids.length:6;
+    for (let start=0;start<ids.length;start+=width) {
+        const startMs=performance.now();
+        const incoming=ids.slice(start,start+width).map(make);
         await until(()=>incoming.every(s=>s.moves&&s.chunks&&s.messages.includes('WITNESS join '+s.name)&&
             s.messages.includes('WITNESS alias=true direct=true unresolved=false')),'join batch '+start,65000);
+        if(burst) joinBatches.push({clients:incoming.length,readyMs:Math.round(performance.now()-startMs)});
         if(diagnostic) await checkpoint((sessions.length>count?'rejoin-':'join-')+sessions.length);
     }
     events.push('entered '+ids.length);
@@ -190,7 +205,7 @@ async function assign(group,deny,node='soilcheck.granted') {
 }
 
 async function spread(group) {
-    // Four users per group, six possible areas separated by 320 blocks on the same flat world.
+    // Four users per group, separated by 320 blocks on the same flat world.
     const moves=group.map(s=>s.moves),targets=group.map(s=>{
         const area=Math.floor(s.i/4);
         return [320*(area%3)+2*(s.i%2)+0.5,-60,320*Math.floor(area/3)+2*(Math.floor(s.i/2)%2)+0.5];
@@ -199,11 +214,49 @@ async function spread(group) {
     await barrier(...group.map((s,i)=>'tp '+s.name+' '+targets[i].join(' ')));
     await until(()=>group.every((s,i)=>s.moves>moves[i]&&Math.abs(s.position.x-targets[i][0])<0.01&&
         Math.abs(s.position.z-targets[i][2])<0.01),'independent areas');
+    // A fixed echo timer can expire while the server is still loading another
+    // destination in the same tick. Confirm the group has a fresh movement
+    // origin before sending an absolute position, even for the static run.
+    const start=await tick(),deadline=performance.now()+30000;
+    do {
+        if (performance.now()>deadline) throw Error('server did not advance after teleport');
+        await delay(100);
+    } while ((await tick())-start<2);
+    for (const s of group) {
+        const {x,y,z,flags}=s.position;
+        assert.equal(flags&7,0,'absolute server position required');
+        s.client.write('position',{x,y,z,onGround:true});
+    }
     await delay(900);
 }
+// Send normal absolute positions at up to 10 Hz. Every 40 steps a player
+// crosses exactly one chunk boundary and the mod must confirm the new block.
+// Keep the previous response in the per-session list to reject stale replies.
+const movement={stepPackets:0,blocksPerPlayer:0,confirmedCrossings:0,corrections:0};
+async function walkHalf(round,half) {
+    for (let step=1;step<=20;step++) {
+        await delay(100);
+        const progress=20*half+step;
+        for (const s of current) {
+            assert.ok(!s.ended&&!s.leaving,'player left during movement');
+            const start=s.walkStart??={x:s.position.x,y:s.position.y,z:s.position.z,moves:s.moves};
+            s.walkPreviousX??=start.x;
+            const x=start.x-0.4*(round%2?40-progress:progress);
+            s.client.write('position',{x,y:start.y,z:start.z,onGround:true});
+            movement.stepPackets++;
+            if (progress===40) {
+                assert.equal(Math.abs(Math.floor(x/16)-Math.floor(s.walkPreviousX/16)),1);
+                s.walkPreviousX=x;
+                s.requestPosition=[x,start.y,start.z].map(Math.floor).join(' ');
+            }
+        }
+    }
+    movement.blocksPerPlayer+=8;
+}
 async function where(restricted=false) {
-    await wave(current,()=> 'soilwhere',s=>restricted && s.i%2===0?'SoilWhere denied':
-        'SoilWhere minecraft:overworld '+s.requestPosition);
+    const expect=s=>restricted && s.i%2===0?'SoilWhere denied':'SoilWhere minecraft:overworld '+s.requestPosition;
+    for (const state of current) state.expectedWhere.push(expect(state));
+    await wave(current,()=> 'soilwhere',expect);
 }
 async function tick() {
     const text=await barrier('time query gametime');
@@ -227,6 +280,8 @@ async function run() {
     fs.mkdirSync(file(world+'/serverconfig'));
     fs.writeFileSync(file(world+'/serverconfig/forge-server.toml'),'[server]\npermissionHandler = "'+handler+'"\n',{flag:'wx'});
     fs.writeFileSync(file('server.properties'),props);
+    if(burst) fs.writeFileSync(file(checkFiles[2]),Buffer.concat([saved[2]||Buffer.alloc(0),
+        Buffer.from('\nlogin-approvals-per-tick='+rate+'\n')]));
     fs.writeFileSync(file('config/soil-permissions.properties'),'soil.mapped=soilcheck.granted\nsoil.missing=soilcheck.unknown\n');
     child=spawn(java,['-XX:ActiveProcessorCount=6','-Xms512m','-Xmx2800m','-Dfile.encoding=UTF-8','-Duser.language=en',
         '-Dforge.disableUpdateChecker=true','@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+
@@ -240,7 +295,7 @@ async function run() {
     }
     await until(()=>output.includes('WITNESS mod-to-plugin plugin:ready primary=true')&&
         output.includes('Active Forge permission handler '+handler)&&
-        output.includes('Soil plugins 0.1.1 | enabled='+(forge?8:9)+' failed=0')&&output.includes('SoilWhere 1.0.0'),
+        output.includes('Soil plugins 0.1.1 | enabled='+((forge?8:9)+(quiet?1:0))+' failed=0')&&output.includes('SoilWhere 1.0.0'),
         'Forge and plugins ready',160000);
     await barrier('gamerule doMobSpawning false','gamerule doWeatherCycle false');
     if(diagnostic) { await delay(1200);await checkpoint('ready'); }
@@ -278,16 +333,24 @@ async function run() {
     await asyncWave(count);
     events.push('fresh sessions');
     if(diagnostic) await checkpoint('repeat-commands');
+    const finishFarm=farm?await (await import('./farm.mjs')).startFarm(count,barrier):null;
     let previous=await tick();
     const started=previous;
     for (let i=0;i<windows;i++) {
         const start=Date.now();
         await wave(current,()=> 'soilinterop alias',()=>alias(true));
         await asyncWave(count);
-        await delay(1400);
+        if (walking) await walkHalf(i,0);
+        else await delay(1400);
         await wave(current,()=> 'soilinterop',()=>granted);
-        await delay(1300);
+        if (walking) await walkHalf(i,1);
+        else await delay(1300);
         await where();
+        if (walking) {
+            movement.corrections=current.reduce((n,s)=>n+s.moves-s.walkStart.moves,0);
+            assert.equal(movement.corrections,0,'server corrected a walking client');
+            movement.confirmedCrossings+=current.length;
+        }
         await hello('cycle'+i+'x');
         let now=await tick();
         while(now-previous<105) {
@@ -300,7 +363,27 @@ async function run() {
         previous=now;
         console.log('Window',i+1,'TPS',rows[0].tps,'work p95',rows[0].workP95);
     }
-    const status=await barrier('soilplugins channels','list');
+    for(let i=0;i<repeats;i++) {
+        await logout(current);
+        await delay(750);
+        await login(Array.from({length:count},(_,id)=>id));
+        await spread(current);
+        await where();
+        await hello('repeat'+i+'x');
+        await wave(current,()=> 'soilinterop',()=>granted);
+        await checkpoint('repeat-'+(i+1));
+    }
+    if (finishFarm) farmReport=await finishFarm();
+    const status=await barrier('soilplugins channels','list','regionforge logins');
+    const row=status.match(/\blogins rate=\d+ capacity=\d+ pending=\d+ peak=\d+ queued=\d+ released=\d+ departed=\d+ overflow=\d+ stopped=\d+ errors=\d+/);
+    assert.ok(row,'login diagnostics');
+    pacing=Object.fromEntries([...row[0].matchAll(/([a-z]+)=(\d+)/g)].map(m=>[m[1],Number(m[2])]));
+    assert.equal(pacing.rate,rate);
+    assert.equal(pacing.capacity,Math.min(128,rate*40));
+    assert.equal(pacing.pending+pacing.departed+pacing.overflow+pacing.stopped+pacing.errors,0);
+    assert.equal(pacing.queued,rate===0?0:sessions.length);
+    assert.equal(pacing.released,pacing.queued);
+    if(rate) assert.ok(pacing.peak>=1&&pacing.peak<=count);
     assert.match(status,/pending=0\/1024 deferred=0\/64 bytes=0\/4194304/);
     assert.ok(status.includes('mod:soilwhere/v1/position')&&status.includes('plugin:soilwhere/v1/current'));
     assert.ok(status.includes('There are '+count+' of a max of '+count+' players online'));
@@ -317,21 +400,51 @@ async function run() {
     // Check for late duplicates and cross-delivery even after a completed wave.
     for (const s of sessions) {
         const replies=s.messages.filter(msg=>msg.startsWith('SoilWhere '));
-        const denied=s.i%2===0&&current[s.i]!==s;
-        assert.equal(replies.length,s.i%2===1?windows+4:denied?3:windows+1);
+        assert.deepEqual(replies,s.expectedWhere,'per-session position replies in request order');
         const rejections=replies.filter(msg=>msg==='SoilWhere denied').length;
-        assert.equal(rejections,denied?1:0);
         locationReplies+=replies.length;
         locationDenials+=rejections;
-        assert.ok(replies.every(msg=>msg==='SoilWhere denied'||msg==='SoilWhere minecraft:overworld '+s.requestPosition));
+        if (!s.walkStart)
+            assert.ok(replies.every(msg=>msg==='SoilWhere denied'||msg==='SoilWhere minecraft:overworld '+s.requestPosition));
+        else assert.equal(s.moves,s.walkStart.moves,'late correction');
     }
-    assert.equal(sessions.length,count+count/2);
+    if (walking) {
+        assert.deepEqual(movement,{stepPackets:40*windows*count,blocksPerPlayer:16*windows,
+            confirmedCrossings:windows*count,corrections:0});
+    }
+    assert.equal(sessions.length,count+count/2+repeats*count);
+    assert.equal(locationDenials,count/2);
+    assert.equal(locationReplies,count*(windows+4+repeats));
     assert.equal(output.split('WITNESS pre-login '+playerPrefix).length-1,sessions.length);
     assert.equal(output.split('WITNESS login '+playerPrefix).length-1,sessions.length);
     assert.equal(output.split('WITNESS quit '+playerPrefix).length-1,sessions.length);
     assert.equal(output.split('WITNESS permission worker-to-owner grant=').length-1,count*(windows+2));
     events.push('all disconnected, queues empty');
     if(diagnostic) await checkpoint('quit-and-save');
+    // The addon, when requested, must be the only source of the shutdown.
+    // No harness-provided idle period is inserted before this command.
+    if (quiet) {
+        const start=performance.now(),from=output.length;
+        say('soilquietstop start');
+        const marker='SoilQuietStop quiet period complete, requesting normal shutdown.';
+        await until(()=>output.indexOf(marker,from)>=0,'quiet shutdown dispatch',45000);
+        const elapsedMs=Math.floor(performance.now()-start);
+        assert.ok(elapsedMs>=3000);
+        assert.ok(output.slice(from).includes('SoilQuietStop waiting for 60 ticks and 3 seconds.'));
+        quietStop={elapsedMs,dispatches:1};
+        return previous-started;
+    }
+    // Forge LuckPerms can enqueue a buffered command-list refresh after
+    // quit. Keep processing ordinary ticks before requesting shutdown.
+    // This phase is outside every measured and diagnostic window.
+    const idle=performance.now(),lastTick=await tick();
+    do {
+        assert.ok(performance.now()-idle<45000,'timed out waiting for idle server ticks');
+        await delay(250);
+    } while(performance.now()-idle<3000||(await tick())-lastTick<60);
+    const settled=await barrier('list','soilplugins channels');
+    assert.ok(settled.includes('There are 0 of a max of '+count+' players online'));
+    assert.match(settled,/pending=0\/1024 deferred=0\/64 bytes=0\/4194304/);
     return previous-started;
 }
 let failure,ticks;
@@ -342,7 +455,7 @@ finally {
     if(child&&!stopped) {
         for(const command of changes) say(command);
         if(changes.size) await delay(1200);
-        if(!stopped) say('stop');
+        if(!stopped&&!quietStop) say('stop');
         const timeout=setTimeout(()=>{errors.push('shutdown timeout');child.kill()},95000);
         await exit;
         clearTimeout(timeout);
@@ -358,6 +471,14 @@ if(exitCode!==0||!output.includes('Soil plugin runtime closed')||!output.include
     errors.push('incomplete shutdown');
 if(output.split(/\r?\n/).some(line=>/^SEVERE:|^Exception in thread|^Caused by:|\/ERROR\]|^java\..*(Error|Exception):/.test(line)))
     errors.push('unexpected server errors');
+if(/moved too quickly|moved wrongly/i.test(output)) errors.push('unexpected movement correction warning');
+if(output.includes('ThreadingDetector')||output.includes('Accessing LegacyRandomSource from multiple threads'))
+    errors.push('concurrent access to shared random source');
+if(quiet) {
+    const dispatches=output.split('SoilQuietStop quiet period complete, requesting normal shutdown.').length-1;
+    if(!quietStop||dispatches!==1||output.includes('Server did not accept the stop command.'))
+        errors.push('quiet shutdown must dispatch exactly once');
+}
 assert.deepEqual(inventory(),sha256);
 if(fs.existsSync(file('ops.json'))) assert.deepEqual(JSON.parse(read('ops.json')),[]);
 assert.equal(read('server.properties'),original);
@@ -365,7 +486,8 @@ for (let i=0;i<checkFiles.length;i++) assert.deepEqual(fs.existsSync(file(checkF
     fs.readFileSync(file(checkFiles[i])):null,saved[i]);
 const summary={mode,handler,count,sessions:sessions.length,windows,ticks,areas:Math.ceil(count/4),events,commands,health,
     locationReplies,locationDenials,drained,emptyAfterQuit,code:exitCode,errors,sha256,reason:failure?.message,
-    ...(diagnostic?{phases}:{})};
+    ...(walking?{movement}:{}),...(farm?{farm:farmReport}:{}),...(quiet?{quietStop}:{}),
+    ...(diagnostic?{phases}:{}),...(burst?{joinBatches,pacing}:{})};
 fs.writeFileSync(path.join(report,'summary.json'),JSON.stringify(summary,null,2)+'\n',{flag:'wx'});
 if(failure)throw failure;
 assert.deepEqual(errors,[]);

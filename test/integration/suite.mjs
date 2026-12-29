@@ -11,13 +11,13 @@ import {preflight} from './test-policy.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const root=path.resolve(here,'../..');
-const [base='.work',prefix='r56',...only]=process.argv.slice(2);
+const [base='.work',prefix='r57',...only]=process.argv.slice(2);
 const folder=fs.realpathSync(base);
 const all=cases(prefix);
 assert.ok(only.every(id=>all.some(c=>c.id===id)),'Unknown case name');
 const todo=all.filter(c=>!only.length||only.includes(c.id));
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const mod='regionforge-1.20.1-0.5.6.jar', fixture='regionforgeprobe.jar';
+const mod='regionforge-1.20.1-0.5.7.jar', fixture='regionforgeprobe.jar';
 const digest=hash(path.join(root,'build',mod));
 const probe=hash(path.join(root,'build',fixture));
 const dirs=new Map();

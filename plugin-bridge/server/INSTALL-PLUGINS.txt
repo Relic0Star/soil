@@ -1,4 +1,4 @@
-Soil 空服 · Minecraft 1.20.1 · Forge 47.4.32 · 区域核心 0.5.6 · 插件兼容层 0.1.1
+Soil 空服 · Minecraft 1.20.1 · Forge 47.4.32 · 区域核心 0.5.7 · 插件兼容层 0.1.1
 
 这是开发版空服，请先解压到新目录。不要覆盖已经运行过的服务器。
 首次安装需要联网，并准备 64 位 Java 17。可将 JAVA17_HOME 设为相应的 Java 目录。
@@ -7,6 +7,9 @@ Soil 空服 · Minecraft 1.20.1 · Forge 47.4.32 · 区域核心 0.5.6 · 插件
 Windows 双击 install-plugins.bat，Linux 在解压目录执行 sh install-plugins.sh。
 安装脚本先安装或校验 Forge，再下载并校验兼容层的依赖。它不会启动游戏或接受 EULA。
 完成后应有两个项目模组、soil-libs 目录和空 plugins 目录，包内不含任何第三方插件。
+若 Java 连接 Mojang 的服务端或映射下载地址失败，会尝试系统自带的 curl。两条路径都验证官方文件的大小和 SHA-256。
+网络中断后可再次执行同一安装脚本。两个系统的参数文件和服务端 JAR 都齐全后才会跳过安装，随后仍校验运行库。
+若提示运行库被改动，请在新目录重装并排查文件差异。不要跳过摘要检查。
 
 2. 安装自己的模组与插件
 停服后把可信的 Forge 模组放进 mods，把适配的 Bukkit、Spigot 或 Paper 插件放进 plugins。
@@ -26,6 +29,7 @@ permissionHandler = "soilplugins:bridge"
 若使用 Forge 版 LuckPerms，应保留它的 luckperms:permission_handler。
 使用 soilplugins permission 玩家名 节点 核验非 OP 玩家的允许、拒绝和撤权。
 切勿将含用户数据的正式存档直接用于兼容性验证。
+集中进服时可从控制台查看 regionforge logins。分批放行默认关闭，详情见 docs/OPERATIONS.md。
 
 安装说明、版本实测和开发接口
 https://github.com/Relic0Star/soil/tree/develop/plugin-bridge

@@ -12,6 +12,7 @@
 | 模组读取插件权限 | 用 `Soil.mod("examplemod").hasPermission(playerId, "myplugin.build")`。声明在插件描述文件里的合格节点也会注册为 `soilplugins.bukkit.myplugin.build` |
 | 使用插件权限控制模组已有的 Forge 布尔节点 | 将需要的存档切换到 `soilplugins:bridge`，再用 LuckPerms、Bukkit 附件或 Soil 权限源设置节点 |
 | 已有 Forge 权限处理器必须保留 | 不改该存档设置。插件侧可读取它的结果，Forge 原生调用仍按它的策略处理。没有把两个 Forge 处理器自动串联 |
+| 在 PlaceholderAPI 里显示权限 | 选装 [SoilPlaceholders](examples/placeholders/README.md)，指定要显示的节点后用 `%soil_build%` 等占位符。这个显示结果不能作为执行命令的授权凭据 |
 | 插件和模组已有两个不同名字 | 按下面的映射文件将两端名称绑定。映射不会创建缺失的原生节点 |
 
 ### 2. 为该存档选择处理器

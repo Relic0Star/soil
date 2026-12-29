@@ -189,10 +189,10 @@ public final class BridgeBuild {
     // This opt-in fixture needs a local core development build. It is never a
     // dependency of the installer, the bridge mod, or the public API.
     private static void regionalTest() throws Exception {
-        var core=Build.BUILD.resolve("regionforge-1.20.1-0.5.6-dev.jar");
+        var core=Build.BUILD.resolve("regionforge-1.20.1-0.5.7-dev.jar");
         if (!Files.isRegularFile(core)) {
             Files.deleteIfExists(OUTPUT.resolve("test-region-roundtrip.jar"));
-            System.out.println("No 0.5.6 core dev JAR. Skipping the optional region round-trip fixture.");
+            System.out.println("No 0.5.7 core dev JAR. Skipping the optional region round-trip fixture.");
             return;
         }
         var compiled=classes("region-roundtrip");
@@ -207,6 +207,37 @@ public final class BridgeBuild {
                 "--lib",Build.GAME.toString(),"--lib",Build.universal.toString(),"--lib",core.toString(),"--threads","2");
     }
     // A separate, runnable pair for developers. Never place either JAR in the server template.
+    private static void quietStopExample() throws Exception {
+        var root=DIR.resolve("examples/quietstop");
+        var plugin=classes("quietstop-plugin");
+        Build.compile(Build.files(root.resolve("plugin"),".java"),plugin,spigot);
+        Files.copy(root.resolve("plugin/plugin.yml"),plugin.resolve("plugin.yml"));
+        Build.jar(OUTPUT.resolve("soilquietstop-plugin.jar"),plugin);
+        var tests=classes("quietstop-test");
+        Build.compile(Build.files(root.resolve("test"),".java"),tests,List.of(plugin));
+        Build.tool("soil-quietstop-checks","-ea","-cp",Build.cp(List.of(tests,plugin)),
+                "example.quietstop.QuietPeriodTest");
+        System.out.print(Files.readString(Build.BUILD.resolve("soil-quietstop-checks.log")));
+    }
+    private static void placeholderExample() throws Exception {
+        // Compile only. Do not expose PlaceholderAPI to Forge's parent class loader
+        // or include it in the installer. The server owner installs it as a plugin.
+        var entry=new Install.Entry("bfea0f235da9e9d576577215acb50c74bb8122e03dcd988315b61145c7b61727",
+                "PlaceholderAPI-2.11.6.jar",
+                "https://cdn.modrinth.com/data/lKEzGugV/versions/vkuwyUC6/PlaceholderAPI-2.11.6.jar");
+        var cp=new ArrayList<>(spigot);
+        cp.add(Install.resolve(entry,CACHE,null).toAbsolutePath());
+        var root=DIR.resolve("examples/placeholders");
+        var plugin=classes("placeholders-plugin");
+        Build.compile(Build.files(root.resolve("plugin"),".java"),plugin,cp);
+        Files.copy(root.resolve("plugin/plugin.yml"),plugin.resolve("plugin.yml"));
+        Build.jar(OUTPUT.resolve("soilplaceholders-plugin.jar"),plugin);
+        var tests=classes("placeholders-test");
+        Build.compile(Build.files(root.resolve("test"),".java"),tests,List.of(plugin));
+        Build.tool("soil-placeholder-checks","-ea","-cp",Build.cp(List.of(tests,plugin)),
+                "example.placeholders.RulesTest",tests.toString());
+        System.out.print(Files.readString(Build.BUILD.resolve("soil-placeholder-checks.log")));
+    }
     private static void whereExample() throws Exception {
         Path root=DIR.resolve("examples/where");
         var plugin=classes("where-plugin");
@@ -261,6 +292,8 @@ public final class BridgeBuild {
         fixtures();
         if (target.equals("fixtures")) return;
         runtime();
+        placeholderExample();
+        quietStopExample();
         if (target.equals("test")) return;
         forge();
         regionalTest();

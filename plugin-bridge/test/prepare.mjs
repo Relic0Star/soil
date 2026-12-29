@@ -7,8 +7,12 @@ import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const [base,output,profile='bridge',cachePath]=process.argv.slice(2);
-const where=['forgeperms-where','luckperms-where'].includes(profile);
-const mode=where?profile.slice(0,-6):profile;
+const bundle=['forgeperms-bundle','luckperms-bundle'].includes(profile);
+const quietFarm=['forgeperms-farm-stop','luckperms-farm-stop'].includes(profile);
+const where=bundle||quietFarm||['forgeperms-where','luckperms-where'].includes(profile);
+const display=bundle||['forgeperms-display','luckperms-display'].includes(profile);
+const quiet=bundle||quietFarm||profile==='forgeperms-stop';
+const mode=where||display||quiet?profile.split('-')[0]:profile;
 assert.ok(base&&output&&['bridge','default','external','regional','common','luckperms','forgeperms','worldedit','extras','guard','mixed'].includes(mode),
     'node plugin-bridge/test/prepare.mjs <Forge> <new folder> <profile> [plugin jar cache]');
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -25,6 +29,7 @@ function run(cmd,args) {
     assert.equal(r.status,0,cmd+' failed');
 }
 function pluginFile({name,type}) {
+    if (bundle&&!/^(LuckPerms-|PlaceholderAPI-)/.test(name)) return false;
     if (type==='forge') return mode==='forgeperms';
     if (/^worldedit-bukkit-/.test(name)) return ['worldedit','extras','mixed'].includes(mode);
     if (/^EssentialsX-/.test(name)) return mode==='extras';
@@ -57,7 +62,7 @@ for(const e of selections) {
     verify(pathToJar,e.sha256);
     selected.push([e.name,pathToJar,e.type]);
 }
-const mods=['test-soilcheck.jar'];
+const mods=bundle?[]:['test-soilcheck.jar'];
 if (where) mods.push('soilwhere-mod.jar');
 if (mode==='regional') mods.push('test-region-roundtrip.jar');
 for (const jar of mods) assert.ok(fs.existsSync(path.join(artifacts,jar)),'Build the test mod first: '+jar);
@@ -67,12 +72,23 @@ assert.match(fs.readFileSync(path.join(test,'eula.txt'),'utf8'),/^eula=false\s*$
 const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
 run(java,['-jar',path.join(artifacts,'soil-plugins-installer.jar'),test,path.join(moduleRoot,'downloads')]);
 for (const name of mods) fs.copyFileSync(path.join(artifacts,name),path.join(test,'mods',name),fs.constants.COPYFILE_EXCL);
-for (const kind of ['bukkit','spigot','paper','interop']) {
+if (!bundle) for (const kind of ['bukkit','spigot','paper','interop']) {
     const name='test-'+kind+'.jar';
     fs.copyFileSync(path.join(artifacts,name),path.join(test,'plugins',name),fs.constants.COPYFILE_EXCL);
 }
 if (where) fs.copyFileSync(path.join(artifacts,'soilwhere-plugin.jar'),
     path.join(test,'plugins/soilwhere-plugin.jar'),fs.constants.COPYFILE_EXCL);
+if (quiet) fs.copyFileSync(path.join(artifacts,'soilquietstop-plugin.jar'),
+    path.join(test,'plugins/soilquietstop-plugin.jar'),fs.constants.COPYFILE_EXCL);
+if (display) {
+    fs.copyFileSync(path.join(artifacts,'soilplaceholders-plugin.jar'),
+        path.join(test,'plugins/soilplaceholders-plugin.jar'),fs.constants.COPYFILE_EXCL);
+    const data=path.join(test,'plugins/SoilPlaceholders');
+    fs.mkdirSync(data);
+    fs.writeFileSync(path.join(data,'permissions.properties'),
+        bundle?'native=soilwhere.position\nalias=soilbundle.where\nmissing=soilbundle.missing\n':
+            'secret=soil.secret\nbuild=soil.mapped\nnative=soilcheck.granted\nmissing=soil.missing\n',{flag:'wx'});
+}
 for (const [name,source,type] of selected) {
     const dest=type==='forge'?path.join(test,'mods'):
         path.join(test,'plugins',name.startsWith('Expansion-')?'PlaceholderAPI/expansions':'');

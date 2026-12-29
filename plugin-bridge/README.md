@@ -6,7 +6,10 @@
 
 - [权限和双向通信](INTEROP.md)介绍配置、调用示例、线程和失效规则。
 - [SoilWhere 示例](examples/where/README.md)包含能实际运行的命令插件和配套 Forge 模组，可用 `/soilwhere` 检查双向请求和撤权。
-- [实测记录](VALIDATION.md)按版本列出已验证功能、失败和限制。
+- [SoilPlaceholders](examples/placeholders/README.md)让服主把指定的模组或插件权限显示为 `%soil_build%` 等占位符。
+- [SoilQuietStop](examples/quietstop/README.md) 给最后一批玩家离服后的权限更新留出处理时间，仅控制台可以启动或取消。
+- [实测记录](VALIDATION.md)和[玩家负载图表](../docs/PLAYERS.html)分别列出常用插件兼容情况与两台主机的 24 人、40 人测试。
+
 - [构建和复测](TESTING.md)说明独立测试服、客户端回归和重启验证。
 - [第三方依赖](NOTICE.md)列出来源、安装范围和版本锁定方式。
 
@@ -14,7 +17,10 @@
 
 ## 安装
 
-如果已经取得 `Soil-1.20.1-0.5.6-plugins-0.1.1.zip`，请解压到空目录，查看 `INSTALL-PLUGINS.txt`，运行 `install-plugins.bat` 或 `sh install-plugins.sh`。两份脚本都需要 Java 17，按需设置 `JAVA17_HOME`。安装后直接从下文第 3 步开始。已有 Forge 服务端时只使用下面的独立安装器，不要将空服包覆盖到现有服务端。
+如果已经取得 `Soil-1.20.1-0.5.7-plugins-0.1.1.zip`，请解压到空目录，查看 `INSTALL-PLUGINS.txt`，运行 `install-plugins.bat` 或 `sh install-plugins.sh`。两份脚本都需要 Java 17，按需设置 `JAVA17_HOME`。安装后直接从下文第 3 步开始。已有 Forge 服务端时只使用下面的独立安装器，不要将空服包覆盖到现有服务端。
+
+若下载或安装中断，在原解压目录重新执行安装脚本。Java 无法下载 Mojang 服务端或映射文件时，安装器可改用系统 `curl` 请求相同的官方文件。两条路径均核验文件大小和 SHA-256。
+脚本会确认两份启动参数和 Forge 服务端 JAR 是否齐备，再核对运行库。遇到文件校验失败，应保留原文件排查，另选新目录重装。
 
 1. 准备 [Forge 1.20.1-47.4.32](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 的全新专用服，或按照[核心构建步骤](../docs/DEVELOPMENT.md)准备 Soil 开发服。先停服。升级时备份世界、配置、`mods/`、`plugins/` 和 `soil-libs/`。
 2. 在源码根目录使用完整的 JDK 17 生成安装器。Windows 下可执行以下命令。
@@ -37,7 +43,7 @@ java -jar plugin-bridge/build/soil-plugins-installer.jar /srv/minecraft
 
 ```text
 mods/
-  regionforge-1.20.1-0.5.6.jar     使用 Soil 区域调度时安装
+  regionforge-1.20.1-0.5.7.jar     使用 Soil 区域调度时安装
   soil-plugins-1.20.1-0.1.1.jar    桥接模组
 soil-libs/                          安装器管理的运行库
 plugins/                            服主自行选择的可信插件
@@ -81,4 +87,7 @@ config/
 
 插件和模组都是拥有服务端进程权限的可信 Java 代码。类加载器隔离和端点名称不能阻止恶意插件。默认在加载未签名插件时跟踪常见 `Executors` 和 `Timer` 工厂创建的资源，停用时尝试回收，磁盘插件 JAR 保持原样。需要排查冲突时可设置 `-Dsoil.plugins.unmanagedExecutors=true`，这会让插件自行承担相关线程的退出。自建线程、签名包和不受支持的线程池仍由插件负责。
 
-撤回兼容层前，先停服并把曾改成 `soilplugins:bridge` 的存档权限配置恢复为此前的处理器。备份后移出 `mods/soil-plugins-*.jar`、`soil-libs/` 和依赖桥接 API 的模组。移除可选 JVM 开关，保留插件数据备份。原服务器和安装器都不会自动恢复世界数据。
+**关服时留意权限更新。** 40 人农场测试中，Forge 版 LuckPerms 曾在保存完成后报告工作线程超时。请先停止接入，待 `list` 确认无人后执行 `save-all flush`。若已选装 SoilQuietStop，确认保存完成后可用 `soilquietstop start`。等待期间可以 `soilquietstop cancel`，观察到新登录也会自动取消。它不会截获 `stop`，不替代备份和日志检查。
+
+撤回兼容层前，先停服
+并把曾改成 `soilplugins:bridge` 的存档权限配置恢复为此前的处理器。备份后移出 `mods/soil-plugins-*.jar`、`soil-libs/` 和依赖桥接 API 的模组。移除可选 JVM 开关，保留插件数据备份。原服务器和安装器都不会自动恢复世界数据。

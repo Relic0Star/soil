@@ -1,0 +1,43 @@
+{
+  "mode": "disabled",
+  "world": "rf-sweep-r57-sweep-off",
+  "profile": "r57-sweep-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.7.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.7.jar": "994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f"
+  },
+  "runs": [
+    {
+      "pens": 4,
+      "counts": {
+        "east": 16,
+        "west": 16,
+        "south": 16,
+        "north": 16,
+        "seam": 4,
+        "slab": 4,
+        "fence": 4,
+        "trapdoor": 4
+      },
+      "rounds": [
+        {
+          "policy": "auto",
+          "contacts": 80,
+          "repeat": 80,
+          "verified": 0,
+          "movementFast": 0,
+          "movementRegional": 0,
+          "movementFallback": 0,
+          "movementEmpty": 0,
+          "animalTicks": 1520
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "movement-block-search=false"
+  ]
+}

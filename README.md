@@ -1,10 +1,12 @@
-# Soil · RegionForge 0.5.6 开发版
+# Soil · RegionForge 0.5.7 开发版
 
-> 当前分支为 `develop`。下载已通过完整本地回归的空服包、Forge 模组和源码，请前往 [v0.3.9 下载页](https://github.com/Relic0Star/soil/releases/tag/v0.3.9)。模组 ID 保留 `regionforge`。
+> 当前分支为 `develop`。这里的源码和测试记录对应 0.5.7 开发版。较早的 [v0.3.9 下载页](https://github.com/Relic0Star/soil/releases/tag/v0.3.9)不含本版改动和可选插件兼容层。模组 ID 保留 `regionforge`。
 
-0.5.6 核心已通过本机 132 组集成测试，其中 34 组另读停服存档。同一主世界 512 只动物的每刻耗时中位数从空 Forge 的 6.640 毫秒降至 5.348 毫秒。详见[实测和限制](docs/VALIDATION.md)与[交互图表](docs/BENCHMARK.html)。
+0.5.7 核心已通过本机 132 组集成测试，其中 34 组另读停服存档。新增集中重连、登录拒绝和权限占位符测试。可在[实测和限制](docs/VALIDATION.md)与[交互图表](docs/BENCHMARK.html)中查看同一主世界、跨维度和串并行对照。
 
 **可选插件兼容层 0.1.1** 支持部分 Bukkit、Spigot 和 Paper 插件。已实测 Bukkit 版和 Forge 版 LuckPerms 分别控制跨端权限，插件和模组也可双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件实测](plugin-bridge/VALIDATION.md)。空服核心默认不安装兼容层。
+
+[查看 24 人和 40 人的实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
 
 **权限修复。** 使用过兼容层 0.1.0 的服务器请升级完整的 0.1.1 模块。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
 
@@ -20,15 +22,15 @@
 
 ## 开服
 
-如果需要插件，请先解压 `Soil-1.20.1-0.5.6-plugins-0.1.1.zip` 到新目录，执行 `install-plugins.bat` 或 `sh install-plugins.sh`，按包内 `INSTALL-PLUGINS.txt` 安装，再从第 2 步继续。可独立选装 [SoilWhere 示例](plugin-bridge/examples/where/README.md)验证调用和撤权。
+如果需要插件，请先解压 `Soil-1.20.1-0.5.7-plugins-0.1.1.zip` 到新目录，执行 `install-plugins.bat` 或 `sh install-plugins.sh`，按包内 `INSTALL-PLUGINS.txt` 安装，再从第 2 步继续。可独立选装 [SoilWhere 示例](plugin-bridge/examples/where/README.md)验证调用和撤权，也可以用 [SoilPlaceholders](plugin-bridge/examples/placeholders/README.md)把指定的权限结果显示到支持 PlaceholderAPI 的插件里。 维护时需要等待玩家离线和权限任务收尾，可选装 [SoilQuietStop](plugin-bridge/examples/quietstop/README.md)。
 
-1. 把 `RegionForge-1.20.1-0.5.6-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
+1. 把 `RegionForge-1.20.1-0.5.7-server.zip` 解压到新文件夹。便携包首次安装需要联网。如已有预装目录，可从第 2 步开始。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
 3. Windows 双击 `start.bat`。Linux 使用 `sh start.sh`。脚本需要 64 位 Java 17，可用 `JAVA17_HOME` 指定。默认堆内存为 1 至 4 GiB，可在 `user_jvm_args.txt` 调整。
 4. 控制台出现 `Done` 后，用 Java 版 1.20.1 连接 `127.0.0.1:25565`。首次开服生成普通地形生存世界，默认只接受本机连接并保留正版验证。
 5. 在控制台输入 `regionforge health` 和 `regionforge cpu` 查看运行情况。关服用 `stop`，等所有维度保存完毕。
 
-已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.5.6.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
+已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.5.7.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
 
 ## 怎样确认真的在并行
 
@@ -70,11 +72,13 @@
 设计参考 [Folia 的区域模型](https://docs.papermc.io/folia/reference/region-logic/)。核心按 Forge 生命周期运行。加载已验证的 Bukkit、Spigot 和 Paper 插件需要另装兼容层。面向 Folia 的插件若依赖独立区域的 Bukkit 世界线程语义，仍需单独适配。玩家移动、网络和实际世界写入仍依赖服务端或维度线程。维度和直接访问世界的区域任务在阶段末汇合，慢回调仍可拖慢整服。独立时钟用于跟随玩家或普通实体的任务、营火和熔炉的稳定进度、掉落物候选搜索及分离的数据任务。不同线程上的随机数序列和远区事件顺序可能变化。
 
 - [开服配置、保护条件与排错](docs/OPERATIONS.md)
-- [0.5.6 离线图表](docs/BENCHMARK.html) 和[验证范围](docs/VALIDATION.md)
+- [0.5.7 离线图表](docs/BENCHMARK.html) 和[验证范围](docs/VALIDATION.md)
 - 源码包另含 `docs/API.md`、`docs/DEVELOPMENT.md`、试验结果和可复跑的测试脚本。
 - 项目代码采用 MIT 许可。Minecraft、Forge 和第三方模组各自的许可独立适用。
 
 ## 版本变化与单项开关
+
+**0.5.7 修复集中进服时可能出现的断线。** 多条网络线程创建登录监听器时，串行执行原版共享随机数源的一次取值。此修复默认生效。另提供可选的登录分批配置 `login-approvals-per-tick`，默认关闭。参阅[进服排查](docs/OPERATIONS.md)和[两种权限方案的重连测试](plugin-bridge/VALIDATION.md)。
 
 **0.5.6 调整区域工作线程的上下文传递。** 在实际执行区域回调的线程上临时保存本次任务的区块读取权限和随机数源。回调退出或抛错时恢复上一层，工作线程复用时不保留上个任务的世界对象。主线程仍负责独占写入。并行对象白名单与模组兼容策略保持不变。
 
