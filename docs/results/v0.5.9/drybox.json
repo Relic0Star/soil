@@ -1,0 +1,195 @@
+{
+  "mode": "auto",
+  "world": "rf-drybox-r59t-drybox",
+  "profile": "r59t-drybox",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "before": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "after": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "topDry": 4,
+          "topWet": 4,
+          "checked": 128,
+          "dryVolumes": 400,
+          "dryRegional": 288,
+          "dryFallback": 48,
+          "dryBlocks": 800,
+          "animalTicks": 416,
+          "wetFallback": 48
+        },
+        {
+          "policy": "safe",
+          "before": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "after": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "topDry": 4,
+          "topWet": 4,
+          "checked": 128,
+          "dryVolumes": 0,
+          "dryRegional": 0,
+          "dryFallback": 0,
+          "dryBlocks": 0,
+          "animalTicks": 0,
+          "wetFallback": 0
+        },
+        {
+          "policy": "off",
+          "before": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "after": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "topDry": 4,
+          "topWet": 4,
+          "checked": 128,
+          "dryVolumes": 0,
+          "dryRegional": 0,
+          "dryFallback": 0,
+          "dryBlocks": 0,
+          "animalTicks": 0,
+          "wetFallback": 0
+        },
+        {
+          "policy": "auto",
+          "before": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "after": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "topDry": 4,
+          "topWet": 4,
+          "checked": 128,
+          "dryVolumes": 576,
+          "dryRegional": 224,
+          "dryFallback": 288,
+          "dryBlocks": 1152,
+          "animalTicks": 256,
+          "wetFallback": 128
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "enabled=true",
+    "workers=0",
+    "login-approvals-per-tick=0",
+    "cell-chunks=4",
+    "scheduled-ticks=true",
+    "min-queue-size=8",
+    "min-batch=256",
+    "parallel-scheduled-callbacks=true",
+    "min-callbacks=64",
+    "parallel-circuits=true",
+    "parallel-random-ticks=true",
+    "random-tick-index=true",
+    "min-random-ticks=16",
+    "parallel-chunk-reads=true",
+    "entity-ticks=true",
+    "min-entities=8",
+    "idle-villagers=true",
+    "settled-poi-reads=true",
+    "lease-chunk-cache=true",
+    "owner-batching=true",
+    "adaptive-entity-batches=false",
+    "spawn-player-filter=true",
+    "local-mob-cap-scan=true",
+    "reuse-spawn-tables=true",
+    "walk-neighbour-filter=true",
+    "empty-fluid-finish=true",
+    "supporting-block-search=true",
+    "movement-block-search=true",
+    "chunk-border-search=true",
+    "dry-section-filter=true",
+    "section-palette-counts=true",
+    "uniform-section-writes=true",
+    "mixed-section-writes=true",
+    "parallel-region-flush=true",
+    "paced-autosave=true",
+    "skip-stored-heightmaps=true",
+    "prepare-section-counts=true",
+    "independent-tasks=true",
+    "player-clocks=true",
+    "entity-clocks=true",
+    "block-entity-clocks=true",
+    "independent-campfires=true",
+    "independent-furnaces=true",
+    "independent-item-merges=true",
+    "min-merge-items=8",
+    "machine-ticks=true",
+    "min-machines=96",
+    "hopper-transfers=true",
+    "fast-tracking=true",
+    "tracking-window=true",
+    "entity-data-index=true",
+    "goal-player-filter=true",
+    "small-section-queries=true",
+    "fast-packet-compression=false",
+    "center-first-transfers=true",
+    "arrival-holds=true",
+    "chunk-watch-delta=true",
+    "block-page-cache=true",
+    "protect-hot-pages=true",
+    "expanded-block-cache=false",
+    "parallel-dimensions=auto",
+    "dimension-workers=2",
+    "trusted-mods=",
+    "compatibility-profile=strict",
+    "reviewed-mods.dimensions=",
+    "reviewed-mods.entities=",
+    "reviewed-mods.scheduled=",
+    "reviewed-mods.random=",
+    "reviewed-mods.machines=",
+    "reviewed-mods.hoppers=",
+    "reviewed-mods.furnaces=",
+    "reviewed-mods.campfires="
+  ]
+}

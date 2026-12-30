@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {cases} from '../test/integration/cases.mjs';
+import {verifyDrops} from '../test/integration/drop-proof.mjs';
+import {checkStepWindow} from '../test/integration/step-proof.mjs';
 import {reportModel} from './report-model.mjs';
 import {validationData} from './validation-data.mjs';
 import {verifyHealth} from '../test/integration/tick-health.mjs';
@@ -400,6 +402,7 @@ function validate(test,r,meta){
         assert.equal(r.mods.length,2);
         assert.equal(r.policy?.includes('trusted-mods=regionforgeprobe')??false,probes);
         const batched=name!=='steps-immediate';
+        checkStepWindow(first.idle,probes,false);
         assert.equal(r.policy?.includes('owner-batching=false')??false,!batched);
         assert.deepEqual(first.cases.map(c=>[c.policy,c.action]),[
             ['auto','start'],['auto','cancel'],['safe','start'],['off','start'],['auto','start']]);
@@ -412,8 +415,7 @@ function validate(test,r,meta){
             assert.equal(c.batched,batched);
             assert.ok(Number.isSafeInteger(c.rounds)&&c.rounds>=0&&c.rounds<=c.handoffs);
             assert.ok(Number.isSafeInteger(c.peak)&&c.peak>=0&&c.peak<=4&&c.peak*c.rounds>=c.handoffs);
-            if(parallel)assert.ok(c.handoffs>=284&&c.handoffs<=300);
-            else assert.equal(c.handoffs,0);
+            assert.equal(c.stepAndAmbient,checkStepWindow(c,parallel,true));
         }
         break;
     }
@@ -657,6 +659,7 @@ function validate(test,r,meta){
                 const p=run.first;
                 assert.equal(p.duplicates+p.localCollisions+p.gaps+p.wrongOwner,0);
                 assert.equal(p.events,p.animals*p.elapsed);
+                verifyDrops(p,run===first,probes);
                 assert.equal(p.unique,run.expected);
                 assert.ok(probes?p.overlap>=2:p.overlap===1);
             }
@@ -767,11 +770,23 @@ function validate(test,r,meta){
         assert.ok(first.held.slow.progress===1&&first.held.fast.progress>10);
         assert.ok(next.finished.stats.cookSteps>100&&r.runs[2].final.empty.ids.length===0);
         break;
-    case 'physics':
-        for (const run of r.runs)assert.ok(run.material===784&&run.water===2352&&run.sources===784&&run.xp===192);
+    case 'physics': {
+        assert.equal(r.runs.length,2);
+        for (const run of r.runs) {
+            assert.ok(run.material===784&&run.water===2352&&run.sources===784&&run.xp===192);
+            assert.deepEqual(run.savedGravity,{material:784,gaps:16,bases:16});
+        }
         assert.ok(probes?first.sourcePeak>=2:first.sourcePeak===1);
+        assert.equal(first.spawned,784);
         assert.equal(first.wrongOwner,0);
+        for(const key of ['fallingTicks','blockCallbacks'])
+            assert.ok(Number.isSafeInteger(first[key]) && (probes?first[key]>=784:first[key]===0));
+        const {starts,supports}=first.landing;
+        for(const n of [starts,supports])assert.ok(Number.isSafeInteger(n) && n>=16);
+        assert.deepEqual(first.landing,{starts,supports,contexts:16,replacements:16,sites:16,pairErrors:0,wrongOwner:0});
+        assert.equal(next.landing,undefined);
         break;
+    }
     case 'plants':
         for(const run of r.runs)assert.ok(run.mature===764&&run.blocked===4&&run.bad===0&&run.soil===768);
         assert.equal(first.post,4584);

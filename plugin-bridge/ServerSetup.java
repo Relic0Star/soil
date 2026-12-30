@@ -53,6 +53,17 @@ public final class ServerSetup extends BridgeLibraries {
             resolve(entry,dir,null);
         }
     }
+    // AuthMe's async cache refresh can race the first login after a SQLite
+    // registration. Only seed a new installation of a verified build. Existing
+    // directories belong to the operator, even when config.yml is absent.
+    private static void initialAuthSettings() throws IOException {
+        Path data=PLUGINS.resolve("AuthMe");
+        if (exists(data)) return;
+        Files.createDirectory(data);
+        Files.writeString(data.resolve("config.yml"),"DataSource:\n    caching: false\n",
+                StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS);
+        System.out.println("[Soil] New AuthMe installation: disabled DataSource.caching for SQLite registration.");
+    }
     private static void runtime(boolean offline) throws Exception {
         checkDirectory(LIBS);
         checkDirectory(MODS);
@@ -101,6 +112,7 @@ public final class ServerSetup extends BridgeLibraries {
         if (!auth.isEmpty()) {
             if (!offline) directory(AUTH);
             ensure(AUTH,auth,offline);
+            if (!offline) initialAuthSettings();
             System.out.println("[Soil] Verified "+auth.size()+" private AuthMe libraries (SHA-256).");
         }
         // Activate only after all files are verified. Never silently remove the

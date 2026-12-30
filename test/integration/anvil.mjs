@@ -79,5 +79,15 @@ export function openTestSave(root,world){
             }
         }
     }
-    return {read,entityChunks,regionFiles,get fileCount(){return files.size}};
+    // Expose only the requested slots, never the rest of a player's saved data.
+    function inventorySlots(uuid,slots) {
+        assert.equal(world,'world');
+        assert.match(uuid,/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+        const source=regular(path.join(base,'playerdata',uuid+'.dat'));
+        const bytes=zlib.gunzipSync(fs.readFileSync(source),{maxOutputLength:16*1024*1024});
+        const inventory=nbt.simplify(nbt.parseUncompressed(bytes,'big')).Inventory;
+        assert.ok(Array.isArray(inventory));
+        return inventory.filter(s=>slots.includes(s.Slot)).sort((a,b)=>a.Slot-b.Slot);
+    }
+    return {read,inventorySlots,entityChunks,regionFiles,get fileCount(){return files.size}};
 }

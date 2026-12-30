@@ -1,0 +1,25 @@
+{
+  "mode": "baseline",
+  "world": "rf-packing-r59t-packing-base",
+  "profile": "r59t-packing-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "restart": false,
+      "verified": 348,
+      "disk": {
+        "sections": 96,
+        "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+      }
+    },
+    {
+      "restart": true,
+      "verified": 348,
+      "disk": {
+        "sections": 96,
+        "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+      }
+    }
+  ]
+}

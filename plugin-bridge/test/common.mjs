@@ -87,6 +87,12 @@ async function test(folder,requested) {
         const {authFailures}=await import('./auth-failures.mjs');
         return authFailures({root,original,inspect,regular,read,run});
     }
+    const newAuthSetup=Boolean(load)||mode==='authme'||mode==='authme-legacy';
+    if(newAuthSetup) {
+        // Match the public launcher's first-install setting. Keep the other
+        // combinations as controls with the original AuthMe cache enabled.
+        fs.appendFileSync(file('plugins/AuthMe/config.yml'),'DataSource:\n    caching: false\n');
+    }
     if(load) {
         // Only in a fresh, loopback-only test copy. All accounts originate from one address.
         fs.appendFileSync(file('plugins/AuthMe/config.yml'),'settings:\n    restrictions:\n        maxRegPerIp: '+load.population+'\n');
@@ -428,6 +434,20 @@ async function test(folder,requested) {
                     const prepared=output.indexOf('AuthMe registration services ready');
                     assert.ok(prepared>=0 && prepared<output.indexOf('Soil plugins 0.1.5 | enabled='),'registration before admission');
                     check('registration-services-ready');
+                    if(newAuthSetup) {
+                        const lines=regular('plugins/AuthMe/config.yml').toString().split(/\r?\n/);
+                        const start=lines.indexOf('DataSource:');
+                        assert.ok(start>=0&&lines.lastIndexOf('DataSource:')===start);
+                        const fields=[];
+                        for(const line of lines.slice(start+1)) {
+                            if(/^[^\s#]/.test(line))break;
+                            if(/^    (?:backend|caching):/.test(line))fields.push(line.trim());
+                        }
+                        // Never include account data or general config contents in a failure.
+                        assert.ok(fields.length===2&&fields.includes('backend: SQLITE')&&fields.includes('caching: false'),
+                            'AuthMe did not retain the new SQLite registration settings');
+                        check('authme-sqlite-cache-off');
+                    }
                 }
                 check('plugin-hooks');
             }

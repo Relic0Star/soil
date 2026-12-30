@@ -16,6 +16,24 @@ class CheckServer {
     static final Set<String> FILES=Set.of("LICENSE","\u5f00\u670d\u8bf4\u660e.txt","eula.txt","server.properties",
             "start.bat","start-forge-only.bat","start.sh","defaultconfigs/forge-server.toml","user_jvm_args.txt",
             "config/regionforge.properties","plugins/");
+    static final String PARAMETERS="fernflower_abstract_parameter_names.txt", CLASSPATH="soil-classpath.sha256";
+    static final String CMILIB="META-INF/soil-adapters/cmilib/members.txt", WORLDEDIT="META-INF/soil-adapters/worldedit/plugin.sha256";
+    static final String EDIT_PATH="META-INF/soil-adapters/worldedit/", EDIT_ADAPTER=EDIT_PATH+"dev/soil/worldedit/SoilAdapter";
+    static final Set<String> BOOT_CLASSES=Set.of("ServerSetup.class","BridgeLibraries.class","BridgeLibraries$Entry.class",
+            "Setup.class","Setup$Artifact.class","Setup$Network.class","Setup$RangeReader.class");
+    static final Set<String> ADAPTERS=Set.of("dev/soil/runtime/PlayerAdapter.class","dev/soil/runtime/v1_20_R1/ServerAdapter.class",
+            "dev/soil/runtime/CmiNative.class","org/bukkit/craftbukkit/entity/CraftHumanEntity.class",
+            EDIT_ADAPTER+".class",EDIT_ADAPTER+"$1.class",EDIT_ADAPTER+"$Native.class");
+    static final byte[] JAVA17=HexFormat.of().parseHex("cafebabe0000003d");
+    static final Map<String,String> SOURCES=Map.of(CORE,"src/main/resources",MOD,"plugin-bridge/forge/resources",
+            RUNTIME,"plugin-bridge/runtime-resources");
+    static final Map<String,Set<String>> RESOURCES=Map.of(
+            CORE,Set.of("META-INF/MANIFEST.MF","META-INF/mods.toml","pack.mcmeta","regionforge.mixins.json",PARAMETERS),
+            MOD,Set.of("META-INF/MANIFEST.MF","META-INF/mods.toml","pack.mcmeta","soilplugins.mixins.json",
+                    "data/soilplugins/chat_type/formatted.json",PARAMETERS,CLASSPATH),
+            RUNTIME,Set.of("META-INF/services/org.bukkit.plugin.PluginLoader","META-INF/soil-profiles/authme.properties",
+                    "META-INF/soil-profiles/authme-5.7.0.lock","META-INF/soil-profiles/authme-6.1.0-spigot-legacy.lock",
+                    CMILIB,WORLDEDIT));
     static void check(boolean ok,String reason) throws IOException {
         if (!ok) throw new IOException(reason);
     }
@@ -23,8 +41,124 @@ class CheckServer {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
     static String text(byte[] bytes) { return new String(bytes,StandardCharsets.UTF_8).replace("\r\n","\n"); }
+    static List<String> dependencies() throws IOException {
+        return Files.readAllLines(ROOT.resolve("plugin-bridge/dependencies.lock"));
+    }
+    // The test drivers share production packages. Restrict top-level classes
+    // to production sources, then admit their compiler-generated nested types.
+    static void sources(Set<String> classes,String directory,String pkg) throws IOException {
+        Path base=ROOT.resolve(directory);
+        try(var files=Files.walk(base.resolve(pkg))) {
+            for(var file:files.filter(p->p.toString().endsWith(".java")).toList()) {
+                check(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS),"Invalid class source "+file);
+                classes.add(base.relativize(file).toString().replace('\\','/').replaceFirst("\\.java$",".class"));
+            }
+        }
+    }
+    static Set<String> projectClasses(String name) throws IOException {
+        var classes=new TreeSet<String>();
+        switch(name) {
+            case CORE -> {
+                sources(classes,"src/main/java","dev/regionforge");
+                classes.addAll(List.of("dev/regionforge/RegionForge.class","dev/regionforge/api/RegionScheduler.class",
+                        "dev/regionforge/api/RegionTask.class","dev/regionforge/runtime/ActorTicks$ProtectedFalling.class",
+                        "dev/regionforge/runtime/ActorTicks$ProtectedPath.class",
+                        "dev/regionforge/runtime/ScheduledCallbacks$ProtectedGravity.class"));
+            }
+            case MOD -> {
+                sources(classes,"plugin-bridge/contract","dev/soil/api");
+                sources(classes,"plugin-bridge/contract","dev/soil/contract");
+                sources(classes,"plugin-bridge/forge/src","dev/soil/forge");
+                classes.addAll(List.of("dev/soil/forge/SoilPlugins.class","dev/soil/api/Soil.class",
+                        "dev/soil/api/Soil$Endpoint.class","dev/soil/api/Soil$BlockClick.class",
+                        "dev/soil/api/Soil$Subscription.class","dev/soil/api/Soil$PermissionSource.class",
+                        "dev/soil/api/Soil$PermissionLink.class","dev/soil/contract/Bridge.class",
+                        "dev/soil/contract/Bridge$Host.class","dev/soil/contract/Bridge$Hit.class",
+                        "dev/soil/contract/Bridge$Interaction.class","dev/soil/contract/Bridge$Use.class",
+                        "dev/soil/contract/Bridge$UseResult.class"));
+            }
+            case RUNTIME -> {
+                sources(classes,"plugin-bridge/runtime","dev/soil/runtime");
+                classes.add("dev/soil/runtime/PluginRuntime.class");
+                classes.addAll(ADAPTERS);
+            }
+            case SETUP -> classes.addAll(BOOT_CLASSES);
+            default -> throw new IOException("Unknown server JAR "+name);
+        }
+        return classes;
+    }
+    // Read only class identity and symbolic class references, never load the
+    // inspected code. A Java 17 nest host names its generated members in the
+    // constant pool. A matching filename prefix alone does not prove membership.
+    static void checkClass(String name,String item,byte[] bytes,Set<String> classes) throws IOException {
+        String label=name+" / "+item;
+        int split=item.indexOf('$');
+        if(!classes.contains(item)) {
+            String host=split<0?"":item.substring(0,split)+".class";
+            check(split>0 && classes.contains(host) && !ADAPTERS.contains(host) && !BOOT_CLASSES.contains(host)
+                    && item.substring(split).matches("(?:\\$\\w+)+\\.class"),"Unexpected project class "+label);
+        }
+        var in=new DataInputStream(new ByteArrayInputStream(bytes));
+        check(Arrays.equals(in.readNBytes(JAVA17.length),JAVA17),"Invalid Java 17 class "+label);
+        int count=in.readUnsignedShort();
+        String[] utf=new String[count];
+        int[] refs=new int[count];
+        for(int i=1;i<count;i++) switch(in.readUnsignedByte()) {
+            case 1 -> utf[i]=in.readUTF();
+            case 7 -> refs[i]=in.readUnsignedShort();
+            case 8,16,19,20 -> in.skipNBytes(2);
+            case 3,4,9,10,11,12,17,18 -> in.skipNBytes(4);
+            case 5,6 -> { in.skipNBytes(8); i++; }
+            case 15 -> in.skipNBytes(3);
+            default -> throw new IOException("Invalid class constant "+label);
+        }
+        in.readUnsignedShort(); // access flags
+        int self=in.readUnsignedShort();
+        String type=item.substring(item.startsWith(EDIT_PATH)?EDIT_PATH.length():0,item.length()-6);
+        check(self<count && refs[self]<count && type.equals(utf[refs[self]]),"Wrong class path "+label);
+        if(split<0 && !ADAPTERS.contains(item) && !BOOT_CLASSES.contains(item)) {
+            String prefix=type+"$";
+            for(int ref:refs) if(ref!=0 && ref<count && utf[ref]!=null && utf[ref].startsWith(prefix))
+                classes.add(utf[ref]+".class");
+        }
+    }
+    static void checkResource(String name,String item,byte[] data,Map<String,String> digests) throws Exception {
+        if (item.equals(CLASSPATH)) {
+            var lines=new ArrayList<String>();
+            for (String line:dependencies()) if (line.startsWith("runtime ")) {
+                String[] parts=line.split(" ");
+                check(parts.length==4,"Invalid runtime dependency");
+                lines.add(parts[1]+" "+parts[2]);
+            }
+            check(lines.size()==16 && digests.containsKey(RUNTIME),"Incomplete bridge classpath");
+            lines.add(digests.get(RUNTIME)+" "+RUNTIME);
+            check(Arrays.equals(data,(String.join("\n",lines)+"\n").getBytes(StandardCharsets.UTF_8)),"Bridge classpath differs");
+        } else if (item.equals(WORLDEDIT)) {
+            var pins=dependencies().stream().filter(s->s.startsWith("test ") && s.contains(" worldedit-bukkit-"))
+                    .map(s->s.split(" ")[1]).toList();
+            check(pins.size()==1 && pins.get(0).matches("[a-f0-9]{64}") && text(data).equals(pins.get(0)),
+                    "WorldEdit adapter lock differs");
+        } else if (item.equals(CMILIB)) {
+            // Sorted SRG mapping generated by BridgeBuild.cmiAdapter for the pinned 1.20.1 Forge installation.
+            check(hash(data).equals("90bc8c35c66dadb6675cf715f932e4e12f84c6b38ead60a3d89bc70e3b885b85"),
+                    "CMILib member map differs");
+        } else if (item.equals(PARAMETERS)) {
+            // Remapping generates this file from the project's current abstract methods.
+            String prefix=name.equals(CORE)?"dev/regionforge/":"dev/soil/";
+            var rows=text(data).lines().toList();
+            check(!rows.isEmpty() && rows.stream().allMatch(s->s.startsWith(prefix) &&
+                    s.matches("[\\w$/]+ [\\w$]+ \\([\\w$;/\\[]*\\)[\\w$;/\\[]+( var[0-9]+)*")),
+                    "Unexpected remapper metadata "+name);
+        } else {
+            Path source=ROOT.resolve(SOURCES.get(name)).resolve(item);
+            check(Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS) && Arrays.equals(data,Files.readAllBytes(source)),
+                    "Resource differs "+name+" / "+item);
+        }
+    }
     static void checkJar(String name,byte[] data,Map<String,String> digests) throws Exception {
         var entries=new HashSet<String>();
+        var required=new HashSet<>(RESOURCES.getOrDefault(name,Set.of()));
+        var classes=projectClasses(name);
         try (var jar=new ZipInputStream(new ByteArrayInputStream(data))) {
             for (ZipEntry entry;(entry=jar.getNextEntry())!=null;) {
                 String item=entry.getName(), lower=item.toLowerCase(Locale.ROOT);
@@ -32,14 +166,24 @@ class CheckServer {
                         !lower.endsWith(".jar") && !lower.endsWith(".zip") && !lower.endsWith("plugin.yml") &&
                         !lower.endsWith("bungee.yml") && !lower.contains("public-plugins") && !lower.startsWith("payload/"),
                         "Unexpected nested member "+name+" / "+item);
-                if (!name.equals(SETUP)) continue;
+                if (item.endsWith(".class")) {
+                    checkClass(name,item,jar.readAllBytes(),classes);
+                    continue;
+                }
+                if (!name.equals(SETUP)) {
+                    if (entry.isDirectory()) check(jar.read()==-1,"Nonempty nested directory "+item);
+                    else {
+                        check(required.remove(item),"Unexpected project resource "+name+" / "+item);
+                        checkResource(name,item,jar.readAllBytes(),digests);
+                    }
+                    continue;
+                }
                 check(Set.of("META-INF/MANIFEST.MF","dependencies.lock","runtime.tsv","libraries.tsv","server-files.sha256")
-                        .contains(item) || item.matches("(ServerSetup|Setup|BridgeLibraries)(\\$[A-Za-z]+)?\\.class"),
+                        .contains(item),
                         "Unexpected bootstrap contents "+item);
                 if (item.equals("dependencies.lock")) {
                     var lines=text(jar.readAllBytes()).lines().toList();
-                    var expected=Files.readAllLines(ROOT.resolve("plugin-bridge/dependencies.lock")).stream()
-                            .filter(s->s.startsWith("runtime ")).toList();
+                    var expected=dependencies().stream().filter(s->s.startsWith("runtime ")).toList();
                     check(lines.size()==16 && lines.equals(expected),"Bootstrap library list differs");
                 } else if (item.endsWith(".tsv")) {
                     check(text(jar.readAllBytes()).equals(text(Files.readAllBytes(ROOT.resolve("tools/installer/"+item)))),
@@ -54,12 +198,14 @@ class CheckServer {
                 }
             }
         }
-        if (name.equals(SETUP)) check(entries.containsAll(List.of("ServerSetup.class","META-INF/MANIFEST.MF",
+        check(required.isEmpty(),"Missing project resources "+name+" / "+required);
+        for (String dir:entries) if (dir.endsWith("/"))
+            check(entries.stream().anyMatch(s->!s.endsWith("/") && s.startsWith(dir)),"Unexpected nested directory "+dir);
+        if (name.equals(SETUP)) check(entries.containsAll(classes) && entries.containsAll(List.of("META-INF/MANIFEST.MF",
                 "dependencies.lock","runtime.tsv","libraries.tsv","server-files.sha256")),"Incomplete server bootstrap");
-        if (name.equals(CORE)) check(entries.contains("dev/regionforge/RegionForge.class"),"Core missing");
-        if (name.equals(MOD)) check(entries.contains("dev/soil/forge/SoilPlugins.class") &&
-                entries.contains("META-INF/mods.toml"),"Forge bridge missing");
-        if (name.equals(RUNTIME)) check(entries.contains("dev/soil/runtime/PluginRuntime.class"),"Runtime missing");
+        else for(String item:classes) check(entries.contains(item),"Missing project class "+name+" / "+item);
+        for(String item:entries) if(item.endsWith(".class"))
+            check(classes.contains(item),"Unexpected project class "+name+" / "+item);
     }
     public static void main(String[] args) throws Exception {
         if (args.length!=1) throw new IllegalArgumentException("java tools/CheckServer.java <release-directory>");

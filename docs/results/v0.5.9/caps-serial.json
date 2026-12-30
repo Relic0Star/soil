@@ -1,0 +1,153 @@
+{
+  "mode": "auto",
+  "world": "rf-spawning-r59t-caps-serial",
+  "profile": "r59t-caps-serial",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "runs": [
+    {
+      "phases": [
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "allowed": 1959,
+            "denied": 37,
+            "worker": 0
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 22147,
+            "denied": 261,
+            "worker": 0
+          }
+        },
+        {
+          "policy": "safe",
+          "before": {
+            "verified": 128,
+            "allowed": 56886,
+            "denied": 573,
+            "worker": 0
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 56886,
+            "denied": 573,
+            "worker": 0
+          }
+        },
+        {
+          "policy": "off",
+          "before": {
+            "verified": 128,
+            "allowed": 56886,
+            "denied": 573,
+            "worker": 0
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 56886,
+            "denied": 573,
+            "worker": 0
+          }
+        },
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "allowed": 58067,
+            "denied": 573,
+            "worker": 0
+          },
+          "after": {
+            "verified": 128,
+            "allowed": 90927,
+            "denied": 573,
+            "worker": 0
+          }
+        }
+      ],
+      "overworld": {
+        "verified": 128,
+        "allowed": 23349,
+        "denied": 261,
+        "worker": 0
+      },
+      "nether": {
+        "verified": 128,
+        "allowed": 47479,
+        "denied": 261,
+        "worker": 0
+      },
+      "serial": true,
+      "visits": 0,
+      "noTables": false,
+      "tablePhases": [
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "reused": 4289,
+            "nonempty": 3613
+          },
+          "after": {
+            "verified": 128,
+            "reused": 49194,
+            "nonempty": 40910
+          }
+        },
+        {
+          "policy": "safe",
+          "before": {
+            "verified": 128,
+            "reused": 130022,
+            "nonempty": 107742
+          },
+          "after": {
+            "verified": 128,
+            "reused": 130022,
+            "nonempty": 107742
+          }
+        },
+        {
+          "policy": "off",
+          "before": {
+            "verified": 128,
+            "reused": 130022,
+            "nonempty": 107742
+          },
+          "after": {
+            "verified": 128,
+            "reused": 130022,
+            "nonempty": 107742
+          }
+        },
+        {
+          "policy": "auto",
+          "before": {
+            "verified": 128,
+            "reused": 132778,
+            "nonempty": 110070
+          },
+          "after": {
+            "verified": 128,
+            "reused": 208039,
+            "nonempty": 172246
+          }
+        }
+      ],
+      "spawned": true,
+      "reconnected": 1,
+      "errors": 0
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "parallel-dimensions=off"
+  ]
+}

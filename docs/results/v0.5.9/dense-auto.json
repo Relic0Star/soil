@@ -1,0 +1,443 @@
+{
+  "mode": "auto",
+  "profile": "r59t-dense-auto",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "logicalProcessors": 6,
+  "heapMiB": 2304,
+  "windows": 5,
+  "dimensions": 3,
+  "groupsPerDimension": 4,
+  "machinesPerGroup": 3456,
+  "phases": [
+    {
+      "name": "idle",
+      "count": 0,
+      "samples": [
+        {
+          "tick": 237,
+          "elapsed": 106,
+          "ms": 0.593,
+          "tps": 20,
+          "perDim": {
+            "overworld": 0.377,
+            "the_end": 0.263,
+            "the_nether": 0.327
+          },
+          "machineTicks": 0,
+          "worldBatches": 238,
+          "cookSteps": 0,
+          "cookWaits": 0,
+          "cookFrames": 0,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 0,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 343,
+          "elapsed": 106,
+          "ms": 0.555,
+          "tps": 20,
+          "perDim": {
+            "overworld": 0.379,
+            "the_end": 0.259,
+            "the_nether": 0.296
+          },
+          "machineTicks": 0,
+          "worldBatches": 344,
+          "cookSteps": 0,
+          "cookWaits": 0,
+          "cookFrames": 0,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 0,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 449,
+          "elapsed": 106,
+          "ms": 0.607,
+          "tps": 20,
+          "perDim": {
+            "overworld": 0.373,
+            "the_end": 0.267,
+            "the_nether": 0.332
+          },
+          "machineTicks": 0,
+          "worldBatches": 450,
+          "cookSteps": 0,
+          "cookWaits": 0,
+          "cookFrames": 0,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 0,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        }
+      ],
+      "medianMs": 0.593,
+      "meanMs": 0.5850000000000001
+    },
+    {
+      "name": "overworld",
+      "count": 13824,
+      "samples": [
+        {
+          "tick": 747,
+          "elapsed": 106,
+          "ms": 3.319,
+          "tps": 20,
+          "perDim": {
+            "overworld": 3.217,
+            "the_end": 0.245,
+            "the_nether": 0.235
+          },
+          "machineTicks": 4022784,
+          "worldBatches": 748,
+          "cookSteps": 4022784,
+          "cookWaits": 20736,
+          "cookFrames": 8,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 853,
+          "elapsed": 106,
+          "ms": 2.917,
+          "tps": 20,
+          "perDim": {
+            "overworld": 2.907,
+            "the_end": 0.252,
+            "the_nether": 0.241
+          },
+          "machineTicks": 5474304,
+          "worldBatches": 854,
+          "cookSteps": 5474304,
+          "cookWaits": 20736,
+          "cookFrames": 8,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 959,
+          "elapsed": 106,
+          "ms": 2.845,
+          "tps": 20,
+          "perDim": {
+            "overworld": 2.761,
+            "the_end": 0.253,
+            "the_nether": 0.234
+          },
+          "machineTicks": 6913973,
+          "worldBatches": 960,
+          "cookSteps": 6913973,
+          "cookWaits": 32587,
+          "cookFrames": 12,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 1065,
+          "elapsed": 106,
+          "ms": 3.116,
+          "tps": 20,
+          "perDim": {
+            "overworld": 3.019,
+            "the_end": 0.241,
+            "the_nether": 0.236
+          },
+          "machineTicks": 8337704,
+          "worldBatches": 1066,
+          "cookSteps": 8337704,
+          "cookWaits": 46552,
+          "cookFrames": 17,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 1171,
+          "elapsed": 106,
+          "ms": 2.632,
+          "tps": 20,
+          "perDim": {
+            "overworld": 2.556,
+            "the_end": 0.246,
+            "the_nether": 0.24
+          },
+          "machineTicks": 9803048,
+          "worldBatches": 1172,
+          "cookSteps": 9803048,
+          "cookWaits": 46552,
+          "cookFrames": 17,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        }
+      ],
+      "medianMs": 2.917,
+      "meanMs": 2.9658
+    },
+    {
+      "name": "balanced",
+      "count": 41472,
+      "samples": [
+        {
+          "tick": 1473,
+          "elapsed": 106,
+          "ms": 4.47,
+          "tps": 20,
+          "perDim": {
+            "overworld": 3.886,
+            "the_end": 3.739,
+            "the_nether": 3.757
+          },
+          "machineTicks": 22004514,
+          "worldBatches": 1474,
+          "cookSteps": 22004514,
+          "cookWaits": 106974,
+          "cookFrames": 48,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 1579,
+          "elapsed": 106,
+          "ms": 4.267,
+          "tps": 20,
+          "perDim": {
+            "overworld": 3.706,
+            "the_end": 3.663,
+            "the_nether": 3.901
+          },
+          "machineTicks": 26351507,
+          "worldBatches": 1580,
+          "cookSteps": 26351507,
+          "cookWaits": 117997,
+          "cookFrames": 53,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 1685,
+          "elapsed": 106,
+          "ms": 3.651,
+          "tps": 20,
+          "perDim": {
+            "overworld": 3.492,
+            "the_end": 2.731,
+            "the_nether": 3.137
+          },
+          "machineTicks": 30676008,
+          "worldBatches": 1686,
+          "cookSteps": 30676008,
+          "cookWaits": 144600,
+          "cookFrames": 65,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 1791,
+          "elapsed": 106,
+          "ms": 3.9,
+          "tps": 20,
+          "perDim": {
+            "overworld": 3.461,
+            "the_end": 3.064,
+            "the_nether": 3.492
+          },
+          "machineTicks": 35001472,
+          "worldBatches": 1792,
+          "cookSteps": 35001472,
+          "cookWaits": 159872,
+          "cookFrames": 77,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        },
+        {
+          "tick": 1897,
+          "elapsed": 106,
+          "ms": 3.772,
+          "tps": 20,
+          "perDim": {
+            "overworld": 3.598,
+            "the_end": 2.76,
+            "the_nether": 3.246
+          },
+          "machineTicks": 39354131,
+          "worldBatches": 1898,
+          "cookSteps": 39354131,
+          "cookWaits": 175597,
+          "cookFrames": 85,
+          "cookInvalidations": 0,
+          "cookRejected": 0,
+          "clockPeak": 3,
+          "clockErrors": 0,
+          "joinedMachineTicks": 0,
+          "errors": 0
+        }
+      ],
+      "medianMs": 3.9,
+      "meanMs": 4.012
+    }
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "passed": true,
+  "anvil": {
+    "world": "rf-bench-r59t-dense-auto",
+    "mode": "machines",
+    "dimensions": {
+      "overworld": [
+        {
+          "x": -192,
+          "z": -192,
+          "count": 3456,
+          "output": 24192,
+          "minSteps": 1400,
+          "maxSteps": 1400
+        },
+        {
+          "x": 192,
+          "z": -192,
+          "count": 3456,
+          "output": 24192,
+          "minSteps": 1400,
+          "maxSteps": 1400
+        },
+        {
+          "x": -192,
+          "z": 192,
+          "count": 3456,
+          "output": 24192,
+          "minSteps": 1440,
+          "maxSteps": 1443
+        },
+        {
+          "x": 192,
+          "z": 192,
+          "count": 3456,
+          "output": 24192,
+          "minSteps": 1401,
+          "maxSteps": 1403
+        }
+      ],
+      "nether": [
+        {
+          "x": -192,
+          "z": -192,
+          "count": 3456,
+          "output": 10368,
+          "minSteps": 723,
+          "maxSteps": 723
+        },
+        {
+          "x": 192,
+          "z": -192,
+          "count": 3456,
+          "output": 10368,
+          "minSteps": 600,
+          "maxSteps": 600
+        },
+        {
+          "x": -192,
+          "z": 192,
+          "count": 3456,
+          "output": 10368,
+          "minSteps": 600,
+          "maxSteps": 600
+        },
+        {
+          "x": 192,
+          "z": 192,
+          "count": 3456,
+          "output": 10368,
+          "minSteps": 721,
+          "maxSteps": 724
+        }
+      ],
+      "end": [
+        {
+          "x": -192,
+          "z": -192,
+          "count": 3456,
+          "output": 10368,
+          "minSteps": 719,
+          "maxSteps": 719
+        },
+        {
+          "x": 192,
+          "z": -192,
+          "count": 3456,
+          "output": 10368,
+          "minSteps": 718,
+          "maxSteps": 718
+        },
+        {
+          "x": -192,
+          "z": 192,
+          "count": 3456,
+          "output": 10368,
+          "minSteps": 717,
+          "maxSteps": 717
+        },
+        {
+          "x": 192,
+          "z": 192,
+          "count": 3456,
+          "output": 10368,
+          "minSteps": 716,
+          "maxSteps": 719
+        }
+      ]
+    },
+    "furnaces": 41472,
+    "ingots": 179712,
+    "ore": 2474496,
+    "steps": 38566779,
+    "files": 12,
+    "passed": true
+  }
+}

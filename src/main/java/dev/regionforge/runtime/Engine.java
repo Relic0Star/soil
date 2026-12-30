@@ -61,7 +61,7 @@ public final class Engine implements AutoCloseable {
     private final LongAdder distanceHits = new LongAdder();
     private final LongAdder settledReads = new LongAdder(), pendingReads = new LongAdder();
     private final LongAdder chunkHits = new LongAdder(), chunkMisses = new LongAdder();
-    final boolean vanillaOrbs;
+    final boolean vanillaOrbs, stockModSet;
     private final boolean vanillaTracking;
     public final String hookStatus;
     // Created before the engine is published. Only a level's owner advances
@@ -137,6 +137,7 @@ public final class Engine implements AutoCloseable {
         // loader that constructed the Mixin plugin during mod discovery.
         var ids=ModList.get().getMods().stream().map(m->m.getModId()).toList();
         boolean stock=BootMixins.inspect(ids)==BootMixins.STANDARD;
+        stockModSet = stock;
         boolean pages=RandomTicks.Indexed.class.isAssignableFrom(net.minecraft.world.level.chunk.PalettedContainer.class);
         boolean tracking=TrackingWindow.Owner.class.isAssignableFrom(net.minecraft.server.level.ChunkMap.class);
         vanillaTracking = stock && pages && tracking;
@@ -296,7 +297,7 @@ public final class Engine implements AutoCloseable {
     }
 
     public boolean parallelReads() {
-        return enabled && settings.chunkReads() && regions.width() > 1 && !closed.get();
+        return enabled && settings.chunkReads() && regions.width() > 1 && !closed.get() && ChunkReads.hooksReady();
     }
     public boolean clockPolicy() {
         return enabled && settings.independentTasks() && regions.width() > 1 && !closed.get();
@@ -530,7 +531,8 @@ public final class Engine implements AutoCloseable {
     public void trackingEmpty() { emptyTracking.increment(); }
     public void trackingMounted() { mountedTracking.increment(); }
     public boolean entityPolicy() {
-        return enabled && permitActors && compatibility.allows(ENTITIES) && regions.width() > 1 && !closed.get();
+        return enabled && permitActors && compatibility.allows(ENTITIES) && regions.width() > 1
+                && !closed.get() && ActorTicks.hooksReady();
     }
     DispatchTuner dispatch(ServerLevel level) { return dispatch.get(level); }
     private String dispatchStatus(boolean open) {
@@ -814,8 +816,11 @@ public final class Engine implements AutoCloseable {
                 + " ownerActors=" + ownerActors.sum() + " ownerCalls=" + actorHandoffs.sum()
                 + " ownerBatching=" + settings.ownerBatching() + " ownerRounds=" + actorRounds.sum()
                 + " ownerBatchPeak=" + actorBatchPeak.get());
+        result.add("actorHooks=" + ActorTicks.hooksReady() + " dropHooks=" + ActorTicks.dropHooksReady()
+                + " pathHooks=" + ActorTicks.pathHooksReady(stockModSet));
         result.add(dispatchStatus(open));
-        result.add("idleVillagers=" + (entityPolicy() && open && settings.idleVillagers()) + " villagerTicks=" + villagerTicks.sum()
+        result.add("idleVillagers=" + (entityPolicy() && open && settings.idleVillagers() && ActorTicks.pathHooksReady(stockModSet))
+                + " villagerTicks=" + villagerTicks.sum()
                 + " poiRetryDraws=" + retryDraws.sum() + " poiOwnerCalls=" + poiCalls.sum() + " poiDistanceHits=" + distanceHits.sum()
                 + " poiSettledReads=" + settledReads.sum() + " poiPendingReads=" + pendingReads.sum());
         result.add(tasks.status());

@@ -32,6 +32,9 @@ public enum BootMixins {
 
     public boolean apply(String name) {
         if(this==BYPASS) return false;
+        // The vanilla-only neighbour filter remains untouched in a clean
+        // installation. UNKNOWN keeps both guards until runtime discovery.
+        if(this==STANDARD && (PACKAGE+"ActorPathMixin").equals(name)) return false;
         return this!=MODDED || !name.startsWith(PACKAGE) || !STANDARD_ONLY.contains(name.substring(PACKAGE.length()));
     }
     public int skipped() { return this==MODDED ? STANDARD_ONLY.size() : 0; }

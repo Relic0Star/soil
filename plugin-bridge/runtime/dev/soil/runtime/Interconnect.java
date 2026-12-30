@@ -19,6 +19,7 @@ final class Interconnect implements Connector,AutoCloseable {
     private final Map<String,Route> routes=new HashMap<>();
     private final Set<String> stack=new HashSet<>();
     private final List<Source> providers=new ArrayList<>();
+    private final Set<ClickRule> clickRules=new LinkedHashSet<>();
     private final ArrayDeque<Pending<?>> pending=new ArrayDeque<>();
     private final List<Deferred> waiting=new ArrayList<>();
     private int bytes;
@@ -42,6 +43,19 @@ final class Interconnect implements Connector,AutoCloseable {
             active=false;
             providers.remove(this);
             hasProviders=!providers.isEmpty();
+        }
+    }
+    // Use registration identity, so close/re-register during dispatch cannot
+    // revive an entry in the snapshot currently being visited.
+    private final class ClickRule implements Subscription {
+        final Port port;
+        final java.util.function.Predicate<BlockClick> rule;
+        ClickRule(Port port,java.util.function.Predicate<BlockClick> rule) {
+            this.port=port;this.rule=rule;
+        }
+        @Override public void close() {
+            runtime.owner();
+            clickRules.remove(this);
         }
     }
     @FunctionalInterface private interface Action<T> { void run(CompletableFuture<T> result) throws Exception; }
@@ -196,6 +210,13 @@ final class Interconnect implements Connector,AutoCloseable {
             check();
             return runtime.explicitPermission(player,node);
         }
+        public Subscription denyBlockClicksWhen(java.util.function.Predicate<BlockClick> rule) {
+            runtime.owner();
+            check();
+            var entry=new ClickRule(this,Objects.requireNonNull(rule));
+            clickRules.add(entry);
+            return entry;
+        }
         public Subscription permissions(PermissionSource provider) {
             runtime.owner();
             check();
@@ -204,6 +225,20 @@ final class Interconnect implements Connector,AutoCloseable {
             providers.add(source);
             return source;
         }
+    }
+    boolean hasClickRules() { return !clickRules.isEmpty(); }
+    boolean denied(BlockClick click) {
+        runtime.owner();
+        for (var entry:List.copyOf(clickRules)) {
+            if (!entry.port.active || !clickRules.contains(entry)) continue;
+            try {
+                if (PluginAccess.call(entry.port.loader,()->entry.rule.test(click))) return true;
+            } catch (Throwable t) {
+                PluginAccess.error(entry.port.id+" block click rule",t);
+                return true;
+            }
+        }
+        return false;
     }
     Decision explicit(UUID player,String node) {
         Decision result=Decision.UNSET;
@@ -346,6 +381,7 @@ final class Interconnect implements Connector,AutoCloseable {
             routes.values().removeIf(r->r.port==port);
         }
         providers.removeIf(source->source.port==port);
+        clickRules.removeIf(entry->entry.port==port);
         hasProviders=!providers.isEmpty();
         cancel(q->q.sender==port || (q.route!=null && q.route.port==port));
     }

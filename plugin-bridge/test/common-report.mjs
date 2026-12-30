@@ -10,6 +10,8 @@ import {loadTrials,profiles,guarded,withLibrary,withChat,inventory,receipt,selec
 import {verifyCrowd,quantiles,population} from './common-load.mjs';
 import {rejectionLabels} from './auth-failures.mjs';
 import {verifyAudience,audienceCounts} from './viewer-proof.mjs';
+import {verifyRegistry,expectedRegistry,expectedEdit,verifyEditedContainers,verifySealedLoot} from './registry-proof.mjs';
+import {verifyInteractions,expectedInteractions,interactionChecks} from './interaction-proof.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const file=name=>path.join(root,name);
@@ -45,12 +47,13 @@ const summary=(mode,restart)=>{
             ['newcomer-kit-and-denied-command','tools-kit-denial-grant-cooldown-and-inventory','native-gamemode-roundtrip',
                 'walk-speed-roundtrip','mute-blocked-and-released','mail-sent-to-offline-recipient']),
         'drained-and-saved','clean-stop'],platformWarnings:1,code:0};
-    if(loadTrials.includes(mode))return {restart,checks:['all-enabled','registration-services-ready','plugin-hooks',
+    if(loadTrials.includes(mode))return {restart,checks:['all-enabled','registration-services-ready','authme-sqlite-cache-off','plugin-hooks',
         'simultaneous-locked-then-authenticated-'+population,restart?'all-balances-restored':'distinct-transfer-pairs',
         'all-connected-command-movement-chat','drained-and-saved','clean-stop'],platformWarnings:1,code:0};
     const checks=['all-enabled'],external=mode.startsWith('cmilib');
     if(mode==='full-utility')checks.push('four-mod-strict-dimension-guard');
     if(guarded(mode))checks.push('registration-services-ready');
+    if(mode==='authme'||mode==='authme-legacy')checks.push('authme-sqlite-cache-off');
     if(!external)checks.push('plugin-hooks');
     if(guarded(mode))checks.push((restart?'restart':'fresh')+'-commands-motion-item-chat-masked',
         restart?'login-saved-account':'register-login','allowed-motion-item-chat');
@@ -85,13 +88,19 @@ function proofFor(mode,build) {
         starts:[summary(mode,false),summary(mode,true)]};
 }
 function buildHashes(probes=true) {
-    return Object.fromEntries(names.filter(n=>probes||!n.startsWith('test-library-probe-')).map(n=>
+    // These two test-only JARs are built when their profiles are prepared.
+    // A clean product build can omit them. Verify every copy that is present.
+    return Object.fromEntries(names.filter(n=>probes||!n.startsWith('test-library-probe-')||
+        fs.existsSync(file('build/'+n))).map(n=>
         [n,sha(fs.readFileSync(file((n===names[0]?'../build/':'build/')+n)))]));
 }
 function validateBuild(build) {
     assert.deepEqual(Object.keys(build).sort(),[...names].sort());
     for(const digest of Object.values(build))assert.match(digest,/^[0-9a-f]{64}$/);
-    assert.equal(build[names[0]],'e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234');
+    const index=json(file('../docs/results/v0.5.9/index.json'));
+    assert.equal(index.version,versions.regionForge);
+    assert.equal(index.cases.length,147,'Use a complete core report for the plugin release');
+    assert.equal(build[names[0]],index.modSha256,'Core and plugin reports refer to different builds');
     const lines=fs.readFileSync(file('public-plugins.lock'),'utf8').split(/\r?\n/).filter(l=>l.startsWith('runtime '));
     assert.deepEqual(lines.sort(),selectedPlugins('full-stack').map(e=>['runtime',e.sha256,e.name,e.url].join(' ')).sort());
     const profilesDir='runtime-resources/META-INF/soil-profiles/';
@@ -162,7 +171,7 @@ function chunkResults(restart) {
     return {queued:5,shared:1,loading:0,retained:0,completed:4,timedOut:0,
         rejected:0,failed:0,released:4,releaseErrors:0,checked:restart?2:1,absent:1,reading:0};
 }
-function recordRegression([fixture,run],dir,build) {
+function recordRegression([fixture,run],dir,build,archived=false) {
     const row=json(dir(fixture,'plugin-'+run+'.json'));
     const mode=fixture==='guard'?'luckperms':fixture;
     assert.equal(row.mode,mode);
@@ -174,10 +183,15 @@ function recordRegression([fixture,run],dir,build) {
     assert.equal(row.checks,row.mark.length);
     for(const marker of ['WITNESS async-to-owner','Bukkit and Paper chat edits, cancellation and restricted viewers',
             'no permission or cancellation bypass'])assert.ok(row.mark.includes(marker),marker);
-    let audience;
+    let audience,registry,interactions;
     if (fixture==='bridge') {
         assert.equal(new Set(row.mark).size,row.mark.length,'duplicate bridge marker');
-        audience=verifyAudience(row.viewerTrace,row.playerChat,fs.readFileSync(dir(fixture,'plugin-'+run+'.log'),'utf8'));
+        const log=fs.readFileSync(dir(fixture,'plugin-'+run+'.log'),'utf8');
+        audience=verifyAudience(row.viewerTrace,row.playerChat,log);
+        if (!archived) {
+            registry=verifyRegistry(row,log);
+            interactions=verifyInteractions(row,log);
+        }
         for (const marker of ['solo recipient reset and unchanged filter excluded console',
                 'oversized Bukkit, Paper and private changes stopped before delivery',
                 'two-player Paper audience, renderer and console isolation',
@@ -191,6 +205,15 @@ function recordRegression([fixture,run],dir,build) {
         assert.ok(row.mark.includes('stored FULL terrain, absent region entry unchanged'));
         assert.deepEqual(row.asyncChunks,chunkResults(row.returning));
     }
+    if (fixture==='worldedit') {
+        const stages=['SOIL_EDIT_MIXED_READY','SOIL_EDIT_MIXED_KEPT'];
+        assert.equal(new Set(row.mark).size,row.mark.length,'duplicate WorldEdit marker');
+        assert.ok(row.mark.includes('saved WorldEdit gear, glass and unopened loot container'));
+        assert.deepEqual(row.editedContainers,expectedEdit);
+        assert.deepEqual(row.mark.filter(s=>s.startsWith('SOIL_EDIT_MIXED_')),stages);
+        const raw=fs.readFileSync(dir(fixture,'plugin-'+run+'.log'),'utf8');
+        assert.deepEqual([...raw.matchAll(/\[Server\] (SOIL_EDIT_MIXED_\w+)\r?$/gm)].map(m=>m[1]),stages);
+    }
     const enabled=row.status.match(/Soil plugins (\d+[.]\d+[.]\d+) [|] enabled=\d+ failed=0\b/);
     assert.equal(enabled?.[1],versions.pluginBridge,fixture+' runtime version or failed plugin count');
     assert.deepEqual(row.sha256,regressionFiles(fixture,build),fixture+' installed files');
@@ -198,7 +221,9 @@ function recordRegression([fixture,run],dir,build) {
         assert.deepEqual(row.bad,[knownPlatform]);
         assert.ok(row.mark.includes('WITNESS Essentials running and alias expanded'));
     } else assert.deepEqual(row.bad,[]);
-    return {fixture,run,checks:row.checks,...(fixture==='bridge'?{chunks:row.asyncChunks,audience}:{}),inventorySha256:receipt(row.sha256),strictPass:row.bad.length===0,
+    return {fixture,run,checks:row.checks,...(fixture==='bridge'?{chunks:row.asyncChunks,audience,...(registry?{registry,interactions}:{})}:{}),
+        ...(fixture==='worldedit'?{editedContainers:row.editedContainers}:{}),
+        inventorySha256:receipt(row.sha256),strictPass:row.bad.length===0,
         platformWarnings:row.bad.length,code:row.code};
 }
 function check(proof) {
@@ -225,10 +250,12 @@ function check(proof) {
     regression.forEach(([fixture,run],i)=>{
         const {inventorySha256,checks,...row}=regressions[i];
         assert.equal(inventorySha256,receipt(regressionFiles(fixture,build)),fixture+' inventory');
-        const expectedChecks={bridge:74,default:60,external:60,regional:67,common:64,worldedit:65,extras:70,
+        const expectedChecks={bridge:interactionChecks+(run==='returning'?85:84),default:60,external:60,regional:67,common:64,worldedit:68,extras:70,
             guard:run==='store'?93:86,forgeperms:run==='store'?100:93,luckperms:run==='store'?93:86};
         assert.equal(checks,expectedChecks[fixture],fixture+' '+run+' check count');
-        assert.deepEqual(row,{fixture,run,...(fixture==='bridge'?{chunks:chunkResults(run==='returning'),audience:audienceCounts}:{}),
+        assert.deepEqual(row,{fixture,run,...(fixture==='bridge'?{chunks:chunkResults(run==='returning'),
+            audience:audienceCounts,registry:expectedRegistry(run==='returning'),interactions:expectedInteractions}:{}),
+            ...(fixture==='worldedit'?{editedContainers:expectedEdit}:{}),
             strictPass:fixture!=='extras',platformWarnings:fixture==='extras'?1:0,code:0});
     });
     assert.equal(exampleBundles.length,2);
@@ -273,7 +300,7 @@ function checkpoint(args) {
         }
         const build=Object.fromEntries(artifacts.map(n=>[n,sha(fs.readFileSync(file((n===names[0]?'../build/':'build/')+n)))]));
         proof={...versions,sha256:build,profile:recordProfile('full-utility',dir,build),
-            regressions:runs.map(item=>recordRegression(item,dir,build))};
+            regressions:runs.map(item=>recordRegression(item,dir,build,true))};
     } else proof=json(target);
     const build=proof.sha256;
     assert.deepEqual(Object.keys(build).sort(),artifacts.sort());
@@ -287,7 +314,7 @@ function checkpoint(args) {
     console.log('PASS development build O, bridge and full-utility, initial and restart. Full plugin suite not implied.');
 }
 
-function releaseReport(args) {
+async function releaseReport(args) {
     const inspect=args[0]==='--inspect';
     if(args[0]==='--record'||inspect) {
         assert.equal(args.length,2,'Expected parent directory of r-<profile> disposable fixtures');
@@ -301,6 +328,12 @@ function releaseReport(args) {
             return entry;
         }
         const build=buildHashes();
+        // Re-open the stopped disposable saves when collecting evidence. The
+        // public --check path needs neither the NBT package nor private worlds.
+        const {openTestSave}=await import('../../test/integration/anvil.mjs');
+        const saved=profile=>openTestSave(path.join(parent,'r-'+profile),'world').read('','region',0,0);
+        verifyEditedContainers(saved('worldedit'));
+        verifySealedLoot(saved('bridge'),13,82,3);
         const output={...versions,sha256:build,profiles:profiles.map(p=>recordProfile(p,dir,build)),
             crowd:loadTrials.map(mode=>recordProfile(mode,dir,build)),
             authFailures:recordProfile(extras[0],dir,build),regressions:regression.map(item=>recordRegression(item,dir,build)),
@@ -331,4 +364,4 @@ function releaseReport(args) {
 
 const args=process.argv.slice(2);
 if(args[0]==='--record-snapshot'||args[0]==='--check-snapshot')checkpoint(args);
-else releaseReport(args);
+else await releaseReport(args);

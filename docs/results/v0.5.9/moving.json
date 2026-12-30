@@ -1,0 +1,95 @@
+{
+  "mode": "probe",
+  "world": "rf-entities-r59t-moving",
+  "profile": "r59t-moving",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+    "regionforgeprobe.jar": "16cb71d97c2b36af172ffcafc8c67bb8e7e8716105d1345b6d314ae7f11b60e6"
+  },
+  "runs": [
+    {
+      "heldMoves": 3,
+      "heldCommits": 3,
+      "staleReturns": 1,
+      "outcomes": {
+        "timerchain": "COMMITTED",
+        "far": "COMMITTED",
+        "nested": "COMMITTED",
+        "stall": "COMMITTED",
+        "retired": "UNLOADED",
+        "obsolete": "STALE",
+        "cancelled": "CANCELLED",
+        "rebound": "COMMITTED",
+        "oldworld": "STALE",
+        "newworld": "COMMITTED",
+        "badstep": "THREW",
+        "badcommit": "THREW",
+        "badclass": "THREW",
+        "switch": "STOPPED",
+        "whileoff": "STOPPED",
+        "unload": "STALE",
+        "recovery": "COMMITTED"
+      },
+      "commits": [
+        [
+          "timerchain",
+          4,
+          24,
+          24
+        ],
+        [
+          "far",
+          8,
+          24,
+          24
+        ],
+        [
+          "nested",
+          3,
+          24,
+          24
+        ],
+        [
+          "stall",
+          18,
+          -24,
+          24
+        ],
+        [
+          "rebound",
+          6,
+          -24,
+          24
+        ],
+        [
+          "newworld",
+          7,
+          24,
+          24
+        ],
+        [
+          "recovery",
+          4,
+          -24,
+          24
+        ]
+      ],
+      "rejected": 1,
+      "retired": 516,
+      "errors": 3
+    },
+    {
+      "reopened": true,
+      "replayed": 0
+    }
+  ],
+  "policy": [
+    "trusted-mods=regionforgeprobe",
+    "workers=4",
+    "min-entities=4"
+  ]
+}

@@ -3,6 +3,19 @@ package check.mod;
 import dev.soil.api.Soil;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ICapabilitySerializable;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.event.AttachCapabilitiesEvent;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.server.*;
@@ -44,7 +57,35 @@ public final class ModWitness {
     }
     private Soil.Endpoint endpoint;
     private MinecraftServer server;
-    public ModWitness() { MinecraftForge.EVENT_BUS.register(this); }
+    @SuppressWarnings({"removal","deprecation"})
+    public ModWitness() {
+        MinecraftForge.EVENT_BUS.register(this);
+        if (!Boolean.getBoolean("soilcheck.registry")) return;
+        var bus=net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus();
+        var items=DeferredRegister.create(ForgeRegistries.ITEMS,"soilcheck");
+        items.register("gear",()->new Item(new Item.Properties()));
+        items.register(bus);
+        var blocks=DeferredRegister.create(ForgeRegistries.BLOCKS,"soilcheck");
+        blocks.register("probe_block",()->new Block(BlockBehaviour.Properties.of()));
+        blocks.register(bus);
+        MinecraftForge.EVENT_BUS.addGenericListener(ItemStack.class,this::attach);
+    }
+    private void attach(AttachCapabilitiesEvent<ItemStack> event) {
+        if (event.getObject().getItem()!=Items.BRICK && event.getObject().getItem()!=Items.GRANITE) return;
+        event.addCapability(Objects.requireNonNull(ResourceLocation.tryParse("soilcheck:probe")),
+                new ICapabilitySerializable<CompoundTag>() {
+                    private int value=17;
+                    @Override public <T> LazyOptional<T> getCapability(Capability<T> capability,Direction side) {
+                        return LazyOptional.empty();
+                    }
+                    @Override public CompoundTag serializeNBT() {
+                        var tag=new CompoundTag();
+                        tag.putInt("value",value);
+                        return tag;
+                    }
+                    @Override public void deserializeNBT(CompoundTag tag) { value=tag.getInt("value"); }
+                });
+    }
     private static PermissionNode<Boolean> node(String name,boolean value) {
         return new PermissionNode<>("soilcheck",name,PermissionTypes.BOOLEAN,(p,id,c)->value);
     }
@@ -57,12 +98,59 @@ public final class ModWitness {
                 .filter(n->n.getNodeName().equals("soilplugins.bukkit."+name)).findFirst().orElseThrow();
         return Boolean.TRUE.equals(PermissionAPI.getPermission(player,node));
     }
+    @SubscribeEvent public void earlier(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) {
+        if (!Boolean.getBoolean("soilcheck.clicks") || e.getItemStack().getItem()!=Items.GLASS) return;
+        var pos=e.getPos();
+        if (pos.getX()!=10 || pos.getY()!=63 || pos.getZ()!=-1) return;
+        e.setUseItem(net.minecraftforge.eventbus.api.Event.Result.DENY);
+        LOG.info("SOIL_CLICK_FORGE_DENY");
+    }
     @SubscribeEvent public void starting(ServerStartingEvent event) {
         server=event.getServer();
         endpoint=Soil.mod("soilcheck");
+        if (Boolean.getBoolean("soilcheck.clicks")) endpoint.denyBlockClicksWhen(click->{
+            if (!click.block().equals("soilcheck:probe_block")) return false;
+            if (!server.isSameThread() || !click.nativeOnly() || !click.rightClick() || click.offHand()
+                    || server.getPlayerList().getPlayer(click.player())==null
+                    || !click.world().equals("minecraft:overworld") || !click.item().equals("minecraft:glass")
+                    || click.amount()!=6 || !click.face().equals("UP") || click.x()!=7 || click.y()!=63 || click.z()!=-2)
+                throw new AssertionError("Incorrect native click context");
+            LOG.info("SOIL_CLICK_MOD_DENY");
+            return true;
+        });
         endpoint.listen("echo",(sender,data)->{
             if (!sender.equals("plugin:soilinterop") || !server.isSameThread()) throw new AssertionError("Plugin sender");
             return bytes("mod:"+text(data));
+        });
+        if (Boolean.getBoolean("soilcheck.registry")) endpoint.listen("fresh",(sender,data)->{
+            if (!sender.equals("plugin:soilinterop") || !server.isSameThread()) throw new AssertionError("Wrong caller");
+            var player=Objects.requireNonNull(server.getPlayerList().getPlayer(UUID.fromString(text(data))));
+            var stack=new ItemStack(Items.BRICK,6);
+            // Pass the fresh stack directly to the plugin in this tick. Saving before
+            // first access can omit a lazy capability provider on Forge 47.4.32.
+            player.getInventory().setItem(7,stack);
+            var feather=new ItemStack(Items.FEATHER,4);
+            var list=new net.minecraft.nbt.ListTag();
+            list.add(net.minecraft.nbt.DoubleTag.valueOf(3.0));
+            list.add(net.minecraft.nbt.DoubleTag.valueOf(Double.NEGATIVE_INFINITY));
+            feather.getOrCreateTag().put("samples",list);
+            feather.getOrCreateTag().putDouble("probe",Double.NaN);
+            player.getInventory().setItem(6,feather);
+            return bytes("installed");
+        });
+        if (Boolean.getBoolean("soilcheck.registry")) endpoint.listen("persist",(sender,data)->{
+            if (!sender.equals("plugin:soilinterop") || !server.isSameThread()) throw new AssertionError("Wrong caller");
+            var player=Objects.requireNonNull(server.getPlayerList().getPlayer(UUID.fromString(text(data))));
+            var inventory=player.getInventory();
+            var stack=inventory.getItem(7);
+            var state=stack.save(new CompoundTag());
+            var probe=state.getCompound("ForgeCaps").getCompound("soilcheck:probe");
+            if (stack.getItem()!=Items.BRICK || probe.getInt("value")!=17)
+                throw new AssertionError("Uninitialized fresh stack");
+            // Saving and restoring the default value does not prove deserialization.
+            probe.putInt("value",913);
+            inventory.setItem(7,ItemStack.of(state));
+            return bytes("marked");
         });
         endpoint.listen("alias",(sender,data)->{
             var player=Objects.requireNonNull(server.getPlayerList().getPlayer(UUID.fromString(text(data))));

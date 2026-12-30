@@ -34,6 +34,9 @@ for (const name of ['config','test-results','mods','plugins','soil-libs']) {
     if (info) assert.ok(info.isDirectory(),name+' must not be a link');
 }
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+const runnerSha256=hash(fs.readFileSync(new URL(import.meta.url)));
+const currentKind=count===24 && windows===6 && !extra?'steady':
+    count===40 && windows===12 && (extra==='--walk'||extra==='--farm')?extra.slice(2):null;
 assert.equal(read('.regionforge-test-only').trim(),'Disposable test server.');
 assert.match(read('eula.txt'),/^eula=true\s*$/m);
 const original=read('server.properties');
@@ -135,9 +138,13 @@ function make(i) {
     client.on('kick_disconnect',p=>{if (!state.leaving) errors.push(name+' kicked '+JSON.stringify(p.reason))});
     client.on('map_chunk',()=>state.chunks++);
     client.on('keep_alive',()=>state.keepalives++);
+    client.on('player_chat',p=>{
+        if(p.plainMessage==='soil-chat-permission')errors.push('cancelled permission probe broadcast');
+    });
     client.on('system_chat',p=>{
         let text;
         try { text=plain(JSON.parse(p.content)); } catch { text=p.content; }
+        if(text.includes('soil-chat-permission'))errors.push('cancelled permission probe delivered as system chat');
         if (!p.isActionBar) state.messages.push(text);
     });
     followTeleports(client,p=>{state.moves++;state.position=p},{echo:false});
@@ -284,7 +291,8 @@ async function run() {
         Buffer.from('\nlogin-approvals-per-tick='+rate+'\n')]));
     fs.writeFileSync(file('config/soil-permissions.properties'),'soil.mapped=soilcheck.granted\nsoil.missing=soilcheck.unknown\n');
     child=spawn(java,['-XX:ActiveProcessorCount=6','-Xms512m','-Xmx2800m','-Dfile.encoding=UTF-8','-Duser.language=en',
-        '-Dforge.disableUpdateChecker=true','@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+
+        '-Dforge.disableUpdateChecker=true','-Dluckperms.auto-install-translations=false',
+        '@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+
         (process.platform==='win32'?'win_args.txt':'unix_args.txt'),'nogui'],{cwd:base,windowsHide:true,stdio:['pipe','pipe','pipe']});
     exit=new Promise(resolve=>child.once('close',code=>{exitCode=code;stopped=true;resolve()}));
     child.on('error',e=>errors.push('start '+e.message));
@@ -488,7 +496,14 @@ const summary={mode,handler,count,sessions:sessions.length,windows,ticks,areas:M
     locationReplies,locationDenials,drained,emptyAfterQuit,code:exitCode,errors,sha256,reason:failure?.message,
     ...(walking?{movement}:{}),...(farm?{farm:farmReport}:{}),...(quiet?{quietStop}:{}),
     ...(diagnostic?{phases}:{}),...(burst?{joinBatches,pacing}:{})};
-fs.writeFileSync(path.join(report,'summary.json'),JSON.stringify(summary,null,2)+'\n',{flag:'wx'});
+const summaryText=JSON.stringify(summary,null,2)+'\n';
+fs.writeFileSync(path.join(report,'summary.json'),summaryText,{flag:'wx'});
 if(failure)throw failure;
 assert.deepEqual(errors,[]);
+if(currentKind) {
+    // Bind the original client timings and inventory to this JVM's output.
+    // The local receipt detects mismatched files and is never published.
+    const receipt={version:1,kind:currentKind,runnerSha256,summarySha256:hash(summaryText),logSha256:hash(output)};
+    fs.writeFileSync(path.join(report,'receipt.json'),JSON.stringify(receipt,null,2)+'\n',{flag:'wx'});
+}
 console.log('PASS',mode,count,'simultaneous players,',sessions.length,'connections,',ticks,'elapsed ticks,',health.length*100,'sampled ticks');

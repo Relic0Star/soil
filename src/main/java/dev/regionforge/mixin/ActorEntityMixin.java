@@ -46,6 +46,12 @@ abstract class ActorEntityMixin implements TrackingWindow.Positioned {
         }
     }
 
+    @Redirect(method = "m_6075_()V", require = 0, at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/world/entity/Entity;m_20073_()Z"))
+    private boolean regionforge$bodyFluid(Entity entity) {
+        return LivePhase.tickFluids(entity);
+    }
+
     // After touchingUnloadedChunk, the deflated AABB, all six integer
     // bounds and the first isPushedByFluid call. The original loop returns
     // without side effects when every fluid type is air. Fall back for an
@@ -115,15 +121,16 @@ abstract class ActorEntityMixin implements TrackingWindow.Positioned {
 
     // A grounded step normally plays a sound and dispatches STEP. Run the
     // complete vanilla helper once under the same exclusive owner handoff.
-    // Single-effect steps and silent entities keep the individual hooks.
+    // The helper starts with a virtual isAir call, even for a single effect.
+    // Run the original helper once for a custom state, without pretesting it.
     @Inject(method = "m_286065_", at = @At("HEAD"), cancellable = true)
     private void regionforge$pairedStep(BlockPos pos, BlockState state, boolean sound, boolean event, Vec3 motion,
                                         CallbackInfoReturnable<Boolean> cir) {
-        if (!sound || !event) return;
         var scope = LivePhase.scope();
         if (scope == null) return;
         var entity = (Entity) (Object) this;
-        if (!entity.onGround() || entity.isSilent() || entity.isSwimming() || state.isAir()) return;
+        if (scope.stockState(state) && (!sound || !event || !entity.onGround()
+                || entity.isSilent() || entity.isSwimming() || state.isAir())) return;
         scope.check(entity.level());
         cir.setReturnValue(scope.call(() -> m_286065_(pos, state, sound, event, motion)));
     }
@@ -142,7 +149,9 @@ abstract class ActorEntityMixin implements TrackingWindow.Positioned {
             target = "Lnet/minecraft/world/level/block/state/BlockState;m_60682_(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V"))
     private void regionforge$inside(BlockState state, Level level, BlockPos pos, Entity entity) {
         var scope = LivePhase.scope();
-        if (scope == null || state.isAir() || state.getBlock().getClass() == Block.class) {
+        // checkInsideBlocks does not call isAir before entityInside.
+        if (scope == null || state == Blocks.AIR.defaultBlockState()
+                || scope.stockState(state) && (state.getBlock().getClass() == Block.class || state.isAir())) {
             state.entityInside(level, pos, entity);
             return;
         }

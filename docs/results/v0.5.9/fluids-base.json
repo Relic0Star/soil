@@ -1,0 +1,30 @@
+{
+  "mode": "baseline",
+  "world": "rf-fluids-r59t-fluids-base",
+  "profile": "r59t-fluids-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "before": {
+            "AIR": 24,
+            "DRY": 4,
+            "WET": 4,
+            "SLAB": 4,
+            "HOT": 4
+          },
+          "after": {
+            "AIR": 24,
+            "DRY": 4,
+            "WET": 4,
+            "SLAB": 4,
+            "HOT": 4
+          }
+        }
+      ]
+    }
+  ]
+}

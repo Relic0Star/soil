@@ -61,11 +61,141 @@ class BridgeTest implements Host {
         }
         return result;
     }
+    private Map<String,Set<String>> blockTags=Map.of("soiltest:crop",Set.of("minecraft:stone","soiltest:stone"));
+    private int blockTagReads;
+    @Override public Map<String,Set<String>> tags(String registry) {
+        if (!primary()) throw new AssertionError("tag registry read off owner");
+        if (registry.equals("blocks")) { blockTagReads++;return blockTags; }
+        if (registry.equals("items")) return Map.of("soiltest:crop",Set.of("minecraft:apple"));
+        return Map.of();
+    }
+    private void tagReload(Bridge bridge) throws Exception {
+        var key=Objects.requireNonNull(NamespacedKey.fromString("soiltest:crop"));
+        var held=Bukkit.getTag("blocks",key,Material.class);
+        var item=Bukkit.getTag("items",key,Material.class);
+        require(held!=null && held.isTagged(Material.STONE) && !held.isTagged(Material.DIRT) &&
+                held.getValues().equals(Set.of(Material.STONE)),"native tag members with Bukkit equivalents");
+        var original=held.getValues();
+        int before=blockTagReads;
+        blockTags=Map.of("soiltest:crop",Set.of("minecraft:dirt"),"soiltest:new",Set.of("minecraft:sand"),
+                "soiltest:empty",Set.of());
+        require(held.isTagged(Material.STONE) && blockTagReads==before,"published tags unchanged before rebind");
+        require(CompletableFuture.supplyAsync(()->{
+            try { bridge.tagsUpdated();return false; }
+            catch (IllegalStateException expected) { return true; }
+        }).get(5,TimeUnit.SECONDS) && blockTagReads==before,"only the owner can publish a reload");
+        bridge.tagsUpdated();
+        require(blockTagReads==before+1 && !held.isTagged(Material.STONE) && held.isTagged(Material.DIRT) &&
+                held.getValues().equals(Set.of(Material.DIRT)) && original.equals(Set.of(Material.STONE)),
+                "previously held tag tracks the new binding while old sets stay snapshots");
+        require(item!=null && item.getValues().equals(Set.of(Material.APPLE)) &&
+                Bukkit.getTag("blocks",key,Material.class).isTagged(Material.DIRT),"registry-specific tag refresh");
+        var seen=new HashSet<String>();
+        Bukkit.getTags("blocks",Material.class).forEach(t->seen.add(t.getKey().toString()));
+        require(seen.equals(Set.of("soiltest:crop","soiltest:new","soiltest:empty")) &&
+                Bukkit.getTag("blocks",NamespacedKey.fromString("soiltest:empty"),Material.class).getValues().isEmpty(),
+                "new and explicitly empty tags are enumerable");
+        require(CompletableFuture.supplyAsync(()->held.isTagged(Material.DIRT) &&
+                held.getValues().equals(Set.of(Material.DIRT))).get(5,TimeUnit.SECONDS) && blockTagReads==before+1,
+                "cached tag reads use immutable data without another registry visit");
+        blockTags=Map.of();
+        bridge.tagsUpdated();
+        require(!held.isTagged(Material.DIRT) && held.getValues().isEmpty() &&
+                Bukkit.getTag("blocks",key,Material.class)==null &&
+                !Bukkit.getTags("blocks",Material.class).iterator().hasNext(),"removed tags are empty and unlisted");
+        blockTags=Map.of("soiltest:crop",Set.of("minecraft:stone"));
+        bridge.tagsUpdated();
+        require(held.isTagged(Material.STONE) && !held.isTagged(Material.DIRT),"a held tag can be rebound after removal");
+    }
     public int tick() { return age; }
     public long[] tickTimes() { return new long[]{25_000_000L,45_000_000L}; }
     public void message(UUID id,String json,boolean overlay) { require(user.equals(id)&&primary(),"sender"); messages.add(json); }
     public void console(String line) { messages.add(line); }
     public void kick(UUID id,String json) { throw new AssertionError("kick"); }
+    private final Map<Integer,StackData> inventory=new HashMap<>();
+    private final Set<Integer> writtenSlots=new TreeSet<>();
+    private Set<String> itemKeys=Set.of(),blockKeys=Set.of();
+    @Override public void materialKeys(Set<String> items,Set<String> blocks) {
+        itemKeys=items;
+        blockKeys=blocks;
+    }
+    @Override public StackData item(UUID id,int slot) {
+        if (!primary() || !user.equals(id)) throw new AssertionError("inventory owner");
+        return inventory.getOrDefault(Objects.checkIndex(slot,41),StackData.EMPTY);
+    }
+    @Override public void items(UUID id,Map<Integer,StackData> changes) {
+        if (!primary() || !user.equals(id)) throw new AssertionError("inventory write owner");
+        writtenSlots.addAll(changes.keySet());
+        changes.forEach((i,d)->{ if (d.amount()==0) inventory.remove(i);else inventory.put(i,d); });
+    }
+    private void rejectsInventoryWrite(Runnable change) {
+        var before=Map.copyOf(inventory);
+        writtenSlots.clear();
+        try { change.run();throw new AssertionError("Replaced an unrepresentable stack"); }
+        catch (UnsupportedOperationException expected) {
+            require(inventory.equals(before) && writtenSlots.isEmpty(),"inventory transaction rejected before writing");
+        }
+    }
+    private void mixedInventory(Player player) {
+        var inv=player.getInventory();
+        var custom=new StackData("soiltest:copper_gear",7,"{soil:42}");
+        var unknown=new StackData("minecraft:missing_material",2,"");
+        var alias=new StackData("minecraft:di.amond",3,"");
+        inventory.put(0,custom);
+        inventory.put(1,new StackData("minecraft:diamond",63,""));
+        inventory.put(3,unknown);
+        inventory.put(4,alias);
+        inventory.put(40,custom);
+        require(inv.firstEmpty()==2 && !inv.isEmpty() && itemKeys.contains("diamond") &&
+                !itemKeys.contains("missing_material") && !itemKeys.contains("di.amond") && !itemKeys.contains("air") &&
+                blockKeys.containsAll(Set.of("air","glass","chest","barrel")) && !blockKeys.contains("diamond"),
+                "unmapped stacks occupy slots and the host receives only exact item and block paths");
+        require(inv.contains(Material.DIAMOND,63) && !inv.contains(Material.DIAMOND,64) &&
+                inv.first(Material.DIAMOND)==1 && inv.all(Material.DIAMOND).keySet().equals(Set.of(1)),
+                "material queries skip foreign, missing and approximate keys");
+        var request=new org.bukkit.inventory.ItemStack(Material.DIAMOND,3);
+        writtenSlots.clear();
+        require(inv.addItem(request).isEmpty() && writtenSlots.equals(Set.of(1,2)) &&
+                inv.getItem(1).getAmount()==64 && inv.getItem(2).getAmount()==2 &&
+                inv.containsAtLeast(request,66),"merge and split a vanilla stack around foreign slots");
+        require(inv.contains(new org.bukkit.inventory.ItemStack(Material.DIAMOND,2)) &&
+                !inv.contains(request) && inv.first(request)==-1,"exact and aggregate counts stay distinct");
+        var take=new org.bukkit.inventory.ItemStack(Material.DIAMOND,65);
+        require(inv.removeItem(take).isEmpty() && inv.firstEmpty()==1 && inv.getItem(2).getAmount()==1,
+                "remove across vanilla slots");
+        inv.remove(Material.DIAMOND);
+        require(!inv.contains(Material.DIAMOND) && inventory.equals(Map.of(0,custom,3,unknown,4,alias,40,custom)),
+                "material removal keeps all unrepresentable stacks");
+        rejectsInventoryWrite(()->inv.setItem(0,request));
+        rejectsInventoryWrite(()->inv.clear(3));
+        rejectsInventoryWrite(inv::clear);
+        rejectsInventoryWrite(()->inv.setStorageContents(new org.bukkit.inventory.ItemStack[]{request}));
+        rejectsInventoryWrite(()->inv.setItemInOffHand(null));
+        rejectsInventoryWrite(()->inv.getItem(0));
+        rejectsInventoryWrite(inv::getContents);
+        inventory.clear();
+        var special=new StackData("minecraft:diamond",6,"",true);
+        inventory.put(2,special);
+        writtenSlots.clear();
+        require(!inv.contains(Material.DIAMOND) && inv.addItem(request).isEmpty() &&
+                inventory.get(2)==special && writtenSlots.equals(Set.of(0)),"Forge capabilities do not merge into vanilla stacks");
+        rejectsInventoryWrite(()->inv.setStorageContents(new org.bukkit.inventory.ItemStack[]{request}));
+        rejectsInventoryWrite(()->inv.clear(2));
+        require(inv.removeItem(take).get(0).getAmount()==62 && inventory.equals(Map.of(2,special)),
+                "removal excludes vanilla items with external capabilities");
+        inventory.clear();
+        for (int i=0;i<36;i++) inventory.put(i,custom);
+        writtenSlots.clear();
+        var left=inv.addItem(request);
+        require(left.size()==1 && left.get(0).getAmount()==3 && inv.firstEmpty()==-1 &&
+                writtenSlots.isEmpty(),"full modded storage returns the unsatisfied request");
+        inventory.put(40,new StackData("minecraft:diamond",2,""));
+        require(inv.removeItem(request).get(0).getAmount()==3 && writtenSlots.isEmpty(),"ordinary removal excludes offhand");
+        require(inv.removeItemAnySlot(request).get(0).getAmount()==1 && writtenSlots.equals(Set.of(40)) &&
+                !inventory.containsKey(40) && inventory.size()==36,"any-slot removal reaches vanilla offhand only");
+        inventory.clear();
+        writtenSlots.clear();
+    }
     private final List<Position> teleports=new ArrayList<>();
     public void teleport(UUID id,Position target) {
         require(primary() && user.equals(id),"teleport belongs to owner and player");
@@ -76,8 +206,57 @@ class BridgeTest implements Host {
     public void food(UUID id,int n) { throw new AssertionError("food"); }
     public void experience(UUID id,int n,boolean levels) { throw new AssertionError("xp"); }
     public void time(String world,long ticks) { throw new AssertionError("time"); }
-    public String block(Position p) { return "minecraft:stone"; }
-    public boolean setBlock(Position p,String name,boolean physics) { throw new AssertionError("mutation"); }
+    private String blockKey="minecraft:stone";
+    private boolean testingBlocks,refuseBlockWrite,lastPhysics;
+    public String block(Position p) {
+        int split=blockKey.indexOf('[');
+        return split<0 ? blockKey : blockKey.substring(0,split);
+    }
+    public State blockState(Position p) { return state(blockKey); }
+    public boolean setBlock(Position p,String name,boolean physics) {
+        if (!primary() || !testingBlocks) throw new AssertionError("unexpected mutation");
+        if (refuseBlockWrite) return false;
+        if (blockKey.equals(name)) return true;
+        if (blockKey.startsWith("soiltest:")) throw new UnsupportedOperationException("Native test block");
+        blockKey=name;
+        lastPhysics=physics;
+        return true;
+    }
+    private void moddedBlock(World world) {
+        testingBlocks=true;
+        blockKey="soiltest:brick";
+        try {
+            var block=world.getBlockAt(2,80,2);
+            require(!block.isEmpty() && !block.isLiquid(),"native solids can be queried without a Bukkit material");
+            var state=block.getState();
+            block.setBlockData(state.getBlockData(),false);
+            require(blockKey.equals("soiltest:brick"),"same native block state is a no-op");
+            var glass=Bukkit.createBlockData("minecraft:glass");
+            for (Runnable change:List.<Runnable>of(()->block.setType(Material.AIR,false),()->block.setBlockData(glass))) {
+                try { change.run();throw new AssertionError("Overwrote native block"); }
+                catch (UnsupportedOperationException expected) {
+                    require(blockKey.equals("soiltest:brick"),"native write refusal reaches the plugin");
+                }
+            }
+            blockKey="minecraft:water";
+            require(block.isLiquid() && !block.isEmpty() && block.getType()==Material.WATER &&
+                    state.getBlockData().getAsString().equals("soiltest:brick"),"native state retains its original key");
+            try { state.getType();throw new AssertionError("Modded block relabelled as a Bukkit material"); }
+            catch (UnsupportedOperationException expected) { require(true,"unmapped state type rejected"); }
+            blockKey="minecraft:cave_air";
+            require(block.isEmpty() && !block.isLiquid(),"non-standard air remains empty");
+            block.setType(Material.GLASS);
+            require(lastPhysics && block.getType()==Material.GLASS,"plain block writes use physics by default");
+            var stairs=Bukkit.createBlockData("minecraft:oak_stairs[facing=west,half=top]");
+            block.setBlockData(stairs,false);
+            require(!lastPhysics && block.getBlockData().equals(stairs),"explicit state and physics survive the write");
+            refuseBlockWrite=true;
+            try { block.setType(Material.OAK_STAIRS,false);throw new AssertionError("Ignored refused state reset"); }
+            catch (IllegalStateException expected) {
+                require(block.getBlockData().equals(stairs),"same material cannot mask a failed property reset");
+            }
+        } finally { blockKey="minecraft:stone";testingBlocks=false;refuseBlockWrite=false; }
+    }
     public boolean loaded(Position p) { return true; }
     public boolean dispatch(UUID id,String line) { throw new AssertionError("unexpected dispatch "+line); }
     public void commands(Set<String> names) { labels=Set.copyOf(names); }
@@ -190,10 +369,12 @@ class BridgeTest implements Host {
             require(has("WITNESS load") && has("WITNESS enable 1"),"startup");
             require(has("WITNESS rolled back") && !labels.contains("soilbroken"),"enable rollback");
             require(labels.containsAll(Set.of("soilhello","shellotest","soilspigot","soiladmincheck")),"labels "+labels);
+            tagReload(bridge);
             var player=Bukkit.getPlayer(user);
             require(player!=null && player==Bukkit.getPlayerExact("SoilTester"),"canonical player");
             require(!Bukkit.spigot().getConfig().getBoolean("settings.bungeecord",true),"direct Spigot connection");
             var world=player.getWorld();
+            moddedBlock(world);
             var board=player.getScoreboard();
             require(board==Bukkit.getScoreboardManager().getMainScoreboard() && board.getTeam("missing")==null,"native scoreboard");
             var team=board.getPlayerTeam(player);
@@ -212,6 +393,7 @@ class BridgeTest implements Host {
             var sender=new Sender(user, messages::add,false);
             var console=new Sender(null,messages::add,true);
             bridge.joined(user);
+            mixedInventory(player);
             chatBoundaries(bridge,player);
             var limited=chat(bridge,"soil-chat-only-me");
             require(!limited.cancelled(),"A supported chat recipient set must be delivered");

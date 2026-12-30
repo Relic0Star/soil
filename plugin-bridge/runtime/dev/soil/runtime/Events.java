@@ -2,6 +2,7 @@ package dev.soil.runtime;
 
 import java.io.File;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.*;
 import io.papermc.paper.plugin.PermissionManager;
 import org.bukkit.event.*;
@@ -25,20 +26,34 @@ abstract class Events extends Permissions implements PluginManager {
     }
     public boolean useTimings() { return false; }
     private static HandlerList list(Class<? extends Event> type) {
-        try {
-            Method method=type.getMethod("getHandlerList");
-            if (!method.trySetAccessible()) throw new IllegalAccessException(type.getName());
-            return (HandlerList)method.invoke(null);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalArgumentException("Missing getHandlerList on "+type.getName(),e);
+        // A child can share its parent's list. Only the absence of a declaration
+        // permits inheritance, never a malformed or failing accessor.
+        for (Class<?> owner=type;owner!=Event.class && Event.class.isAssignableFrom(owner);owner=owner.getSuperclass()) {
+            Method method;
+            try { method=owner.getDeclaredMethod("getHandlerList"); }
+            catch (NoSuchMethodException absent) { continue; }
+            if (!Modifier.isStatic(method.getModifiers()) || !HandlerList.class.isAssignableFrom(method.getReturnType())
+                    || !method.trySetAccessible()) break;
+            try {
+                if (method.invoke(null) instanceof HandlerList handlers) return handlers;
+                break;
+            } catch (ReflectiveOperationException e) {
+                PluginAccess.fatal(e);
+                var failure=new IllegalPluginAccessException("Failed getHandlerList on "+type.getName());
+                failure.initCause(PluginAccess.root(e));
+                throw failure;
+            }
         }
+        throw new IllegalPluginAccessException("Missing or invalid static getHandlerList on "+type.getName());
     }
-    private void check(Plugin p) {
+    private void check(Listener listener,Plugin p) {
+        if (listener==null) throw new IllegalArgumentException("Listener cannot be null");
+        if (p==null) throw new IllegalArgumentException("Plugin cannot be null");
         owner();
         if (!isPluginEnabled(p)) throw new IllegalPluginAccessException("Disabled plugin "+p.getName());
     }
     public final void registerEvents(Listener listener,Plugin p) {
-        check(p);
+        check(listener,p);
         factory.createRegisteredListeners(listener,p).forEach((type,handlers)->list(type).registerAll(handlers));
     }
     public final void registerEvent(Class<? extends Event> type,Listener listener,EventPriority priority,EventExecutor executor,Plugin p) {
@@ -46,8 +61,17 @@ abstract class Events extends Permissions implements PluginManager {
     }
     public final void registerEvent(Class<? extends Event> type,Listener listener,EventPriority priority,EventExecutor executor,
                                     Plugin p,boolean ignoreCancelled) {
-        check(p);
-        list(type).register(new RegisteredListener(listener,executor,priority,p,ignoreCancelled));
+        if (type==null) throw new IllegalArgumentException("Event class cannot be null");
+        if (priority==null) throw new IllegalArgumentException("Priority cannot be null");
+        if (executor==null) throw new IllegalArgumentException("Executor cannot be null");
+        check(listener,p);
+        // The annotation scanner already filters by type. Dynamically registered
+        // executors need the same guard when sibling events share a list.
+        list(type).register(new RegisteredListener(listener,executor,priority,p,ignoreCancelled) {
+            @Override public void callEvent(Event event) throws EventException {
+                if (type.isInstance(event)) super.callEvent(event);
+            }
+        });
     }
     static boolean listening(HandlerList list) { return list.getRegisteredListeners().length!=0; }
     void beforeListeners(Event event) {}

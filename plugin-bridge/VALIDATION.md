@@ -1,8 +1,35 @@
-# 兼容层 0.1.1 历史实测记录
+# 插件兼容层验证记录
 
-> 本页保留兼容层 0.1.1 的结果，包含当时未通过的项目。已发布的 Soil 0.5.8 与兼容层 0.1.4 另有[常用插件验收](COMMON.md)、[匿名实服摘要](common-results.json)和[离线报告](../docs/PLUGINS.html)。尚未发布的 Soil 0.5.9-dev O 与兼容层 0.1.5 已通过[六组离线 Java 测试](TESTING.md)，共 371 项。本轮实服范围见[开发进度](../docs/PROGRESS.md)。CMILib 的结果仅适用于公开库，CMI 本体尚未实测。
+## Soil 0.5.9 与兼容层 0.1.5
 
-环境为专用服务端 Minecraft 1.20.1、Forge 47.4.32、RegionForge 0.5.7、Java 17。测试从空 Forge 目录创建隔离副本。使用 [锁定版本的第三方插件](test/plugins.json)、[测试插件](test/) 和 [Forge 验证模组](test-mod/src/check/mod/ModWitness.java)。参阅[复测步骤](TESTING.md)和[构建摘要与分组结果](test-results.json)。
+从空 Forge 1.20.1-47.4.32 服务端建立隔离副本，使用 Java 17 在回环网络实测。所有结果都对应[同一套构建摘要](common-results.json)。[插件报告](../docs/PLUGINS.html)可下载后离线查看，[复测步骤](TESTING.md)包括所需版本和停服存档检查。
+
+**兼容结论按具体功能划分。** 27 个插件测试目录中有 12 种常用组合、两份 24 人服、10 种回归配置、两套示例和一个 AuthMe 异常测试服。该测试服依次验证了 5 种应当拒绝启动的配置。另有一个八模组存档测试及六个客户端负载副本。每项检查均为场景中的里程碑，数量不能换算成兼容率。
+
+| 场景 | 本次结果 |
+| --- | --- |
+| [Forge 物品和方块事件](INTEROP.md#按注册名拦截玩家点击) | 首次 109 项，重启 110 项。核对主副手、方块面、事件取消、按注册名拒绝、创造与旁观模式。旁观者被拒绝和获准打开容器时，分别收到 0 和 1 个窗口。带能力的砖块、模组齿轮、含非有限浮点标签的羽毛仍保留原数据 |
+| [WorldEdit 7.2.20](TESTING.md#方块和物品回归) | 68 项。验证原版箱子的编辑和撤销，拒绝替换含模组齿轮的箱子。停服后直接读取存档，另查未打开的战利品容器 |
+| [常用插件和权限](COMMON.md#015-实服记录与兼容边界) | 八插件组合首次与重启分别为 23 和 15 项。使用 Forge 版权限后端的双人组合为 28 和 20 项。AuthMe 缺失、重复提供者以及专用依赖缺失、变更或多余，均在服务端就绪前被拒绝 |
+| [四模组与八插件](COMMON.md#015-实服记录与兼容边界) | Clumps、FerriteCore、Jade、ModernFix 同时启用。两名协议客户端验证认证隔离、撤权与恢复、私信、传送、转账和重启后的余额，共 30 和 21 项。维度并行仍受保护 |
+| [八模组混合存档](mixed-results.json) | 5 个第三方插件、4 个测试插件和 1 个扩展。验证 Create 机壳、农夫乐事炉灶朝向和箱内合金数量。未登录玩家 |
+| [24 客户端认证](COMMON.md#两个独立存档的-24-人短测) | 两份独立八插件服均完成首次注册、转账、重启登录、余额核对及命令响应。每轮取 6 个窗口，每个窗口含最近 100 tick。首次进入与满员后的采样分开记录 |
+| [24 和 40 客户端互动](../docs/results/v0.5.9/clients.json) | Forge 与 Bukkit 两种权限方案分别做 24 人固定区域交互、40 人移动和 40 人农场，包含撤权、重连与跨区检查。使用专门的权限和通信插件组合，不能据此推断八插件服的 40 人负载 |
+
+八组[离线 Java 测试](TESTING.md#构建及快速检查)通过 631 项，两个示例另通过 36 项和 189 项。隔离测试使用本机离线认证，正式 ZIP 仍开启正版验证。公开的 CMILib 只验证了列出的接口，未测试 CMI 本体。
+
+**保留的异常和限制**
+
+- EssentialsX 会输出混合端支持警告。包含旧版 EssentialsX 2.20.1 和 WorldEdit 的 `extras` 组合完成了 70 项检查，进程正常退出，但出现该警告，严格判定为未通过。其他含 EssentialsX 的指定组合也单独记录这一行。未忽略其他严重错误。
+- 默认 SQLite 缓存开启时，三份 24 人副本中有一次首启在第三批出现注册后登录超时，其余两份完成首启和重启。两个 AuthMe 版本均复现了[异步刷新期间读到旧记录](TESTING.md#注册后缓存可见性)。这是与现场现象一致的风险，现场未记录缓存内部时序。上表的两份正式 24 人结果来自关闭该缓存的全新副本，保持每批 4 人、30 秒超时，不重发失败指令。
+- 首轮原生交互用例在等待旁观模式的标记时超时。测试脚本原先用 `say` 发送标记，客户端监听的是系统消息。改用 `tellraw` 并恢复普通手持物后，在全新副本中重跑首启和重启。两次使用的核心与兼容层摘要未变。
+- 未覆盖任意插件的内部服务端类访问、全部 Paper API、联机正版签名、生产存档或跨服代理。含模组物品的保护、自动拾取和区域编辑有[读写限制](README.md#混装服的物品方块与标签)。
+
+上个版本的[匿名摘要](https://github.com/Relic0Star/soil/blob/v0.5.8/plugin-bridge/common-results.json)、[离线报告](https://github.com/Relic0Star/soil/blob/v0.5.8/docs/PLUGINS.html)和[常用插件说明](https://github.com/Relic0Star/soil/blob/v0.5.8/plugin-bridge/COMMON.md)可在 v0.5.8 标签中查看。下文保留更早版本的数据和失败项。
+
+## 兼容层 0.1.1 历史实测记录
+
+以下各节均对应 [Soil v0.5.7](https://github.com/Relic0Star/soil/tree/v0.5.7) 的专用服务端 Minecraft 1.20.1、Forge 47.4.32、RegionForge 0.5.7、Java 17。测试从空 Forge 目录创建隔离副本。使用[锁定版本的第三方插件](https://github.com/Relic0Star/soil/blob/v0.5.7/plugin-bridge/test/plugins.json)、[测试插件](https://github.com/Relic0Star/soil/tree/v0.5.7/plugin-bridge/test)和 [Forge 验证模组](https://github.com/Relic0Star/soil/blob/v0.5.7/plugin-bridge/test-mod/src/check/mod/ModWitness.java)。参阅[当时的复测步骤](https://github.com/Relic0Star/soil/blob/v0.5.7/plugin-bridge/TESTING.md)和[构建摘要与分组结果](https://github.com/Relic0Star/soil/blob/v0.5.7/plugin-bridge/test-results.json)。
 
 **结果仅适用于表中版本和功能。** 基础矩阵的 13 次协议客户端测试中，12 次通过。EssentialsX 组能执行部分命令，整组失败。混合服存档、权限占位符、示例合装、预登录拒绝、24 人、40 人、集中重连和关服的专项测试另列，不计入 13 组。测试没有证明任意插件与任意模组可同时开启全部并行选项。
 
@@ -66,7 +93,7 @@
 
 ## 24 人和 40 人的权限与通信复测
 
-[打开离线交互图表](../docs/PLAYERS.html)，在两台主机、两套权限和三种负载之间切换。下载 HTML 后可以直接在浏览器打开。下表使用 [test-results.json](test-results.json) 中相同的记录。命令 `node plugin-bridge/test/concurrent-proof.mjs` 重新检查两套程序摘要、每批请求数、收发顺序、权限状态、移动与物品核算。匿名汇总只保留对应的计数与阶段结果，原始逐条消息由实服脚本检查。
+[打开历史负载图表](https://github.com/Relic0Star/soil/blob/v0.5.7/docs/PLAYERS.html)，在两台主机、两套权限和三种负载之间切换。下载 HTML 后可以直接在浏览器打开。下表使用 [test-results.json](https://github.com/Relic0Star/soil/blob/v0.5.7/plugin-bridge/test-results.json) 中相同的记录。在 v0.5.7 源码目录执行 `node plugin-bridge/test/concurrent-proof.mjs` 重新检查两套程序摘要、每批请求数、收发顺序、权限状态、移动与物品核算。匿名汇总只保留对应的计数与阶段结果，原始逐条消息由实服脚本检查。
 
 每个测试独立启动一个 Java 17 进程，使用 `-XX:ActiveProcessorCount=6 -Xmx2800m`。E5 为共享的 Linux 主机，处理器为 Xeon E5-2666 v3，有 20 个逻辑处理器。i9 为 Windows 上的 Core i9-13980HX。处理器参数没有绑定 CPU 或独占核心。两台主机分别串行运行各自的用例。每组只使用一种 LuckPerms，Forge 5.4.102 保留原生处理器，Bukkit 5.5.103 通过 `soilplugins:bridge` 接通。真实 Forge 进程与本机协议客户端走回环接口。世界为平坦地图，视距和模拟距离都为 4，关闭自然刷怪。
 
@@ -138,7 +165,7 @@ E5 首次在 Forge 版 LuckPerms 的 40 人农场运行后直接关服。物品�
 | i9 / Bukkit | 3131 | 1 | 7240 | 12800 | 0 |
 ## 区域计算和权限
 
-[区域测试模组](test-region/src/check/region/RegionRoundTrip.java)在两处相距 512 格的方块上取得快照。三次调用都先向插件返回请求已提交，再收到数值 `106250325000`。测试同步点观测到两个不同工作线程同时执行，且其间服务端刻继续推进。六个任务提交成功，排队、跳过、错误和拒绝计数最终均为零。测试有意控制执行时序，只用于验证并发和线程边界。
+[区域测试模组](https://github.com/Relic0Star/soil/blob/v0.5.7/plugin-bridge/test-region/src/check/region/RegionRoundTrip.java)在两处相距 512 格的方块上取得快照。三次调用都先向插件返回请求已提交，再收到数值 `106250325000`。测试同步点观测到两个不同工作线程同时执行，且其间服务端刻继续推进。六个任务提交成功，排队、跳过、错误和拒绝计数最终均为零。测试有意控制执行时序，只用于验证并发和线程边界。
 
 权限验证使用在线非 OP 玩家。另测整数节点离线结果保持为 37，动态上下文由原节点解释。`soilplugins:bridge` 是按存档选择的可选处理器。生产服应单独复测每个敏感权限的默认值、组继承、拒绝、撤权和下线行为，参见[配置说明](INTEROP.md)。
 
@@ -150,12 +177,12 @@ E5 首次在 Forge 版 LuckPerms 的 40 人农场运行后直接关服。物品�
 
 单独进行了 6 次预期失败的隔离启动。覆盖原生布尔、动态、整数节点的映射，以及保留名称、重复目标和链式映射，都在 Forge 完成启动前拒绝。配置文件在脚本退出后按字节比对一致。
 
-## 模组与插件混合存档
+## 0.1.1 模组与插件混合存档
 
-同一测试世界启动两次，每次 19 个里程碑。Forge 模组包括 Balm、Clumps、Create、Farmer's Delight、FerriteCore、Jade、ModernFix、Waystones。插件为 LuckPerms、Vault、PlaceholderAPI、CustomJoinAndQuitMessages、WorldEdit，另有 Player 扩展和 4 个自测插件。模组锁定清单见 [mods.json](../test/integration/mods.json) 和 [create.json](../test/integration/create.json)。
+同一测试世界启动两次，每次 19 个里程碑。Forge 模组包括 Balm、Clumps、Create、Farmer's Delight、FerriteCore、Jade、ModernFix、Waystones。插件为 LuckPerms、Vault、PlaceholderAPI、CustomJoinAndQuitMessages、WorldEdit，另有 Player 扩展和 4 个自测插件。模组锁定清单见 [mods.json](https://github.com/Relic0Star/soil/blob/v0.5.7/test/integration/mods.json) 和 [create.json](https://github.com/Relic0Star/soil/blob/v0.5.7/test/integration/create.json)。
 
 第一轮放置 `create:andesite_casing`、朝北的 `farmersdelight:stove`、朝西的原版箱子及其 5 号槽中的 11 个 `create:andesite_alloy`。执行 `save-all flush` 并关服。第二轮直接读取存档，不再次放置。两次均通过方块和 NBT 检查，状态始终保留 `dimensions=unreviewed-mods`。没有使用模组客户端登录，也没有验证 WorldEdit 编辑模组方块。
 
-## JVM 测试与安装
+## 0.1.1 JVM 测试与安装
 
 四组 JVM 测试分别通过 27 项插件检查、22 项调度与会话检查、22 项描述文件和生命周期检查、62 项通信与权限检查，共 133 项，另验证预期拒绝。离线复核另构造 18 份有误的权限、时序、物品或关服记录，均应拒绝。可选 SoilPlaceholders 还有 36 项独立检查，SoilQuietStop 的等待与撤销逻辑有 189 项独立检查。覆盖队列容量、字节复制、异步返回、超时、重复订阅、递归、停用清理与撤销。安装器校验 16 份外部运行库，另测同版重复安装、缺失文件恢复和冲突拒绝。安装器不替用户接受 EULA。

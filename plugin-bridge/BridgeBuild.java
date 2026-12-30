@@ -196,7 +196,8 @@ public final class BridgeBuild {
             Build.compile(Build.files(DIR.resolve("test-driver"),".java"),driver,cp);
             cp.add(driver);
             Files.writeString(OUTPUT.resolve("test-classpath.txt"),Build.cp(cp));
-            for (String name:List.of("BridgeTest","ScheduleTest","LifecycleTest","InterconnectTest","TranslationTest","ChunkRequestsTest")) {
+            for (String name:List.of("BridgeTest","ScheduleTest","LifecycleTest","InterconnectTest","TranslationTest","ChunkRequestsTest",
+                    "EventRegistrationTest","InteractionTest")) {
                 if (!Files.exists(driver.resolve("dev/soil/runtime/" + name + ".class"))) continue;
                 Build.tool("soil-"+name,"-ea","-Dfile.encoding=UTF-8","-Duser.language=en","-cp",Build.cp(cp),"dev.soil.runtime."+name,OUTPUT.toString());
                 System.out.print(Files.readString(Build.BUILD.resolve("soil-"+name+".log")));

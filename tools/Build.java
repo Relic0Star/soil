@@ -28,6 +28,11 @@ class Build {
         String end = parts[0]+"."+(Integer.parseInt(parts[1])+1)+".0";
         String required = "versionRange=\"["+v+","+end+")\"";
         try (var jar = new JarFile(file.toFile())) {
+            var manifest = jar.getManifest();
+            if (manifest == null || !"regionforgeprobe.mixins.json".equals(manifest.getMainAttributes().getValue("MixinConfigs"))
+                    || jar.getEntry("regionforgeprobe.mixins.json") == null
+                    || jar.getEntry("dev/regionforgeprobe/mixin/MergeProbeMixin.class") == null)
+                throw new IOException("Missing integration merge observer");
             var entry = jar.getEntry("META-INF/mods.toml");
             if (entry == null) throw new IOException("Missing integration probe metadata");
             try (var in = new BufferedReader(new InputStreamReader(jar.getInputStream(entry), java.nio.charset.StandardCharsets.UTF_8))) {
@@ -61,7 +66,9 @@ class Build {
     }
     static List<Path> files(Path dir, String extension) throws Exception {
         try (var paths = Files.walk(dir)) {
-            return paths.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(extension)).sorted().toList();
+            // Path ordering is platform-specific. Sort by the case-sensitive JAR entry name instead.
+            return paths.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(extension))
+                    .sorted(Comparator.comparing(p -> dir.relativize(p).toString().replace('\\','/'))).toList();
         }
     }
     static String cp(Collection<Path> paths) {
@@ -141,10 +148,12 @@ class Build {
             throw new IOException("Compilation failed");
     }
     static void jar(Path output, Path... dirs) throws Exception {
+        // ZIP stores a local DOS time. An epoch timestamp would vary with the builder's time zone.
+        var fixed = java.time.LocalDateTime.of(2025,1,1,0,0);
         try (var jar = new JarOutputStream(Files.newOutputStream(output))) {
             for (var dir : dirs) for (var file : files(dir, "")) {
                 var e = new JarEntry(dir.relativize(file).toString().replace('\\', '/'));
-                e.setTime(315532800000L);
+                e.setTimeLocal(fixed);
                 jar.putNextEntry(e);
                 Files.copy(file, jar);
                 jar.closeEntry();

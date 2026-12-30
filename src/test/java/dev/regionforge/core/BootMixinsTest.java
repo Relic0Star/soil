@@ -26,6 +26,13 @@ final class BootMixinsTest {
             }
         }
         String pkg="dev.regionforge.mixin.";
+        check(!BootMixins.STANDARD.apply(pkg+"ActorPathMixin"));
+        check(BootMixins.STANDARD.apply(pkg+"WalkNeighbourMixin"));
+        check(BootMixins.MODDED.apply(pkg+"ActorPathMixin"));
+        check(!BootMixins.MODDED.apply(pkg+"WalkNeighbourMixin"));
+        check(BootMixins.UNKNOWN.apply(pkg+"ActorPathMixin") && BootMixins.UNKNOWN.apply(pkg+"WalkNeighbourMixin"));
+        check(!BootMixins.BYPASS.apply(pkg+"ActorPathMixin"));
+        check(BootMixins.STANDARD.apply("other.mixin.ActorPathMixin"));
         for(String name:List.of("BlockPageMixin","TrackingWindowMixin","TrackingCallMixin","TrackingRangeMixin",
                 "LocalCapMixin","LocalCapAccess","SpawnTableMixin","SpawnWeightAccess","GoalAccess")){
             check(!BootMixins.MODDED.apply(pkg+name));

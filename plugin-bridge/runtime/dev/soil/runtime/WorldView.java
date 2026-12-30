@@ -8,6 +8,7 @@ import org.bukkit.*;
 import org.bukkit.block.*;
 
 final class WorldView {
+    private static final BlockFace[] FACES=BlockFace.values();
     private final GameApi api;
     private final Level original;
     private final NamespacedKey key;
@@ -168,9 +169,17 @@ final class WorldView {
                         throw new IllegalStateException("Cannot update block at "+position);
                     return null;
                 }
-                case "isEmpty": return b.getType().isAir();
-                case "isLiquid": return b.getType()==Material.WATER || b.getType()==Material.LAVA;
-                case "getState": return state(b,b.getType());
+                case "isEmpty": return api.host.air(position);
+                case "isLiquid": return api.host.liquid(position);
+                case "getState": return state(b,api.host.blockState(position));
+                case "getFace": {
+                    Block other=Objects.requireNonNull((Block)a[0]);
+                    if (other.getWorld()!=handle) return null;
+                    long dx=(long)other.getX()-x,dy=(long)other.getY()-y,dz=(long)other.getZ()-z;
+                    for (var face:FACES) if (face.getModX()==dx && face.getModY()==dy && face.getModZ()==dz)
+                        return face;
+                    return null;
+                }
                 case "getRelative": {
                     if (a[0] instanceof BlockFace face) {
                         int n=a.length>1 ? (int)a[1] : 1;
@@ -181,8 +190,8 @@ final class WorldView {
                 case "setType": {
                     Material type=(Material)a[0];
                     if (!type.isBlock()) throw new IllegalArgumentException("Not a block "+type);
-                    if (!api.host.setBlock(position,type.getKey().toString(),a.length==1 || (boolean)a[1]) &&
-                            b.getType()!=type) throw new IllegalStateException("Could not place "+type+" at "+b);
+                    if (!api.host.setBlock(position,type.getKey().toString(),a.length==1 || (boolean)a[1]))
+                        throw new IllegalStateException("Could not place "+type+" at "+b);
                     return null;
                 }
                 default: return PluginAccess.fallback(target,m,a);
@@ -197,11 +206,9 @@ final class WorldView {
         pos.setX(x);pos.setY(y);pos.setZ(z);pos.setYaw(0);pos.setPitch(0);
         return pos;
     }
-    BlockState state(Block block,Material type) {
-        return state(block,type,api.host.blockState(at(block.getX(),block.getY(),block.getZ())));
-    }
-    BlockState state(Block block,Material type,dev.soil.contract.Bridge.State snapshot) {
-        return PluginAccess.proxy(BlockState.class,"SoilBlockState{"+type+"}",(target,m,a)->{
+    BlockState state(Block block,dev.soil.contract.Bridge.State snapshot) {
+        // A modded block can expose its namespaced state even when Bukkit has no Material for it.
+        return PluginAccess.proxy(BlockState.class,"SoilBlockState{"+snapshot.serialized()+"}",(target,m,a)->{
             api.owner();
             return switch(m.getName()) {
                 case "getMetadata","hasMetadata","removeMetadata","setMetadata" ->
@@ -213,7 +220,7 @@ final class WorldView {
                 case "getY" -> block.getY();
                 case "getZ" -> block.getZ();
                 case "getLocation" -> location(block.getX(),block.getY(),block.getZ(),a);
-                case "getType" -> type;
+                case "getType" -> api.blocks.live(snapshot).getMaterial();
                 case "getBlockData" -> api.blocks.live(snapshot);
                 case "getChunk" -> block.getChunk();
                 default -> PluginAccess.fallback(target,m,a);

@@ -48,7 +48,16 @@ for(const [i,t] of plan.entries()){
     assert.deepEqual(ui.tests.children[i].children.slice(0,4).map(cell=>cell.textContent),
         [row.id,row.group,row.mode,row.audit?'已核对':'—']);
 }
-assert.equal(data.proof.length,38);
+assert.equal(data.proof.length,39);
+const firstRun=id=>JSON.parse(fs.readFileSync('docs/results/v'+data.version+'/'+id+'.json','utf8')).runs[0];
+const live=firstRun('live').first,steps=firstRun('steps').cases[0];
+const [,dropCount,dropDetails]=data.proof.find(([name])=>name==='掉落物与 Forge');
+assert.equal(dropCount,live.regionalDropTicks.toLocaleString('en-US')+' 次区域线程更新');
+for(const [n,label] of [[live.modItemTicks,'模组物品回调'],[live.frictionCalls,'摩擦回调'],
+    [live.fluidCalls,'流体移动回调'],[live.expires,'过期事件']])
+    assert.match(dropDetails,new RegExp('(?:^|[^0-9])'+n+' 次'+label));
+const [,stepCount]=data.proof.find(([name])=>name==='脚步声与游戏事件');
+assert.equal(stepCount,'16 只牛，'+steps.handoffs+' 次总交接，脚步与环境声 '+steps.stepAndAmbient+' 次');
 for(const script of ['packing','arrivals','tick-index','autosave']){
     const label=labels.get(script);
     assert.equal(data.tests.filter(t=>t.group===label).length,script==='packing'?6:3);

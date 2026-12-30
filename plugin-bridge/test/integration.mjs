@@ -9,6 +9,8 @@ import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 import {followTeleports} from '../../test/integration/teleport.mjs';
 import {verifyAudience} from './viewer-proof.mjs';
+import {verifyRegistry,storedItems,verifySealedLoot,verifyEditedContainers} from './registry-proof.mjs';
+import {verifyInteractions} from './interaction-proof.mjs';
 import {openTestSave} from '../../test/integration/anvil.mjs';
 
 // Reuse the core test suite's locked client instead of requiring a global install.
@@ -60,7 +62,8 @@ if (paced) {
     }
 }
 // Offline UUID of the fixed, isolated protocol client used by this test.
-const returning=fs.existsSync(file('world/playerdata/5bdfd81d-9077-31af-9659-2b9583d43cf0.dat'));
+const testPlayer='5bdfd81d-9077-31af-9659-2b9583d43cf0';
+const returning=fs.existsSync(file('world/playerdata/'+testPlayer+'.dat'));
 assert.ok(!oldOps||!JSON.parse(oldOps).some(o=>o.name?.toLowerCase()==='soiltester'),'test user must start without op');
 const restore=(name,contents)=>{
     if (contents!==undefined) fs.writeFileSync(file(name),contents);
@@ -81,7 +84,7 @@ const logfd=fs.openSync(file(base+'.log'),'wx');
 const handler=mode==='default'?'forge:default_handler':mode==='external'?'soilcheck:external':
     mode==='forgeperms'?'luckperms:permission_handler':'soilplugins:bridge';
 const mark=[];
-let child,bot,exit,closed=false,leaving=false,connection='',serverLog='',status,code=-1;
+let child,bot,exit,closed=false,leaving=false,connection='',serverLog='',status,code=-1,clickWindows;
 const chat=[],errors=[],positions=[],tabs=[],playerChat=[];
 const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
 const say=command=>{assert.ok(!closed,'server exited');child.stdin.write(command+'\n')};
@@ -214,11 +217,71 @@ async function checkChatViewers() {
 function chatLine(p) {
     return {raw:p.plainMessage,display:p.unsignedChatContent?plain(JSON.parse(p.unsignedChatContent)):p.plainMessage};
 }
+// Only the disposable bridge witness registers the extra item, block and capability.
+// Reuse one datapack across both JVMs to verify reload and persisted tag bindings.
+const nativeProbe=mode==='bridge'&&!paced;
+const tagBefore=returning?'dirt':'stone',tagAfter=returning?'stone':'dirt';
+const tagFolder='world/datapacks/soilcheck/data/soilcheck/tags/blocks';
+const tagFile=tagFolder+'/fixture.json';
+const tagBody=key=>JSON.stringify({replace:true,values:['minecraft:'+key,'soilcheck:probe_block']})+'\n';
+function prepareTags() {
+    if (!returning) {
+        fs.mkdirSync(file(tagFolder),{recursive:true});
+        fs.writeFileSync(file('world/datapacks/soilcheck/pack.mcmeta'),JSON.stringify({
+            pack:{pack_format:15,description:'Soil registry test only'}
+        })+'\n',{flag:'wx'});
+        fs.writeFileSync(file(tagFile),tagBody(tagBefore),{flag:'wx'});
+    }
+    assert.equal(fs.realpathSync(file(tagFile)),file(tagFile));
+    assert.equal(fs.lstatSync(file(tagFile)).nlink,1);
+    assert.equal(read(tagFile),tagBody(tagBefore));
+}
+async function checkTags() {
+    const at='4 82 3';
+    say('setblock '+at+' minecraft:'+tagBefore);
+    say('execute if block '+at+' #soilcheck:fixture run say SOIL_TAG_BEFORE');
+    await see('SOIL_TAG_BEFORE');
+    await freshReply('soilinterop tags '+tagBefore,'WITNESS bound registry tag '+tagBefore);
+    say('setblock '+at+' minecraft:'+tagAfter);
+    assert.equal(read(tagFile),tagBody(tagBefore));
+    fs.writeFileSync(file(tagFile),tagBody(tagAfter));
+    say('reload');
+    const end=Date.now()+45000;
+    while (!serverLog.includes('SOIL_TAG_AFTER')) {
+        assert.ok(!closed && Date.now()<end,'Native tag rebind timed out');
+        say('execute if block '+at+' #soilcheck:fixture run say SOIL_TAG_AFTER');
+        await delay(250);
+    }
+    mark.push('SOIL_TAG_AFTER');
+    await freshReply('soilinterop tags '+tagAfter,'WITNESS bound registry tag '+tagAfter);
+}
+const sealedTag='{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:137L}';
+const sealedAt=(pos,facing)=>'block '+pos+' minecraft:barrel[facing='+facing+'] if data block '+pos+' '+sealedTag+
+    ' unless data block '+pos+' Items';
+async function nativeStacks(token) {
+    const facing=returning && token!=='SOIL_NATIVE_RESTORED'?'west':'east';
+    const predicates={
+        gear:'data entity SoilTester Inventory[{Slot:8b,id:"soilcheck:gear",Count:7b,tag:{probe:42}}]',
+        brick:'data entity SoilTester Inventory[{Slot:7b,id:"minecraft:brick",Count:6b}]',
+        caps:'data entity SoilTester Inventory[{Slot:7b,ForgeCaps:{"soilcheck:probe":{value:913}}}]',
+        block:'block 3 82 3 soilcheck:probe_block',
+        feather:'data entity SoilTester Inventory[{Slot:6b,id:"minecraft:feather",Count:4b}]',
+        ordinary:'block 11 82 3 minecraft:glass',
+        attached:'block 9 82 3 minecraft:chest if data block 9 82 3 Items[{Slot:3b,id:"minecraft:brick",Count:2b}]',
+        chest:'block 5 82 3 minecraft:chest[facing='+facing+'] if data block 5 82 3 Items[{Slot:5b,id:"soilcheck:gear",Count:9b,tag:{probe:51}}]',
+        sealed:sealedAt('13 82 3',facing)
+    };
+    for (const [key,query] of Object.entries(predicates)) say('execute if '+query+' run say '+token+'_'+key);
+    for (const key of Object.keys(predicates))
+        await until(()=>serverLog.includes(token+'_'+key),token+'_'+key,15000,false);
+    mark.push(token);
+}
 async function main() {
     if (paced) fs.writeFileSync(file(loginConfig),Buffer.concat([previousLoginConfig||Buffer.alloc(0),
         Buffer.from('\nlogin-approvals-per-tick=1\n')]));
     fs.writeFileSync(file('server.properties'),props+'\nenable-command-block=false\nallow-flight=true\ngamemode=creative\n');
     fs.mkdirSync(file('world/serverconfig'),{recursive:true});
+    if (nativeProbe) prepareTags();
     let conf=oldConfig||'[server]\npermissionHandler = "forge:default_handler"\n';
     conf=conf.replace(/permissionHandler\s*=\s*"[^"]*"/,'permissionHandler = "'+handler+'"');
     assert.ok(conf.includes(handler));
@@ -227,6 +290,8 @@ async function main() {
     const args=['-Xms512m','-Xmx2304m','-XX:ActiveProcessorCount=5','-Duser.language=en','-Dfile.encoding=UTF-8',
         '-Dluckperms.auto-install-translations=false',
         '@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+(process.platform==='win32'?'win_args.txt':'unix_args.txt'),'nogui'];
+    if (nativeProbe || mode==='worldedit') args.unshift('-Dsoilcheck.registry=true');
+    if (nativeProbe) args.unshift('-Dsoilcheck.clicks=true');
     if (mode==='worldedit'||mode==='extras') args.unshift('-Dworldedit.bukkit.adapter=dev.soil.worldedit.SoilAdapter');
     child=spawn(java,args,{cwd:dir,windowsHide:true,stdio:['pipe','pipe','pipe']});
     const append=chunk=>{fs.writeSync(logfd,chunk);serverLog+=chunk.toString('utf8')};
@@ -240,6 +305,7 @@ async function main() {
     await see('Done (',120000);
     await see('WITNESS mod-to-plugin plugin:ready primary=true',25000);
     await see('WITNESS plugin-to-mod mod:ready');
+    if (nativeProbe) await see('WITNESS transitive dependency SoilWelcome');
     await see('Active Forge permission handler '+handler);
     if (display) await see('Soil placeholders active, aliases=4');
     await see('WITNESS async-to-owner');
@@ -334,24 +400,55 @@ async function main() {
     await send('soilinterop revoke');
     await message(mode==='external'?'plugin=true,true,false forge=true,true,false limit=37':
         'plugin=false,true,false forge=false,true,false limit=37');
+    if (nativeProbe) {
+        if (returning) await nativeStacks('SOIL_NATIVE_RESTORED');
+        await checkTags();
+    }
     say('clear SoilTester');
+    if (nativeProbe) {
+        // Do not issue setblock on an existing chest. Minecraft can clear its
+        // contents before deciding that the block state did not change.
+        if (!returning) {
+            say('setblock 3 82 3 soilcheck:probe_block');
+            say('setblock 5 82 3 minecraft:chest[facing=north]{Items:[{Slot:5b,id:"soilcheck:gear",Count:9b,tag:{probe:51}}]}');
+            say('setblock 9 82 3 minecraft:chest{Items:[{Slot:3b,id:"minecraft:brick",Count:2b}]}');
+            say('setblock 13 82 3 minecraft:barrel[facing=up]'+sealedTag);
+        }
+        say('setblock 11 82 3 minecraft:chest{Items:[{Slot:3b,id:"minecraft:stone",Count:2b}]}');
+        say('execute if data block 5 82 3 Items[{Slot:5b,id:"soilcheck:gear",Count:9b,tag:{probe:51}}] if data block 9 82 3 Items[{Slot:3b,id:"minecraft:brick",Count:2b}] if data block 11 82 3 Items[{Slot:3b,id:"minecraft:stone",Count:2b}] if '+sealedAt('13 82 3',returning?'east':'up')+' run say SOIL_NATIVE_READY');
+        await see('SOIL_NATIVE_READY');
+        say('item replace entity SoilTester hotbar.8 with soilcheck:gear{probe:42} 7');
+    }
     say('item replace entity SoilTester hotbar.0 with minecraft:paper{soil_probe:100,display:{Name:\'{"text":"SoilOriginal"}\'}} 3');
     say('execute if data entity SoilTester Inventory[{Slot:0b,Count:3b,tag:{soil_probe:100}}] run say SOIL_ITEM_SETUP');
     await see('SOIL_ITEM_SETUP');
+    if (nativeProbe) {
+        await freshReply('soilinterop native','WITNESS native inventory and block preserved');
+        await nativeStacks('SOIL_NATIVE_SET');
+    }
     await send('soilinterop items');
     await message('WITNESS inventory SoilEdited diamonds=2');
     say('execute if data entity SoilTester Inventory[{Slot:0b,id:"minecraft:paper",Count:4b,tag:{soil_probe:100,CustomModelData:725}}] run say SOIL_ITEM_OK');
     await see('SOIL_ITEM_OK');
+    if (nativeProbe) await nativeStacks('SOIL_NATIVE_OK');
     say('gamemode creative SoilTester');
     say('fill 5 63 -2 10 63 3 minecraft:stone');
+    if (nativeProbe) {
+        say('fill 5 64 1 6 64 1 minecraft:stone');
+        say('setblock 7 63 -2 soilcheck:probe_block');
+        say('fill 5 64 -2 10 64 -1 minecraft:air');
+        say('setblock 6 64 0 minecraft:air');
+        say('setblock 9 64 0 minecraft:air');
+    }
     say('setblock 7 64 1 minecraft:stone');
     say('setblock 8 64 1 minecraft:stone');
     say('tp SoilTester 7.5 64 0.5');
     await until(()=>positions.some(p=>p.y===64&&p.x===7.5),'plugin test platform');
     await delay(350);
-    for(const x of [7,8]) {
+    for(const x of nativeProbe?[5,6,7,8]:[7,8]) {
         bot.write('block_dig',{status:0,location:{x,y:64,z:1},face:2,sequence:x});
-        await see(x===7?'WITNESS protected STONE':'WITNESS allowed 8');
+        if (nativeProbe) await see('WITNESS click left '+x);
+        if (x>=7) await see(x===7?'WITNESS protected STONE':'WITNESS allowed 8');
         await delay(120);
     }
     await send('soilinterop state');
@@ -365,14 +462,86 @@ async function main() {
     say('item replace entity SoilTester weapon.offhand with minecraft:glass 3');
     bot.write('held_item_slot',{slotId:0});
     await delay(350);
-    for (const x of [6,7,8]) {
-        const hand=x===7?1:0;
-        bot.write('block_place',{hand,location:{x,y:63,z:-1},direction:1,cursorX:0.5,cursorY:1,cursorZ:0.5,
-            insideBlock:false,sequence:10+x});
-        await see('WITNESS placement '+x+' '+(hand===0?'HAND':'OFF_HAND'),5000);
+    let sequence=14;
+    function useTop(x,z=-1,y=63,hand=0) {
+        bot.write('block_place',{hand,location:{x,y,z},direction:1,cursorX:0.5,cursorY:1,cursorZ:0.5,
+            insideBlock:false,sequence:++sequence});
+    }
+    for (const x of nativeProbe?[5,6,7,8,10]:[6,7,8]) {
+        const hand=x===7?1:0,slot=hand?'OFF_HAND':'HAND';
+        useTop(x,-1,63,hand);
+        if (nativeProbe) {
+            if (x===10) await see('SOIL_CLICK_FORGE_DENY');
+            await see('WITNESS click right '+x+' '+slot);
+        }
+        if (x>=6 && x<=8) await see('WITNESS placement '+x+' '+slot,5000);
     }
     say('execute if block 6 64 -1 minecraft:air if block 7 64 -1 minecraft:air if block 8 64 -1 minecraft:glass run say SOIL_PLACE_PROOF');
     await see('SOIL_PLACE_PROOF',5000);
+    if (nativeProbe) {
+        useTop(7,-2);
+        await see('SOIL_CLICK_MOD_DENY');
+        useTop(6,0);
+        await see('WITNESS click replaced target');
+        useTop(9,0);
+        await see('WITNESS click replaced item');
+        say('execute if block 5 64 1 stone if block 6 64 1 stone if block 5 64 -1 air if block 10 64 -1 air '+
+            'if block 7 64 -2 air if block 7 63 -2 soilcheck:probe_block if block 6 63 0 andesite if block 6 64 0 air '+
+            'if block 9 64 0 air if data entity SoilTester Inventory[{Slot:0b,id:"minecraft:bricks",Count:3b}] run say SOIL_CLICK_PROOF');
+        await see('SOIL_CLICK_PROOF');
+        useTop(9,0);
+        await see('WITNESS click replaced item used');
+        say('item replace entity SoilTester hotbar.0 with minecraft:granite 3');
+        say('execute if block 9 64 0 bricks if data entity SoilTester Inventory[{Slot:0b,id:"minecraft:granite",Count:3b}] run say SOIL_CLICK_READY');
+        await see('SOIL_CLICK_READY');
+        // GRANITE is a vanilla BlockItem with a test-only Forge capability.
+        useTop(10);
+        await see('WITNESS click native deny');
+        useTop(9);
+        await see('WITNESS click native allow');
+        const end=Date.now()+8000;
+        while (!serverLog.includes('SOIL_NATIVE_PLACE')) {
+            assert.ok(!closed && Date.now()<end,'Native placement did not reach Forge');
+            say('execute if block 9 64 -1 minecraft:granite run say SOIL_NATIVE_PLACE');
+            await delay(250);
+        }
+        mark.push('SOIL_NATIVE_PLACE');
+        const opened=[];
+        const onWindow=packet=>opened.push(packet.windowId);
+        bot.on('open_window',onWindow);
+        const barrier=async marker=>{
+            await see(marker);
+            // /say uses profileless_chat in 1.20.1. A direct system message
+            // is an unambiguous packet barrier for the receiving client.
+            const token='window check '+marker;
+            say('tellraw SoilTester '+JSON.stringify({text:token}));
+            await until(()=>chat.some(p=>p.text===token&&!p.overlay),token,5000,false);
+        };
+        try {
+            say('item replace entity SoilTester weapon.mainhand with minecraft:stick');
+            say('setblock 9 64 2 minecraft:chest');
+            say('setblock 10 64 2 minecraft:chest');
+            say('gamemode spectator SoilTester');
+            say('execute if entity @a[name=SoilTester,gamemode=spectator] if block 10 64 -1 air run say SOIL_CLICK_SPECTATOR');
+            await barrier('SOIL_CLICK_SPECTATOR');
+            useTop(9,2,64);
+            await see('WITNESS click spectator deny');
+            // Waiting for a chat packet from a later command also drains earlier window packets.
+            say('say SOIL_CLICK_CLOSED');
+            await barrier('SOIL_CLICK_CLOSED');
+            clickWindows=[opened.length];
+            assert.deepEqual(opened,[]);
+            useTop(10,2,64);
+            await see('WITNESS click spectator allow');
+            await until(()=>opened.length>0,'one spectator chest opened');
+            bot.write('close_window',{windowId:opened[0]});
+            say('gamemode creative SoilTester');
+            say('execute if entity @a[name=SoilTester,gamemode=creative] run say SOIL_CLICK_DONE');
+            await barrier('SOIL_CLICK_DONE');
+            assert.equal(opened.length,1);
+            clickWindows.push(opened.length);
+        } finally { bot.removeListener('open_window',onWindow); }
+    }
     await send('soilinterop move');
     await see('WITNESS game mode cancelled',5000);
     await message('WITNESS teleport cancelled and redirected');
@@ -475,8 +644,23 @@ async function main() {
             await delay(600);
             say('execute if block 9 64 1 minecraft:chest[facing=west] if data block 9 64 1 {CustomName:\'{"text":"SoilChest"}\'} if data block 9 64 1 Items[{Slot:0b,id:"minecraft:diamond",Count:7b}] unless entity @e[type=item,x=9,y=64,z=1,distance=..4] run say SOIL_CHEST_UNDO');
             await see('SOIL_CHEST_UNDO',6000);
-            say('data remove block 9 64 1 Items');
-            say('setblock 9 64 1 minecraft:air');
+            if (mode==='worldedit') {
+                // Include a normal neighbor so a skipped or failed command cannot pass.
+                say('setblock 9 64 1 minecraft:chest[facing=north]{Items:[{Slot:4b,id:"soilcheck:gear",Count:8b,tag:{probe:45}}]}');
+                say('setblock 9 64 3 minecraft:barrel[facing=up]'+sealedTag);
+                const sealed=sealedAt('9 64 3','up');
+                say('execute if data block 9 64 1 Items[{Slot:4b,id:"soilcheck:gear",Count:8b,tag:{probe:45}}] if block 9 64 2 minecraft:air if '+sealed+' run say SOIL_EDIT_MIXED_READY');
+                await see('SOIL_EDIT_MIXED_READY');
+                await send('/pos2 9,64,3');
+                await delay(350);
+                await send('/set glass');
+                await delay(650);
+                say('execute if block 9 64 2 minecraft:glass if block 9 64 1 minecraft:chest[facing=north] if data block 9 64 1 Items[{Slot:4b,id:"soilcheck:gear",Count:8b,tag:{probe:45}}] if '+sealed+' unless entity @e[type=item,x=9,y=64,z=3,distance=..2] run say SOIL_EDIT_MIXED_KEPT');
+                await see('SOIL_EDIT_MIXED_KEPT',6000);
+            } else {
+                say('data remove block 9 64 1 Items');
+                say('setblock 9 64 1 minecraft:air');
+            }
         } finally { say('deop SoilTester'); }
     }
     leaving=true;
@@ -710,8 +894,20 @@ if (!closed || !serverLog.includes('Soil plugin runtime closed') || !serverLog.i
     errors.push('missing clean shutdown');
 if (display && !serverLog.includes('Soil placeholders unregistered')) errors.push('expansion still registered');
 try { assert.deepEqual(inventory(),installed); } catch { errors.push('test JARs changed during run'); }
+let nativeItems,editedContainers;
+if (!failure && mode==='worldedit' && closed && code===0) {
+    editedContainers=verifyEditedContainers(openTestSave(dir,'world').read('','region',0,0));
+    mark.push('saved WorldEdit gear, glass and unopened loot container');
+}
 if (!failure && asyncChunks && closed && code===0) {
-    const {read}=openTestSave(dir,'world');
+    const {read,inventorySlots}=openTestSave(dir,'world');
+    if (nativeProbe) {
+        verifySealedLoot(read('','region',0,0),13,82,3);
+        nativeItems=storedItems(inventorySlots(testPlayer,[6,7,8]));
+        mark.push('saved native slots and capability');
+        verifyRegistry({returning,mark,chat,nativeItems},serverLog);
+        verifyInteractions({mark,clickWindows,chat},serverLog);
+    }
     const chunk=read('','region',40,40);
     assert.equal(chunk.Status,'minecraft:full');
     assert.equal(chunk.xPos,40);
@@ -720,7 +916,7 @@ if (!failure && asyncChunks && closed && code===0) {
     assert.equal(read('','region',53,53),undefined,'no-generate lookup created a region entry');
     mark.push('stored FULL terrain, absent region entry unchanged');
 }
-const result={mode,phase,pacing,quietStop,asyncChunks,viewerTrace,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
+const result={mode,phase,pacing,quietStop,asyncChunks,viewerTrace,nativeItems,editedContainers,clickWindows,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
     errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
 fs.writeFileSync(file(base+'.json'),JSON.stringify(result,null,2)+'\n');
 if (failure) throw failure;

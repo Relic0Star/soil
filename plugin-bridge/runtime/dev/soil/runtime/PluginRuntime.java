@@ -298,6 +298,10 @@ public final class PluginRuntime extends Events implements Bridge {
         }
         return false;
     }
+    @Override public void tagsUpdated() {
+        owner();
+        if (online && !closed) api.tags.reload();
+    }
     @Override public void tick(boolean start) {
         owner();
         if (!online || closed) return;
@@ -486,10 +490,53 @@ public final class PluginRuntime extends Events implements Bridge {
         callEvent(event);
         return event.isCancelled();
     }
+    private final Set<UUID> handlingClicks=new HashSet<>();
+    @Override public boolean interestedInInteract() {
+        // A callback can unregister the last hook before re-entering the Forge adapter.
+        return !handlingClicks.isEmpty() || bus.hasClickRules() || listening(PlayerInteractEvent.getHandlerList());
+    }
+    @Override public UseResult interact(Interaction click) {
+        owner();
+        var original=click.original();
+        var id=click.player();
+        if (closed || locked(id)) return UseResult.DENIED;
+        if (!interestedInInteract()) return original;
+        var player=api.current(id);
+        if (player==null) return original;
+        if (!handlingClicks.add(id)) return UseResult.DENIED;
+        try {
+            var pos=click.pos();
+            var hit=click.hit();
+            var stack=click.stack();
+            boolean nativeOnly=click.nativeBlock() || !api.knownBlock(click.block()) || stack.nativeOnly()
+                    || stack.amount()>0 && api.itemType(stack)==null;
+            if (bus.hasClickRules() && bus.denied(new dev.soil.api.Soil.BlockClick(id,pos.world(),
+                    (int)pos.x(),(int)pos.y(),(int)pos.z(),click.block(),click.face(),stack.key(),
+                    stack.amount(),click.offHand(),hit!=null,nativeOnly))) return UseResult.DENIED;
+            if (closed || api.current(id)!=player || locked(id)) return UseResult.DENIED;
+            // No synthetic Material or mutable native object in plugin code.
+            if (nativeOnly || !listening(PlayerInteractEvent.getHandlerList())) return original;
+            var event=new PlayerInteractEvent(player,hit==null ? Action.LEFT_CLICK_BLOCK : Action.RIGHT_CLICK_BLOCK,
+                    api.stack(stack),api.block(pos),org.bukkit.block.BlockFace.valueOf(click.face()),
+                    click.offHand() ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND,
+                    hit==null ? null : new org.bukkit.util.Vector(hit.x(),hit.y(),hit.z()));
+            // Bukkit's constructor assumes ALLOW for a block. Leaving that
+            // default in place would force use on Forge even when sneaking.
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.valueOf(original.block().name()));
+            event.setUseItemInHand(org.bukkit.event.Event.Result.valueOf(original.item().name()));
+            callEvent(event);
+            if (closed || api.current(id)!=player || locked(id)
+                    || event.useInteractedBlock()==null || event.useItemInHand()==null) return UseResult.DENIED;
+            return original.merge(Use.valueOf(event.useInteractedBlock().name()),Use.valueOf(event.useItemInHand().name()));
+        } finally {
+            handlingClicks.remove(id);
+        }
+    }
     @Override public boolean interestedInPlace() { return listening(BlockPlaceEvent.getHandlerList()); }
     @Override public boolean place(Placement change) {
         owner();
         if (!interestedInPlace()) return false;
+        if (change.stack().amount()>0 && api.itemType(change.stack())==null) return false;
         Player player=api.player(change.player());
         if (player==null) return false;
         var previous=change.replaced().stream().map(api::snapshot).toList();

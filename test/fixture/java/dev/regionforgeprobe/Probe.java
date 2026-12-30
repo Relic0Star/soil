@@ -31,6 +31,7 @@ public final class Probe {
         new EntityJobProbe();
         new BlockJobProbe();
         new PhysicsProbe();
+        new FallingProbe();
         new VillageProbe();
         new PlantProbe();
         new CircuitProbe();

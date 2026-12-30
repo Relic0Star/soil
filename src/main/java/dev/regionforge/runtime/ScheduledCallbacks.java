@@ -18,6 +18,7 @@ import java.util.function.BiConsumer;
  * callbacks that have not started, including inside synchronous owner calls.
  */
 public final class ScheduledCallbacks<T> {
+    public interface ProtectedGravity {}
     private record Key(BlockPos pos, Object type) {}
     private record Job<T>(Key key, T type) {}
     private final Engine engine;
@@ -44,6 +45,7 @@ public final class ScheduledCallbacks<T> {
         if (level == null) return null;
         boolean fluids = level.getFluidTicks() == (Object) ticks;
         boolean electrical = !fluids && engine.settings.circuits() && circuit(queue.element().type());
+        if (!fluids && !electrical && !(queue.element().type() instanceof ProtectedGravity)) return null;
         int size = Math.max(4, engine.settings.cellChunks());
         var first = queue.element().pos();
         int x = Math.floorDiv(first.getX() >> 4, size), z = Math.floorDiv(first.getZ() >> 4, size);
@@ -51,7 +53,7 @@ public final class ScheduledCallbacks<T> {
         for (var tick : queue) {
             var t = tick.type();
             if (fluids ? (t != Fluids.WATER && t != Fluids.FLOWING_WATER)
-                    : electrical ? !circuit(t) : (t != Blocks.SAND && t != Blocks.RED_SAND && t != Blocks.GRAVEL)) return null;
+                    : electrical ? !circuit(t) : !ActorTicks.stockGravity(t)) return null;
             var pos = tick.pos();
             if (Math.abs(Math.floorDiv(pos.getX() >> 4, size) - x) > 1 ||
                     Math.abs(Math.floorDiv(pos.getZ() >> 4, size) - z) > 1) separate = true;

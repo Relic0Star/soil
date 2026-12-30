@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="MIT"
+[[mods]]
+modId="soilreadcompat"
+version="1.0.0"
+displayName="Soil chunk read compatibility probe (test only)"
+description='''Verifies modded chunk read results in disposable integration tests.'''
+[[dependencies.soilreadcompat]]
+modId="regionforge"
+mandatory=true
+versionRange="[0.5.9,0.6.0)"
+ordering="AFTER"
+side="SERVER"

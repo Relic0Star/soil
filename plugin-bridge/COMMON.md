@@ -2,13 +2,26 @@
 
 适用环境为 Minecraft 1.20.1、Forge 47.4.32 和 64 位 Java 17。优先在全新目录试开，保留正版验证和本机监听。**CMI 本体尚未实测，预设仅提供公开的 CMILib 库。**
 
-GitHub 已发布的 Soil 0.5.8 搭配兼容层 0.1.4。本文的实服数据来自该版本或另行标注的旧版。当前源码是尚未发布的 Soil 0.5.9-dev O，兼容层为 0.1.5。开发版的[聊天行为](README.md#聊天收件人与显示内容)、[权限判定](INTEROP.md#权限判定细节)和[本轮实服进度](../docs/PROGRESS.md)另列。
+本文面向 Soil 0.5.9 与兼容层 0.1.5。配置时请核对[混装服读写限制](README.md#混装服的物品方块与标签)、[聊天行为](README.md#聊天收件人与显示内容)和[权限判定](INTEROP.md#权限判定细节)。当前构建的记录见[匿名结果](common-results.json)，复现步骤见[实服测试说明](TESTING.md)。
 
 ## 使用 GitHub 空服包
 
-[下载 v0.5.8](https://github.com/Relic0Star/soil/releases/tag/v0.5.8) 后将 `Soil-1.20.1-0.5.8-server.zip` 解压到空目录，按 `开服说明.txt` 完成首次启动。包内没有第三方插件，全新安装且 `plugins/` 为空时不会启用兼容层。添加插件前先停服、备份，把自己信任的原件和插件依赖放入 `plugins/`。查看下文版本和限制，尤其不要混装两种 LuckPerms。
+[下载 v0.5.9 空服包](https://github.com/Relic0Star/soil/releases/download/v0.5.9/Soil-1.20.1-0.5.9-server.zip) 后将 `Soil-1.20.1-0.5.9-server.zip` 解压到空目录，按 `开服说明.txt` 完成首次启动。包内没有第三方插件，全新安装且 `plugins/` 为空时不会启用兼容层。添加插件前先停服、备份，把自己信任的原件和插件依赖放入 `plugins/`。查看下文版本和限制，尤其不要混装两种 LuckPerms。
 
-使用 `start.bat --install` 或 `sh start.sh --install` 只准备依赖。首次检测到插件 JAR 时，启动器会补齐校验过的 16 个运行库，并将兼容模块移入 `mods/`。手动提供支持的 AuthMe 原件后，还会补齐它的私有运行库。`--verify` 只验证现有文件。启用后使用随包的启动脚本，核对 `soilplugins` 的结果。空服没有此命令。
+使用 `start.bat --install` 或 `sh start.sh --install` 可在不开服时准备依赖和首次安装设置。首次检测到插件 JAR 时，启动器会补齐校验过的 16 个运行库，并将兼容模块移入 `mods/`。手动提供支持的 AuthMe 原件后，还会补齐它的私有运行库。`--verify` 只验证现有文件。启用后使用随包的启动脚本，核对 `soilplugins` 的结果。空服没有此命令。
+
+### AuthMe 首次注册
+
+公开空服包不会安装第三方插件。服主自行放入受支持的 AuthMe 5.7.0 或 6.1.0 Spigot Legacy 后，启动器会校验原件和依赖。仅在 `plugins/AuthMe/` 尚不存在时，安装或首次启动才会新建 `config.yml` 并写入下面的设置。这样在 SQLite 上新注册后，自动登录可以直接读取已写入的记录。身份认证、密码校验、数据写入和登录超时仍由 AuthMe 负责。
+
+```yaml
+DataSource:
+    caching: false
+```
+
+**已有服务器和独立安装器用户**请先停服备份。如果使用 SQLite，在原来的 `DataSource` 段中检查 `caching`，需要采用本版受测设置时改为 `false`，保留其他字段。不要重复添加顶层段，也不要覆盖原数据库连接信息。已有数据目录即使缺少配置也不会被启动器改写。`--verify` 不会生成设置。其他数据库后端及其缓存开销没有在此版本测量。
+
+在存档副本使用新账号并发注册，检查每个账号都完成注册和自动登录。重启后重新登录，再逐个核对背包、权限和余额。不要从测试目录复制离线模式、每地址注册数量或其他网络设置。[查看首次超时与对照方法](TESTING.md#注册后缓存可见性)。
 
 ## 从源码复现开发者测试组合
 
@@ -49,6 +62,8 @@ java -jar soil-plugins-installer.jar --common .
 3. 为测试账号逐项授予最低权限，分别测试 `/sethome`、`/home`、`/spawn`、`/warp`、`/msg`、`/tpa`、`/tpaccept`、`/back`、`/pay` 和 `/balance`。用两端余额、玩家位置、聊天收件人和实际物品状态交叉检查。`/heal` 和 `/feed` 可能共用冷却。
 4. 验证 `/kit tools` 的授权与冷却，用 `/mute` 检查禁言。让收件人下线，执行 `/mail send` 留言。停服重启后核对原有物品、旧账号登录、家、传送点、权限和双方余额。让收件人执行 `/mail read` 与 `/mail clear`。再撤销测试权限，实际执行命令确认拒绝。任何需要的模组自定义菜单、容器、领地、跨服认证及自定义数据包都要另测。
 
+混装服还应使用带 Forge 能力的原版物品、模组物品和装有这些物品的箱子复测登录、首次工具包、死亡、重连和重启。对照 Forge 侧保存的数据核对槽位、数量与能力值。认证只读快照会省略无法无损转换的物品。原生放置可能完全跳过 Bukkit 的 `BlockPlaceEvent`，请在 Forge 侧单独验证登录前限制和领地保护。
+
 ### 启用简体中文
 
 首次启动完成后用 `stop` 停服，备份配置。打开下列文件修改已有字段，保留 YAML 缩进，不要重复创建同名字段。
@@ -69,19 +84,21 @@ CMILib 需要对应语言文件。若首次启动允许自动下载，请确认 
 
 已有 Forge 版 LuckPerms 的存档应保留 `luckperms:permission_handler`。在此组合中使用 `lp user TestPlayer permission set soilplugins.bukkit.essentials.balance true`。`soilplugins nodes` 可检查导出的节点。若插件在运行时才声明权限，可用 `config/soil-plugin-nodes.txt` 逐行登记，例如 `Essentials essentials.warps.market`。声明本身不会授权，变更需完整重启。详见[权限和双向通信](INTEROP.md)。
 
-## 0.1.4 实服记录与兼容边界
+## 0.1.5 实服记录与兼容边界
 
-下表汇总[历史测试记录](common-results.json)。复测 0.1.5 时，建议同时核对 EssentialsXChat 的聊天格式和定向消息、AuthMe 登录前后的限制、LuckPerms 撤权及同一账号重连后的权限。
+下表汇总[本版实测](VALIDATION.md)。建议在自己的存档副本中核对 EssentialsXChat 格式与定向消息、AuthMe 登录前后的限制、LuckPerms 撤权及重连后的权限。
 
-| 组件 | 0.1.4 实服场景 | 仍需注意 |
+| 组件 | 0.1.5 实服场景 | 仍需注意 |
 |---|---|---|
-| [EssentialsX 2.21.2](https://github.com/EssentialsX/Essentials/releases/tag/2.21.2) 与同版 Spawn、Chat | 经济余额和转账、家、传送点、出生点、双人传送与返回、私信、飞行、治疗清除药水效果、进食冷却、昵称、颜色、记分板前缀、工具包、游戏模式、步行速度、禁言、离线邮件及旧文本迁移 | [上游支持范围](https://www.essentialsx.net/downloads)不包括混合服。保留原平台识别和警告。0.1.4 对自定义聊天渲染及受限收件人的支持有限，无法安全呈现时拒绝广播并记日志 |
+| [EssentialsX 2.21.2](https://github.com/EssentialsX/Essentials/releases/tag/2.21.2) 与同版 Spawn、Chat | 经济余额和转账、家、传送点、出生点、双人传送与返回、私信、飞行、治疗清除药水效果、进食冷却、昵称、颜色、记分板前缀、工具包、游戏模式、步行速度、禁言、离线邮件及旧文本迁移 | [上游支持范围](https://www.essentialsx.net/downloads)不包括混合服。保留原平台识别和警告。部分自定义渲染和受限收件人组合仍有[边界](README.md#聊天收件人与显示内容)，不能安全呈现时会停止投递 |
 | [EssentialsX 2.20.1](https://github.com/EssentialsX/Essentials/releases/tag/2.20.1) | 与 WorldEdit 的旧组合检查命令、别名执行、停服状态等 | 严格日志检查仍因一条上游平台警告返回非零。新服选用 2.21.2 |
 | [AuthMe 5.7.0](https://github.com/AuthMe/AuthMeReloaded/releases/tag/5.7.0) | SQLite 注册、登录、改密、退出、重连和重启，未登录状态的原版移动、聊天、命令和物品限制 | 预设未带 ProtocolLib。AuthMe 自带的 `protectInventory` 会停用，Soil 单独处理原版背包内容和槽位数据包。不能据此推断其他模组的网络协议或自定义界面受保护 |
 | [AuthMe 6.1.0 Spigot Legacy](https://github.com/AuthMe/AuthMeReloaded/blob/6.1.0/README.md) | 单独测试 Java 17 旧版构件的 SQLite 登录流程 | 上游为较旧游戏版本提供此构件。在 1.20.1 上仅作实验，未安装 PacketEvents，不随预设安装 |
 | [CMILib 1.6.1.6](https://www.zrips.net/cmilib/) 和 [1.5.9.6](https://github.com/Zrips/CMILib/releases/tag/1.5.9.6) | 实际调用帮助、重载、权限拒绝和 PlaceholderAPI 注册。独立插件读取玩家句柄、连接、材料、物品 NBT、头颅纹理并发送屏幕提示 | 只验证了部分公开接口。尚未运行 [CMI 本体](https://www.zrips.net/cmi/)，未验证其命令、经济、数据迁移和与其他管理插件共存 |
 
-**0.1.4 混装实测。** 八插件预设与 Clumps 12.0.0.4、FerriteCore 6.0.1、Jade 11.13.4 和 ModernFix 5.29.0 同时启用。首次启动和重启均验证两名玩家的认证隔离、飞行权限、消息、传送与转账。其间一人用 `/changepassword` 更换测试口令，之后使用新口令重新登录、重连和跨重启登录。核心保留严格的维度保护。24 人响应数据来自独立的八插件空服，未加入这四个模组。
+**0.1.5 混装实测。** 八插件预设与 Clumps 12.0.0.4、FerriteCore 6.0.1、Jade 11.13.4 和 ModernFix 5.29.0 同时启用。首次启动和重启均验证两名玩家的认证隔离、飞行权限、消息、传送与转账。其间一人用 `/changepassword` 更换测试口令，之后使用新口令重新登录、重连和跨重启登录。核心保留严格的维度保护。24 人响应数据来自独立的八插件空服，未加入这四个模组。
+
+本版另设[八模组混合存档测试](TESTING.md#八模组混合存档)，使用五个第三方插件、四个测试插件和一个扩展，不登录玩家。请分别核对这项存档测试、`full-utility` 双人认证和 `common-24` 两份独立存档的结果。
 
 AuthMe 的 5.7.0 与 6.1.0 Spigot Legacy 分别锁定 39 和 34 个专用依赖，独立放在 `soil-libs/authme/`。检测到认证插件或对应依赖目录后，缺少插件、重复提供者、依赖缺失、被更改或多出未知 JAR 时，服务端会在就绪前拒绝启动。若认证接口失效，玩家操作继续受限。卸载或更换认证方案前，应先隔离访问并完成数据备份和替代方案验证。单独移走 AuthMe JAR 会触发启动检查。同时移除插件和专用目录会解除此要求。
 
@@ -103,9 +120,9 @@ CMILib 和 EssentialsX 的专用适配只匹配指定版本和 SHA-256，在内�
 
 预设未提供 MaxMind 账户资料。AuthMe 缺少该配置时会提示停用 GeoIP 保护，第一次启动还可能报告缺少 `GeoLite2-Country.mmdb`。需要地域限制的服主应先自行配置并另行验证。
 
-## 0.1.4 测试条件和记录
+## 0.1.5 测试条件和记录
 
-源码内的 [0.1.4 历史报告](../docs/PLUGINS.html) 可直接离线打开，包含各组合的功能检查数与四轮响应明细。
+[当前离线报告](../docs/PLUGINS.html)列出实测组合、认证与指令耗时、移动和农场负载的窗口明细。下载 HTML 后可直接打开。
 
 实服回归使用回环地址的临时空服、原版协议客户端和独立测试账号。测试脚本临时使用离线协议，暂停自动下载 LuckPerms 翻译包和 CMILib 语言文件，关闭 AuthMe 地理位置查询，并在结束时恢复服务端根配置。EssentialsX 的更新检查保持开启。未复测公网连接、正版聊天签名、跨服代理或带生产模组的长期负载。不要将测试副本中的网络、认证或注册数量设置复制到正式服。
 
@@ -115,13 +132,13 @@ CMILib 和 EssentialsX 的专用适配只匹配指定版本和 SHA-256，在内�
 
 | 存档与阶段 | 认证 p50 / p95 / 最大值 | 命令 p50 / p95 / 最大值 | 最低 TPS | tick 工作耗时 p95 的最高值 |
 |---|---|---|---:|---:|
-| A 首次注册 | 127 / 151 / 151 ms | 3 / 6 / 8 ms | 20.00 | 6.40 ms |
-| A 重启登录 | 66 / 104 / 104 ms | 3 / 7 / 8 ms | 20.00 | 6.44 ms |
-| B 首次注册 | 121 / 133 / 133 ms | 3 / 5 / 6 ms | 20.00 | 6.29 ms |
-| B 重启登录 | 84 / 107 / 107 ms | 4 / 7 / 10 ms | 20.00 | 6.50 ms |
+| A 首次注册 | 133 / 154 / 154 ms | 3 / 5 / 7 ms | 20.00 | 5.02 ms |
+| A 重启登录 | 61 / 98 / 98 ms | 3 / 8 / 10 ms | 20.00 | 5.56 ms |
+| B 首次注册 | 114 / 128 / 128 ms | 4 / 11 / 12 ms | 20.00 | 7.95 ms |
+| B 重启登录 | 81 / 112 / 112 ms | 5 / 13 / 15 ms | 20.00 | 7.13 ms |
 
-JVM 可见 4 个处理器，最大堆 1850 MiB。使用本机超平坦空服，视距和模拟距离均为 4。每轮满员后按至少 105 tick 的间隔取六个最近 100 tick 的窗口，共 24 个窗口。没有窗口出现超过 100 ms 的 tick 间隔。命令包含 `/essentials:ping` 和 `/balance`，认证从客户端发出指令开始计时。不能用这些数字推算公网延迟、生产服容量或旧主机的长期 TPS。
+JVM 可见 4 个处理器，最大堆 1850 MiB。两份副本都使用 SQLite，首启和重启时都确认了 `DataSource.caching` 处于关闭状态。[原缓存设置曾出现一次注册后超时](TESTING.md#注册后缓存可见性)。本机空服采用超平坦世界，视距和模拟距离均为 4。四轮各取六个最近 100 tick 的窗口，采样至少间隔 105 tick。24 个窗口中共有 0 个超过 100 ms 的 tick 间隔，最长间隔为 55.69 ms。命令包含 `/essentials:ping` 和 `/balance`，认证从客户端发出指令开始计时。不能用这些数字推算公网延迟、生产服容量或旧主机的长期 TPS。
 
 0.1.2 修复了一个真实的并发注册问题。原先 4 个新账号同时注册时，曾连续两次出现其中 1 个账号超时。现在两个已锁定版本的 AuthMe 在允许接入前就完成注册服务初始化，账号验证和持久化继续由 AuthMe 处理。修复后两次 24 人注册和重启登录均完成，未重发失败指令。
 
-[0.1.4 匿名结果与构建摘要](common-results.json)和[分版本复核步骤](TESTING.md)随源码提供。更早的 0.1.1 多人数据见[历史实测记录](VALIDATION.md)。
+详见[本版匿名结果与构建摘要](common-results.json)和[分版本复核步骤](TESTING.md#分版本复核测试记录)。[0.1.4 记录](https://github.com/Relic0Star/soil/blob/v0.5.8/plugin-bridge/common-results.json)仍保存在旧标签中。更早的 0.1.1 多人数据见[历史实测记录](VALIDATION.md#兼容层-011-历史实测记录)。

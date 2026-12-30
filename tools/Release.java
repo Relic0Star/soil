@@ -78,7 +78,7 @@ class Release {
                     throw new IOException("Missing documentation link "+doc+" -> "+target);
                 String name=rel(ROOT.relativize(file));
                 if (included.contains(name)) continue;
-                String url="https://github.com/Relic0Star/soil/"+(folder?"tree":"blob")+"/develop/"+name+
+                String url="https://github.com/Relic0Star/soil/"+(folder?"tree":"blob")+"/v0.5.9/"+name+
                         (parts.length==2?"#"+parts[1]:"");
                 matcher.appendReplacement(output,java.util.regex.Matcher.quoteReplacement(matcher.group(1)+url+")"));
             }
@@ -126,7 +126,7 @@ class Release {
         for (String name:List.of(".gitattributes",".gitignore","BridgeBuild.java","Install.java","build.ps1","build.sh",
                 "BridgeLibraries.java","ServerSetup.java","server/SERVER-ONLY.txt",
                 "dependencies.lock","public-plugins.lock","README.md","COMMON.md","NOTICE.md","INTEROP.md",
-                "TESTING.md","VALIDATION.md","test-results.json","common-results.json",
+                "TESTING.md","VALIDATION.md","test-results.json","common-results.json","mixed-results.json",
                 "server/install-plugins.bat","server/install-plugins.sh","server/INSTALL-PLUGINS.txt")) {
             Path file=base.resolve(name);
             if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing bridge input "+name);

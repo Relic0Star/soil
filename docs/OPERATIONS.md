@@ -1,6 +1,6 @@
-# RegionForge 0.5.9-dev O 运维说明
+# RegionForge 0.5.9 运维说明
 
-本文对应开发构建 O。公开发行版仍为 [v0.5.8](https://github.com/Relic0Star/soil/releases/tag/v0.5.8)。本轮验证范围见[开发进度](PROGRESS.md)。[E5 实测](SERVER-TESTING.md)和[离线图表](E5.html)保留了截至构建 J 的 32 轮历史记录，不能用来推断 O 的 60 人表现。0.5.8 的记录见[旧版实测](SERVER-TESTING-058.md)。
+本文对应 Soil 0.5.9 和可选兼容层 0.1.5。实测范围见[开发交接](PROGRESS.md)和[验证记录](VALIDATION.md)。[E5 实测](SERVER-TESTING.md)及[离线图表](E5.html)记录的是早期开发构建，不能据此承诺本版本在 60 人负载下的表现。0.5.8 的记录见[旧版实测](SERVER-TESTING-058.md)。
 
 ## 第一次开服
 
@@ -302,9 +302,23 @@ java tools/ForgeInventory.java "D:/Forge-1.20.1/mods"
 
 ### 启动后核对注入与保护
 
-开发构建 O 按 Forge 实际发现的模组 ID 选择注入。基础组合为 `minecraft`、`forge`、`regionforge`。发现额外 ID 时，启动日志应包含 `bootMixins=MODDED vanillaHooksSkipped=22`，即从 73 个服务端 Mixin 中保留 51 个。若启动时还拿不到完整清单，`UNKNOWN` 会保留注入，运行期再按实际模组和已生效的接口判断。修改模组后要重启。
+Soil 按 Forge 实际发现的模组 ID 选择注入。基础组合为 `minecraft`、`forge`、`regionforge`。发现额外 ID 时，启动日志应包含 `bootMixins=MODDED vanillaHooksSkipped=22`，即从 77 个服务端 Mixin 中保留 55 个。基础组合跳过模组寻路保护，加载 76 个。若启动时还拿不到完整清单，`UNKNOWN` 会保留注入，运行期再按实际模组和已生效的接口判断。修改模组后要重启。
 
 `regionforge compat` 的 `forgeModSet`、`pageHook`、`trackingHook` 和 `vanillaOptimizations` 分别显示模组组合、方块页接口、追踪接口和基础组合专用优化是否满足启动条件。额外模组存在时，最后一项应为 `false`。独立的线程保护和其他功能仍按下表逐项判断。
+
+显式放行 `entities` 后，携带非原版物品的掉落物仍由世界所属线程处理。普通掉落物接触模组流体或方块时，流体扫描、眼部浸没判断、模组流体移动、碰撞形状、着地响应和自定义摩擦回调会交还所属线程。已纳入检查的动物会把模组流体游动和呼吸、装备更换与卸下、卡墙判断及已覆盖的自定义寻路回调交回所属线程。区域落沙仍可并行移动，涉及模组的起沙支撑、落点上下文和可替换性判断则保留所属线程。移动中替换物品、提前到期或临时挂载乘客时，会重新检查堆叠资格并将过期事件及乘客更新留在所属线程。初次启用前，请在副本里实测物品寿命、合并和回调的实际效果。
+
+| 启动提示 | 实际行为 |
+| --- | --- |
+| `Item movement hooks unavailable` | 其他模组可能接管了掉落物的调用点。掉落物留在世界所属线程，其他符合条件的实体仍可并行。见[竞争注入实测](results/v0.5.9/drop-conflict.json) |
+| `Path hooks incomplete` | 模组环境下，使用寻路的动物与村民退回所属线程。掉落物等不依赖此条件 |
+| `Gravity hooks unavailable` 或 `Landing hooks unavailable` | 分别让计划刻起沙或下落实体退回所属线程 |
+| `Custom I/O read task detected` 或 `Custom region storage read detected` | 保留改写后的原读取任务，停用并行解码和依赖它的预处理。见[三组读档验证](results/v0.5.9/reads-modified.json) |
+| `Fluid hook unavailable`、`Passenger hook unavailable`、`Collision hook unavailable`、`Movement hooks incomplete` 或 `Living travel hooks incomplete` | 无法确认通用调用点已完整接入，实体批次退回顺序执行。独立任务及其他功能仍按各自的保护条件判断 |
+
+用 `regionforge status` 核对 `actorHooks`、`dropHooks` 和 `pathHooks`。通用条件 `actorHooks=false` 时实体批次会退回串行。`dropHooks=false` 单独限制掉落物，`pathHooks=false` 单独限制依赖寻路的生物。三者均为 `true` 也只说明调用点满足要求，请同时查看 `entities`、`animalTicks` 和 `itemTicks` 的变化。放宽信任名单无法补回缺少的调用点。保留启动日志，对照模组清单逐批排查。
+
+兼容层遇到无法无损映射的物品会保留原槽。查找、计数和自动分配空位会跳过这些槽位，直接读取、覆盖或整组清空可能得到 `UnsupportedOperationException`。不要把插件查不到物品当作空槽。涉及 Forge 原生物品的放置可能只触发 Forge 事件，服主应分别验证领地限制、容器与物品保护。详情见[兼容层说明](../plugin-bridge/README.md)。
 
 自定义计划刻队列保留原顺序和处理方式。区块读取遇到自定义待写映射时交回原版读取。遇到自定义流、外置流或不支持的编码时，解码工作留在原 I/O 线程。类型检查无法识别所有直接改写原版类的模组。若怀疑区块读取冲突，可在存档副本中设置 `parallel-chunk-reads=false` 后重启复测。
 
@@ -336,7 +350,7 @@ java tools/ForgeInventory.java "D:/Forge-1.20.1/mods"
 
 ## 加模组与排错
 
-在 O 的 `MODDED` 模式下，`SpawnTableMixin` 已在启动阶段跳过。旧版或启动清单不可用时，ModernFix 5.29.0 可能提示 `@Redirect conflict. Skipping regionforge.mixins.json:SpawnTableMixin`。请核对跳过的是 Soil 的可选注入，并确认服务端出现 `Done`。若出现 `InjectionError`、启动失败或跳过其他注入点，请保留日志并继续排查。开发版 0.5.0 和 0.5.1 在此组合下存在启动冲突，请升级到 0.5.2 或更新版本。
+在当前 `MODDED` 模式下，`SpawnTableMixin` 已在启动阶段跳过。旧版或启动清单不可用时，ModernFix 5.29.0 可能提示 `@Redirect conflict. Skipping regionforge.mixins.json:SpawnTableMixin`。请核对跳过的是 Soil 的可选注入，并确认服务端出现 `Done`。若出现 `InjectionError`、启动失败或跳过其他注入点，请保留日志并继续排查。开发版 0.5.0 和 0.5.1 在此组合下存在启动冲突，请升级到 0.5.2 或更新版本。
 
 1. 先停服备份世界、配置与模组列表。在副本中装上目标模组与依赖，保留空的 `trusted-mods`，验证登录、装置、传送、保存和重启。
 2. `unreviewed-mods` 是正常保护。先检查日志列出的模组 ID。若要放开直接世界更新，需确认这些模组可处理不同区域、不同维度上的并发 Forge 回调。不要照抄测试服的名单，升级任何模组后重新验证。

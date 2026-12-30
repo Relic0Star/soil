@@ -6,16 +6,26 @@ import dev.regionforge.mixin.FallingStateAccess;
 import dev.regionforge.mixin.VillagerStateAccess;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.GravelBlock;
+import net.minecraft.world.level.block.SandBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.schedule.Activity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.entity.EntityTickList;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.*;
 import java.util.function.*;
@@ -30,6 +40,30 @@ import java.util.function.*;
  * World mutations and chunk misses must pass through the owner gate.
  */
 public final class ActorTicks {
+    /** Only applied when the corresponding call sites survive other Mixins. */
+    public interface ProtectedDrop {}
+    public interface ProtectedFalling {}
+    public interface ProtectedBody {}
+    public interface ProtectedMotion {}
+    public interface ProtectedCollision {}
+    public interface ProtectedTravel {}
+    public interface ProtectedPath {}
+    public interface ProtectedPassengers {}
+
+    static boolean hooksReady() {
+        return ProtectedPassengers.class.isAssignableFrom(ServerLevel.class)
+                && ProtectedBody.class.isAssignableFrom(Entity.class)
+                && ProtectedMotion.class.isAssignableFrom(Entity.class)
+                && ProtectedCollision.class.isAssignableFrom(BlockCollisions.class)
+                && ProtectedTravel.class.isAssignableFrom(LivingEntity.class);
+    }
+    static boolean dropHooksReady() {
+        return ProtectedDrop.class.isAssignableFrom(ItemEntity.class);
+    }
+    static boolean pathHooksReady(boolean stockModSet) {
+        return stockModSet || ProtectedPath.class.isAssignableFrom(WalkNodeEvaluator.class);
+    }
+
     private final Engine engine;
     private final ServerLevel level;
     private final Consumer<Entity> visitor;
@@ -47,12 +81,39 @@ public final class ActorTicks {
     }
 
     public static void tick(Engine engine, ServerLevel level, EntityTickList list, Consumer<Entity> visitor) {
+        if (!hooksReady()) {
+            list.forEach(visitor);
+            return;
+        }
         var batch = new ActorTicks(engine, level, visitor);
         list.forEach(batch::accept);
         batch.flush();
         if (batch.batches != 0) {
             engine.recordActors(batch.batches, batch.groups, batch.phase);
         }
+    }
+
+    public static boolean stockItem(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        var item = stack.getItem();
+        if (item.getClass().getModule() != Item.class.getModule()) return false;
+        var id = ForgeRegistries.ITEMS.getKey(item);
+        return id != null && id.getNamespace().equals("minecraft") && ForgeRegistries.ITEMS.getValue(id) == item;
+    }
+
+    // The carried block receives canSurvive, onLand and onBrokenAfterFall.
+    // A modded FallingBlock subclass must keep its whole tick on the owner.
+    static boolean stockGravity(Object block) {
+        return (block == Blocks.SAND || block == Blocks.RED_SAND) && block.getClass() == SandBlock.class
+                || block == Blocks.GRAVEL && block.getClass() == GravelBlock.class;
+    }
+
+    // Both the scheduled tick and the landing query the block *below*.
+    // Forge's isFree calls into that block's virtual isAir implementation.
+    public static boolean freeBelow(BlockState state) {
+        var scope = LivePhase.scope();
+        if (scope == null || scope.stockState(state)) return FallingBlock.isFree(state);
+        return scope.call(() -> FallingBlock.isFree(state));
     }
 
     private boolean allowed(Entity e) {
@@ -64,17 +125,25 @@ public final class ActorTicks {
                 || e.isOnFire() || e.isFreezing() || e.isInLava() || e.isOnPortalCooldown()
                 || ((EntityStateAccess) e).regionforge$inPortal()
                 || !(e.getDeltaMovement().lengthSqr() < 4.0)) return false;
+        // Only the living candidates use WalkNodeEvaluator. Leave unrelated
+        // actors eligible if another mod takes over a pathfinding call.
+        if (e instanceof LivingEntity && !pathHooksReady(engine.stockModSet)) return false;
         if (e instanceof FallingBlockEntity falling) {
-            var block = falling.getBlockState().getBlock();
-            return (block == Blocks.SAND || block == Blocks.RED_SAND || block == Blocks.GRAVEL)
+            var state = falling.getBlockState();
+            return falling instanceof ProtectedFalling && state.getClass() == BlockState.class && stockGravity(state.getBlock())
                     && falling.blockData == null && falling.time < 500
                     && !((FallingStateAccess) falling).regionforge$hurtsEntities();
         }
         if (e.fallDistance > 2.0F) return false;
         if (e instanceof ExperienceOrb) return true;
         if (e instanceof Villager villager) return engine.settings.idleVillagers() && idle(villager);
-        if (e instanceof ItemEntity drop)
-            return !drop.getItem().isEmpty() && drop.getAge() < drop.lifespan - 1;
+        if (e instanceof ItemEntity drop) {
+            // Forge starts ItemEntity.tick by calling the stack's onEntityItemUpdate.
+            // A stock entity can carry a mod item, including a replacement of a
+            // vanilla ID. Recheck at dispatch in case a prior visitor changed it.
+            return drop instanceof ProtectedDrop && (long) drop.getAge() + 1 < drop.lifespan
+                    && stockItem(drop.getItem());
+        }
         var mob = (Animal) e;
         return !mob.isLeashed() && !mob.isInLove() && !mob.isBaby() && !mob.canPickUpLoot()
                 && mob.getTarget() == null && mob.getLastHurtByMob() == null && mob.getActiveEffects().isEmpty()

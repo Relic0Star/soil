@@ -1,0 +1,46 @@
+{
+  "mode": "guard",
+  "world": "rf-tickindex-r59t-tick-index-guard",
+  "profile": "r59t-tick-index-guard",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+    "regionforgeprobe.jar": "16cb71d97c2b36af172ffcafc8c67bb8e7e8716105d1345b6d314ae7f11b60e6"
+  },
+  "runs": [
+    {
+      "restart": false,
+      "updates": 24,
+      "indexPages": 0,
+      "indexHits": 0,
+      "indexMisses": 0,
+      "indexProbes": 0,
+      "mismatches": 0,
+      "indexBlocks": 0,
+      "indexFluids": 0,
+      "indexEdits": 0,
+      "indexMarks": 0
+    },
+    {
+      "restart": true,
+      "updates": 24,
+      "indexPages": 0,
+      "indexHits": 0,
+      "indexMisses": 0,
+      "indexProbes": 0,
+      "mismatches": 0,
+      "indexBlocks": 0,
+      "indexFluids": 0,
+      "indexEdits": 0,
+      "indexMarks": 0
+    }
+  ],
+  "policy": [
+    "trusted-mods=regionforgeprobe",
+    "workers=4",
+    "min-entities=4"
+  ]
+}

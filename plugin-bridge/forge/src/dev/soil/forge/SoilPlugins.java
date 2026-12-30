@@ -41,7 +41,8 @@ public final class SoilPlugins {
     private volatile Set<String> labels=Set.of();
     private volatile boolean accepting;
     private ThreadPoolExecutor logins;
-    private record Click(ServerLevel world,net.minecraft.core.BlockPos pos,Bridge.StackData stack,boolean offHand) {}
+    private record Click(ServerLevel world,net.minecraft.core.BlockPos pos,net.minecraft.core.BlockPos adjacent,
+                         net.minecraft.world.item.ItemStack original,Bridge.StackData stack,boolean offHand) {}
     private final Map<UUID,Click> clicks=new HashMap<>();
     private final Set<String> unmapped=new HashSet<>();
     public SoilPlugins() {
@@ -170,11 +171,16 @@ public final class SoilPlugins {
         }
     }
     @SubscribeEvent public void dimension(PlayerEvent.PlayerChangedDimensionEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p && active(p))
+        if (e.getEntity() instanceof ServerPlayer p && active(p)) {
+            clicks.remove(p.getUUID());
             runtime.changedWorld(p.getUUID(),e.getFrom().location().toString());
+        }
     }
     @SubscribeEvent public void respawn(PlayerEvent.PlayerRespawnEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p && active(p)) runtime.respawn(p.getUUID());
+        if (e.getEntity() instanceof ServerPlayer p && active(p)) {
+            clicks.remove(p.getUUID());
+            runtime.respawn(p.getUUID());
+        }
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public void chat(ServerChatEvent event) {
@@ -213,42 +219,122 @@ public final class SoilPlugins {
                 event.getSource().getEntity() instanceof ServerPlayer attacker && active(attacker) && runtime.locked(attacker.getUUID()))
             event.setCanceled(true);
     }
-    private boolean supported(String name) {
-        if (name.startsWith("minecraft:")) return true;
-        if (unmapped.add(name)) LOG.warn("Leaving {} to Forge. No Bukkit Material exists for this registry entry.",name);
+    private boolean supported(net.minecraft.world.level.block.Block block) {
+        if (host.vanillaBlock(block)) return true;
+        String name=BuiltInRegistries.BLOCK.getKey(block).toString();
+        if (unmapped.add(name)) LOG.warn("Leaving {} to Forge. No lossless Bukkit adapter for this registry entry.",name);
         return false;
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public void breaking(BlockEvent.BreakEvent e) {
-        if (!(e.getPlayer() instanceof ServerPlayer p) || !active(p) || !(e.getLevel() instanceof ServerLevel level)) return;
-        if (!supported(BuiltInRegistries.BLOCK.getKey(e.getState().getBlock()).toString())) return;
+        if (!(e.getPlayer() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)
+                || !online(p,level) || !supported(e.getState().getBlock())) return;
         var result=runtime.breaking(p.getUUID(),ForgeHost.at(level,e.getPos()),e.getExpToDrop());
         if (result.cancelled()) e.setCanceled(true);
         else e.setExpToDrop(result.experience());
     }
-    @SubscribeEvent(priority=EventPriority.LOWEST)
+    private boolean online(ServerPlayer player,ServerLevel world) {
+        return active(player) && player.level()==world && host.find(player.getUUID())==player && !player.isRemoved();
+    }
+    private Bridge.UseResult interact(PlayerInteractEvent event,ServerPlayer player,ServerLevel world,
+                                      Event.Result block,Event.Result item,Bridge.Hit hit) {
+        var pos=event.getPos();
+        var original=new Bridge.UseResult(Bridge.Use.valueOf(block.name()),Bridge.Use.valueOf(item.name()));
+        if (runtime.locked(player.getUUID())) return Bridge.UseResult.DENIED;
+        if (!runtime.interestedInInteract() || event.getFace()==null || !world.isInWorldBounds(pos)
+                || !world.hasChunkAt(pos)) return original;
+        var state=world.getBlockState(pos);
+        var target=state.getBlock();
+        var held=event.getItemStack();
+        var origin=player.position();
+        var change=new Bridge.Interaction(player.getUUID(),ForgeHost.at(world,pos),
+                BuiltInRegistries.BLOCK.getKey(target).toString(),!host.vanillaBlock(target),event.getFace().name(),
+                host.stackData(held),event.getHand()==net.minecraft.world.InteractionHand.OFF_HAND,
+                hit,original);
+        var result=runtime.interact(change);
+        // Forge 47.4.32 caches the right-click target and original stack before
+        // this event, but builds the use context from the current hand afterwards.
+        // Preserve a listener's replacement without acting on either stale value.
+        if (!online(player,world) || !world.hasChunkAt(pos) || world.getBlockState(pos)!=state
+                || event.getItemStack()!=held || (!origin.equals(player.position()) && !player.canReachRaw(pos,1.5)))
+            return Bridge.UseResult.DENIED;
+        return result;
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true)
+    public void leftClick(PlayerInteractEvent.LeftClickBlock e) {
+        if (e.getAction()!=PlayerInteractEvent.LeftClickBlock.Action.START
+                || !(e.getEntity() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)
+                || !online(p,level)) return;
+        clicks.remove(p.getUUID());
+        if (e.isCanceled() || !runtime.interestedInInteract() && !runtime.locked(p.getUUID())) return;
+        // In 47.4.32 the left-click hook precedes the game mode's reach test.
+        if (!p.canReachRaw(e.getPos(),1.5)) return;
+        var use=interact(e,p,level,e.getUseBlock(),e.getUseItem(),null);
+        // Forge's mining path does not consult getUseItem(), even in creative.
+        // A new veto on use of the tool must also stop this START.
+        if (use.cancelled() || use.item()==Bridge.Use.DENY && e.getUseItem()!=Event.Result.DENY) {
+            e.setCanceled(true);
+            if (online(p,level) && level.hasChunkAt(e.getPos()))
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(level,e.getPos()));
+            return;
+        }
+        e.setUseBlock(Event.Result.valueOf(use.block().name()));
+        e.setUseItem(Event.Result.valueOf(use.item().name()));
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true)
     public void rightClick(PlayerInteractEvent.RightClickBlock e) {
-        if (!(e.getEntity() instanceof ServerPlayer p) || !active(p) || !(e.getLevel() instanceof ServerLevel level) ||
-                !runtime.interestedInPlace()) return;
-        clicks.put(p.getUUID(),new Click(level,e.getPos().immutable(),ForgeHost.stackData(e.getItemStack()),
+        if (!(e.getEntity() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)
+                || !online(p,level)) return;
+        var id=p.getUUID();
+        clicks.remove(id);
+        if (e.isCanceled()) return;
+        if (runtime.interestedInInteract() || runtime.locked(id)) {
+            var pos=e.getPos();
+            var point=e.getHitVec().getLocation();
+            var hit=new Bridge.Hit(point.x-pos.getX(),point.y-pos.getY(),point.z-pos.getZ());
+            var use=interact(e,p,level,e.getUseBlock(),e.getUseItem(),hit);
+            // Spectator menu handling precedes the Forge getUseBlock() check.
+            if (use.cancelled() || p.isSpectator() && use.block()==Bridge.Use.DENY) {
+                e.setCanceled(true);
+                e.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+                return;
+            }
+            e.setUseBlock(Event.Result.valueOf(use.block().name()));
+            e.setUseItem(Event.Result.valueOf(use.item().name()));
+        }
+        if (e.getUseItem()==Event.Result.DENY || !runtime.interestedInPlace()) return;
+        // Re-read the hand after listeners. Keep only the stack which can now
+        // reach Forge's actual placement, never the mutable event copy.
+        var against=e.getPos().immutable();
+        if (e.getFace()==null || !level.isInWorldBounds(against) || !level.hasChunkAt(against)
+                || !host.vanillaBlock(level.getBlockState(against).getBlock())) return;
+        var item=e.getItemStack();
+        var held=host.stackData(item);
+        if (held.nativeOnly() || held.amount()<=0) return;
+        clicks.put(id,new Click(level,against,against.relative(e.getFace()),item,held,
                 e.getHand()==net.minecraft.world.InteractionHand.OFF_HAND));
     }
-    @SubscribeEvent(priority=EventPriority.LOWEST)
+    @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true)
     public void placing(BlockEvent.EntityPlaceEvent e) {
-        if (!(e.getEntity() instanceof ServerPlayer p) || !active(p) || !(e.getLevel() instanceof ServerLevel level) ||
-                !runtime.interestedInPlace()) return;
+        if (!(e.getEntity() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)
+                || !online(p,level)) return;
         var click=clicks.remove(p.getUUID());
+        if (e.isCanceled() || !runtime.interestedInPlace()) return;
         // Synthetic Forge events have no clicked block or interaction hand. Do not
         // fabricate one or attach a stale right click from an unrelated action.
-        if (click==null || click.world()!=level || click.pos().distManhattan(e.getPos())>1 ||
-                !supported(click.stack().key())) return;
+        if (click==null || click.world()!=level || !click.pos().equals(e.getPos())
+                && !click.adjacent().equals(e.getPos())) return;
+        // Forge restores the original quantity and tag before it publishes
+        // EntityPlaceEvent. Do not reuse an earlier click after a hand change.
+        var held=click.offHand() ? p.getOffhandItem() : p.getMainHandItem();
+        if (held!=click.original() || !click.stack().equals(host.stackData(held))) return;
         var snapshots=e instanceof BlockEvent.EntityMultiPlaceEvent multi ?
                 multi.getReplacedBlockSnapshots() : List.of(e.getBlockSnapshot());
         var replaced=new ArrayList<Bridge.Replaced>();
         for (var snapshot:snapshots) {
             var old=snapshot.getReplacedBlock();
-            if (snapshot.getLevel()!=level || !supported(BuiltInRegistries.BLOCK.getKey(old.getBlock()).toString()) ||
-                    !supported(BuiltInRegistries.BLOCK.getKey(snapshot.getCurrentBlock().getBlock()).toString())) return;
+            if (snapshot.getLevel()!=level || !supported(old.getBlock()) ||
+                    !supported(snapshot.getCurrentBlock().getBlock())) return;
             replaced.add(new Bridge.Replaced(ForgeHost.at(level,snapshot.getPos()),ForgeHost.describe(old)));
         }
         if (!replaced.isEmpty() && runtime.place(new Bridge.Placement(p.getUUID(),replaced,
@@ -268,6 +354,19 @@ public final class SoilPlugins {
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public void reload(RegisterCommandsEvent e) { register(e.getDispatcher(),labels); }
+    @SubscribeEvent public void tagsUpdated(TagsUpdatedEvent event) {
+        var instance=host;
+        var bridge=runtime;
+        if (!accepting || instance==null || bridge==null ||
+                event.getUpdateCause()!=TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) return;
+        // Vanilla applies the reload on the server executor. Also keep a mod-posted
+        // event on a resource worker away from both the registries and plugin state.
+        Runnable apply=()->{
+            if (accepting && host==instance && instance.server.registryAccess()==event.getRegistryAccess())
+                bridge.tagsUpdated();
+        };
+        if (instance.primary()) apply.run(); else instance.server.execute(apply);
+    }
     private void commands(Set<String> names) {
         labels=Set.copyOf(names);
         register(host.server.getCommands().getDispatcher(),labels);

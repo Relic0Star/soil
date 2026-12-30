@@ -17,7 +17,25 @@ public final class Interaction extends JavaPlugin implements Listener {
     private static byte[] bytes(String text) { return text.getBytes(StandardCharsets.UTF_8); }
     private static String text(byte[] data) { return new String(data,StandardCharsets.UTF_8); }
     public void onEnable() {
+        // SoilInterop -> SoilSpigot -> SoilWelcome. No direct import of the
+        // last plugin and no service registration for this implementation.
+        try {
+            var welcome=Class.forName("check.welcome.Welcome",false,getClass().getClassLoader());
+            if (welcome!=Bukkit.getPluginManager().getPlugin("SoilWelcome").getClass())
+                throw new AssertionError("Different identities for the shared type");
+            getLogger().info("WITNESS transitive dependency SoilWelcome");
+        } catch (ClassNotFoundException failure) { throw new AssertionError(failure); }
         endpoint=Soil.plugin(this);
+        if (Boolean.getBoolean("soilcheck.clicks")) endpoint.denyBlockClicksWhen(click->{
+            if (!click.item().equals("minecraft:granite") || click.z()!=-1) return false;
+            if (!Bukkit.isPrimaryThread() || !click.nativeOnly() || !click.rightClick() || click.offHand()
+                    || !click.world().equals("minecraft:overworld") || Bukkit.getPlayer(click.player())==null
+                    || !click.block().equals("minecraft:stone") || click.y()!=63 || !click.face().equals("UP")
+                    || click.amount()!=3 || click.x()<9 || click.x()>10) throw new AssertionError("Native item context");
+            boolean denied=click.x()==10;
+            getLogger().info("WITNESS click native "+(denied?"deny":"allow"));
+            return denied;
+        });
         endpoint.listen("reply",(sender,data)->{
             if (!sender.equals("mod:soilcheck") || !Bukkit.isPrimaryThread()) throw new AssertionError("Source");
             return bytes("plugin:"+text(data));
@@ -92,14 +110,71 @@ public final class Interaction extends JavaPlugin implements Listener {
             }
         }
     }
+    @EventHandler public void click(PlayerInteractEvent e) {
+        if (!Boolean.getBoolean("soilcheck.clicks")) return;
+        var b=Objects.requireNonNull(e.getClickedBlock());
+        int x=b.getX(),y=b.getY(),z=b.getZ();
+        if (!Bukkit.isPrimaryThread() || !e.hasBlock() || !e.getPlayer().getName().equals("SoilTester"))
+            throw new AssertionError("Block click thread or player");
+        if (e.getAction()==org.bukkit.event.block.Action.LEFT_CLICK_BLOCK) {
+            if (y!=64 || z!=1 || x<5 || x>8 || b.getType()!=org.bukkit.Material.STONE
+                    || e.getHand()!=org.bukkit.inventory.EquipmentSlot.HAND
+                    || e.getBlockFace()!=org.bukkit.block.BlockFace.NORTH || e.getClickedPosition()!=null)
+                throw new AssertionError("Left click context");
+            if (x==5) e.setUseItemInHand(Event.Result.DENY);
+            if (x==6) e.setCancelled(true);
+            getLogger().info("WITNESS click left "+x);
+            return;
+        }
+        var hit=Objects.requireNonNull(e.getClickedPosition());
+        if (e.getAction()!=org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK
+                || e.getBlockFace()!=org.bukkit.block.BlockFace.UP || hit.getX()!=0.5 || hit.getY()!=1 || hit.getZ()!=0.5)
+            throw new AssertionError("Right click context");
+        if (z==2 && y==64 && (x==9 || x==10) && b.getType()==org.bukkit.Material.CHEST) {
+            if (e.getPlayer().getGameMode()!=org.bukkit.GameMode.SPECTATOR) throw new AssertionError("Spectator");
+            if (x==9) e.setUseInteractedBlock(Event.Result.DENY);
+            getLogger().info("WITNESS click spectator "+(x==9?"deny":"allow"));
+            return;
+        }
+        if (b.getType()!=org.bukkit.Material.STONE || y!=63 || !e.hasItem()
+                || e.getHand()!=(x==7 ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND))
+            throw new AssertionError("Incorrect or lossy click payload");
+        var held=Objects.requireNonNull(e.getItem());
+        if (z==0 && x==9 && held.getType()==org.bukkit.Material.BRICKS && held.getAmount()==3) {
+            getLogger().info("WITNESS click replaced item used");
+            return;
+        }
+        if (held.getType()!=org.bukkit.Material.GLASS || held.getAmount()!=(x==7?3:6))
+            throw new AssertionError("Incorrect item in hand");
+        if (z==0 && x==9) {
+            e.getPlayer().getInventory().setItemInMainHand(new org.bukkit.inventory.ItemStack(org.bukkit.Material.BRICKS,3));
+            getLogger().info("WITNESS click replaced item");
+        } else if (z==0 && x==6) {
+            b.setType(org.bukkit.Material.ANDESITE,false);
+            getLogger().info("WITNESS click replaced target");
+        } else if (z==-1 && x>=5 && x<=10) {
+            if (x==5) e.setUseItemInHand(Event.Result.DENY);
+            if (x==8) e.setUseInteractedBlock(Event.Result.DENY);
+            if (x==10) {
+                if (e.useItemInHand()!=Event.Result.DENY) throw new AssertionError("Missing upstream denial");
+                e.setUseItemInHand(Event.Result.ALLOW);
+            }
+            getLogger().info("WITNESS click right "+x+" "+e.getHand());
+        } else throw new AssertionError("Unknown click");
+    }
     @EventHandler public void placement(org.bukkit.event.block.BlockPlaceEvent e) {
         var b=e.getBlockPlaced();
+        if (b.getY()==64 && b.getZ()==-1 && b.getX()==9 && b.getType()==org.bukkit.Material.GRANITE) {
+            e.setCancelled(true);
+            throw new AssertionError("A native item was exposed as an ordinary placement");
+        }
         if (b.getY()!=64 || b.getZ()!=-1 || b.getX()<6 || b.getX()>8) return;
         if (b.getType()!=org.bukkit.Material.GLASS || e.getItemInHand().getType()!=org.bukkit.Material.GLASS ||
                 e.getBlockReplacedState().getType()!=org.bukkit.Material.AIR ||
                 e.getBlockReplacedState().getBlockData().getMaterial()!=org.bukkit.Material.AIR ||
                 e.getBlockAgainst().getY()!=63 || e.getBlockAgainst().getX()!=b.getX() ||
-                e.getBlockAgainst().getType()!=org.bukkit.Material.STONE || !Bukkit.isPrimaryThread())
+                e.getBlockAgainst().getType()!=org.bukkit.Material.STONE ||
+                e.getBlockAgainst().getFace(b)!=org.bukkit.block.BlockFace.UP || !Bukkit.isPrimaryThread())
             throw new AssertionError("Placement context");
         if (b.getX()==6) e.setCancelled(true);
         if (b.getX()==7) e.setBuild(false);
@@ -123,8 +198,88 @@ public final class Interaction extends JavaPlugin implements Listener {
         }
         if (e.getMessage().equals("/soilhello redirected")) e.setMessage("/soilhello rewritten");
     }
+    private org.bukkit.Tag<org.bukkit.Material> heldTag;
+    private Set<org.bukkit.Material> initialMembers;
+    private org.bukkit.Material originalMember;
+    private void tags(Player player,String key) {
+        var id=Objects.requireNonNull(org.bukkit.NamespacedKey.fromString("soilcheck:fixture"));
+        var expected=org.bukkit.Material.valueOf(key.toUpperCase(Locale.ROOT));
+        var tag=Objects.requireNonNull(Bukkit.getTag("blocks",id,org.bukkit.Material.class));
+        if (heldTag==null) {
+            heldTag=tag;
+            initialMembers=tag.getValues();
+            originalMember=expected;
+        }
+        var found=false;
+        for (var candidate:Bukkit.getTags("blocks",org.bukkit.Material.class)) {
+            if (!candidate.getKey().equals(id)) continue;
+            if (found || !candidate.getValues().equals(Set.of(expected))) throw new AssertionError("Stale tag enumeration");
+            found=true;
+        }
+        if (!found || !heldTag.isTagged(expected) || !heldTag.getValues().equals(Set.of(expected)) ||
+                !tag.getValues().equals(Set.of(expected)) || !initialMembers.equals(Set.of(originalMember)))
+            throw new AssertionError("Stale tag snapshot");
+        player.sendMessage("WITNESS bound registry tag "+key);
+    }
+    private static void expectNative(Runnable change) {
+        try { change.run(); }
+        catch (UnsupportedOperationException expected) { return; }
+        throw new AssertionError("Lossy native conversion was allowed");
+    }
+    private void nativeItems(Player player) {
+        var inv=player.getInventory();
+        try {
+            var reply=endpoint.call("mod:soilcheck/fresh",bytes(player.getUniqueId().toString()));
+            if (!text(reply).equals("installed")) throw new AssertionError("Missing Forge capability fixture");
+        } catch (Exception error) { throw new IllegalStateException(error); }
+        if (inv.firstEmpty()!=1 || inv.first(org.bukkit.Material.BRICK)!=-1 ||
+                !inv.all(org.bukkit.Material.BRICK).isEmpty() || inv.contains(org.bukkit.Material.BRICK))
+            throw new AssertionError("A native stack was treated as a vanilla stack");
+        expectNative(()->inv.getItem(6));
+        expectNative(()->inv.setItem(6,null));
+        expectNative(()->inv.getItem(7));
+        try {
+            var reply=endpoint.call("mod:soilcheck/persist",bytes(player.getUniqueId().toString()));
+            if (!text(reply).equals("marked")) throw new AssertionError("No stored native value");
+        } catch (Exception error) { throw new IllegalStateException(error); }
+        var brick=new org.bukkit.inventory.ItemStack(org.bukkit.Material.BRICK,2);
+        var diamond=new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIAMOND,1);
+        expectNative(()->inv.addItem(diamond,brick.clone()));
+        if (inv.firstEmpty()!=1 || inv.contains(org.bukkit.Material.DIAMOND))
+            throw new AssertionError("Partial inventory write before native item rejection");
+        var left=inv.removeItem(brick).get(0);
+        if (left==null || left.getAmount()!=2) throw new AssertionError("Removed a capability stack");
+        try {
+            inv.setStorageContents(new org.bukkit.inventory.ItemStack[0]);
+            throw new AssertionError("Bulk write replaced a native stack");
+        } catch (UnsupportedOperationException expected) {}
+        var block=player.getWorld().getBlockAt(3,82,3);
+        if (block.isEmpty() || block.isLiquid() ||
+                !block.getState().getBlockData().getAsString().equals("soilcheck:probe_block"))
+            throw new AssertionError("Missing namespaced block snapshot");
+        block.setBlockData(block.getBlockData(),false);
+        expectNative(()->block.setType(org.bukkit.Material.AIR,false));
+        expectNative(()->block.setBlockData(Bukkit.createBlockData("minecraft:glass"),false));
+        var chest=player.getWorld().getBlockAt(5,82,3);
+        expectNative(()->chest.setType(org.bukkit.Material.AIR,false));
+        String facing=chest.getBlockData().getAsString().contains("facing=east") ? "west" : "east";
+        chest.setBlockData(Bukkit.createBlockData("minecraft:chest[facing="+facing+"]"),false);
+        expectNative(()->chest.setBlockData(Bukkit.createBlockData("minecraft:glass"),false));
+        var protectedChest=player.getWorld().getBlockAt(9,82,3);
+        expectNative(()->protectedChest.setType(org.bukkit.Material.AIR,false));
+        var sealed=player.getWorld().getBlockAt(13,82,3);
+        expectNative(()->sealed.setType(org.bukkit.Material.AIR,false));
+        sealed.setBlockData(Bukkit.createBlockData("minecraft:barrel[facing="+facing+"]"),false);
+        expectNative(()->sealed.setBlockData(Bukkit.createBlockData("minecraft:glass"),true));
+        var regularChest=player.getWorld().getBlockAt(11,82,3);
+        regularChest.setType(org.bukkit.Material.GLASS,false);
+        if (regularChest.getType()!=org.bukkit.Material.GLASS) throw new AssertionError("Vanilla chest write failed");
+        player.sendMessage("WITNESS native inventory and block preserved");
+    }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args) {
         if (!(sender instanceof Player p)) return true;
+        if (args.length==2 && args[0].equals("tags")) { tags(p,args[1]);return true; }
+        if (args.length==1 && args[0].equals("native")) { nativeItems(p);return true; }
         if (args.length>0 && args[0].equals("parallel")) {
             endpoint.request("mod:soilregioncheck/sum",bytes("go")).whenComplete((data,error)->{
                 if (error!=null) {

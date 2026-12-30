@@ -46,10 +46,29 @@ public interface Bridge extends AutoCloseable {
         public Placement { replaced=List.copyOf(replaced); }
     }
     record BreakResult(boolean cancelled,int experience) {}
+    enum Use { DEFAULT, ALLOW, DENY }
+    record UseResult(Use block,Use item) {
+        public static final UseResult DENIED=new UseResult(Use.DENY,Use.DENY);
+        public boolean cancelled() { return block==Use.DENY && item==Use.DENY; }
+        // A Bukkit listener cannot reopen an action already denied by Forge.
+        public UseResult merge(Use nextBlock,Use nextItem) {
+            return new UseResult(combine(block,nextBlock),combine(item,nextItem));
+        }
+        private static Use combine(Use initial,Use next) {
+            if (initial==Use.DENY || next==Use.DENY) return Use.DENY;
+            return initial==Use.ALLOW || next==Use.ALLOW ? Use.ALLOW : Use.DEFAULT;
+        }
+    }
+    /** Relative hit point for right clicks. Left-click packets only carry a face. */
+    record Hit(double x,double y,double z) {}
+    record Interaction(UUID player,Position pos,String block,boolean nativeBlock,String face,
+                       StackData stack,boolean offHand,Hit hit,UseResult original) {}
     /** Vanilla slot order, 0..35 storage, 36..39 armor and 40 offhand. */
     record Abilities(boolean flight,boolean flying,float walkingSpeed,float flyingSpeed) {}
     record State(String serialized,int light,boolean occluding,boolean correctTool,boolean ticking) {}
-    record StackData(String key,int amount,String tag) {
+    /** Native-only stacks occupy a slot but cannot survive a Bukkit item round trip. */
+    record StackData(String key,int amount,String tag,boolean nativeOnly) {
+        public StackData(String key,int amount,String tag) { this(key,amount,tag,false); }
         public static final StackData EMPTY=new StackData("minecraft:air",0,"");
     }
     record ItemDetails(String name,List<String> lore,Integer model,int damage,boolean unbreakable,int flags) {
@@ -115,6 +134,8 @@ public interface Bridge extends AutoCloseable {
         default void abilities(UUID id,Abilities next) { throw new UnsupportedOperationException(); }
         default int selected(UUID id) { return 0; }
         default void selected(UUID id,int slot) { throw new UnsupportedOperationException(); }
+        /** Exact minecraft paths accepted by this runtime, without legacy aliases. */
+        default void materialKeys(Set<String> items,Set<String> blocks) {}
         default StackData item(UUID id,int slot) { return StackData.EMPTY; }
         default void items(UUID id,Map<Integer,StackData> changes) { throw new UnsupportedOperationException(); }
         default void inventorySync(UUID id) { throw new UnsupportedOperationException(); }
@@ -123,6 +144,16 @@ public interface Bridge extends AutoCloseable {
         void experience(UUID id, int value, boolean levels);
         void time(String world, long ticks);
         String block(Position pos);
+        default boolean air(Position pos) {
+            return switch(block(pos)) {
+                case "minecraft:air","minecraft:cave_air","minecraft:void_air" -> true;
+                default -> false;
+            };
+        }
+        default boolean liquid(Position pos) {
+            var key=block(pos);
+            return key.equals("minecraft:water") || key.equals("minecraft:lava");
+        }
         default State blockState(Position pos) { return state(block(pos)); }
         default Map<String,List<String>> properties(String block) { throw new UnsupportedOperationException(); }
         default int stateId(String state) { throw new UnsupportedOperationException(); }
@@ -156,6 +187,8 @@ public interface Bridge extends AutoCloseable {
     }
     void start(Host server) throws Exception;
     void ready();
+    /** Called on the server owner after a datapack reload has bound the new tags. */
+    default void tagsUpdated() {}
     default boolean loginProtection() { return false; }
     default boolean locked(UUID id) { return false; }
     default boolean primaryChat() { return false; }
@@ -174,6 +207,8 @@ public interface Bridge extends AutoCloseable {
     void quit(UUID id);
     void changedWorld(UUID id, String from);
     void respawn(UUID id);
+    default boolean interestedInInteract() { return false; }
+    default UseResult interact(Interaction click) { return click.original(); }
     boolean interestedInPlace();
     boolean place(Placement change);
     BreakResult breaking(UUID id,Position pos,int experience);

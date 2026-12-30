@@ -1,0 +1,2146 @@
+{
+  "version": "0.5.9",
+  "game": "1.20.1",
+  "forge": "47.4.32",
+  "java": 17,
+  "modSha256": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+  "probeSha256": "16cb71d97c2b36af172ffcafc8c67bb8e7e8716105d1345b6d314ae7f11b60e6",
+  "setupSha256": "6101115f3516b76eca962826cad2faca39b852ebefd1f8ecb6aa99aea5fabc52",
+  "cases": [
+    {
+      "id": "live",
+      "fixture": "v2-probe",
+      "script": "live",
+      "mode": "probe",
+      "args": [
+        "r59t-live",
+        "probe"
+      ],
+      "file": "rf-live-r59t-live",
+      "world": "rf-live-r59t-live",
+      "audit": "live",
+      "sha256": "228d7c1621d204495ec82cc43c2f003ef80d00ba8abb7e4d6c99744597252cd1"
+    },
+    {
+      "id": "residents",
+      "fixture": "v2-probe",
+      "script": "residents",
+      "mode": "probe",
+      "args": [
+        "r59t-residents",
+        "probe"
+      ],
+      "file": "rf-residents-r59t-residents",
+      "world": "rf-residents-r59t-residents",
+      "audit": null,
+      "sha256": "631590eba3c5096a121c6eb97c4967a5af10147b36ea95d8d9e1a2a6b708b8c1"
+    },
+    {
+      "id": "sim-guard",
+      "fixture": "v2-api",
+      "script": "residents",
+      "mode": "guard",
+      "args": [
+        "r59t-sim-guard",
+        "guard"
+      ],
+      "file": "rf-residents-r59t-sim-guard",
+      "world": "rf-residents-r59t-sim-guard",
+      "audit": null,
+      "sha256": "59381a359dda8b4538d71be059106aef6a7bda4eafac2e723460f63af2cd1624"
+    },
+    {
+      "id": "moving",
+      "fixture": "v2-probe",
+      "script": "entities",
+      "mode": "probe",
+      "args": [
+        "r59t-moving",
+        "probe"
+      ],
+      "file": "rf-entities-r59t-moving",
+      "world": "rf-entities-r59t-moving",
+      "audit": null,
+      "sha256": "0d57035044c8492e2b7eb2c3fb17e4ca1a262d681385a15d88400f1c744b982e"
+    },
+    {
+      "id": "moving-guard",
+      "fixture": "v2-api",
+      "script": "entities",
+      "mode": "guard",
+      "args": [
+        "r59t-moving-guard",
+        "guard"
+      ],
+      "file": "rf-entities-r59t-moving-guard",
+      "world": "rf-entities-r59t-moving-guard",
+      "audit": null,
+      "sha256": "4b5f45208ca367756823bff618438d69d2e9975e692e0f0ef85b96cb8306874d"
+    },
+    {
+      "id": "moving-disabled",
+      "fixture": "v2-noentity",
+      "script": "entities",
+      "mode": "disabled",
+      "args": [
+        "r59t-moving-disabled",
+        "disabled"
+      ],
+      "file": "rf-entities-r59t-moving-disabled",
+      "world": "rf-entities-r59t-moving-disabled",
+      "audit": null,
+      "sha256": "8387d6ba46670f7340714913819a99b4f339e53bb7b8f842da87e7c8ec3a97e9"
+    },
+    {
+      "id": "modes",
+      "fixture": "v2-api",
+      "script": "modes",
+      "mode": "guard",
+      "args": [
+        "r59t-modes",
+        "guard"
+      ],
+      "file": "rf-modes-r59t-modes",
+      "world": "rf-modes-r59t-modes",
+      "audit": null,
+      "sha256": "80466d3ca13f5ba53ca7288ec72e79f351bff0ef44437729cad9e6207e202d4a"
+    },
+    {
+      "id": "modes-create",
+      "fixture": "v2-machine",
+      "script": "modes",
+      "mode": "create",
+      "args": [
+        "r59t-modes-create",
+        "create"
+      ],
+      "file": "rf-modes-r59t-modes-create",
+      "world": "rf-modes-r59t-modes-create",
+      "audit": null,
+      "sha256": "a7fa2bdb3dbf01e42a2af93b7e4ec376090582ca2623ee98e31b8f1b9ae509b1"
+    },
+    {
+      "id": "blockjobs",
+      "fixture": "v2-api",
+      "script": "blockjobs",
+      "mode": "guard",
+      "args": [
+        "r59t-blockjobs",
+        "guard"
+      ],
+      "file": "rf-blockjobs-r59t-blockjobs",
+      "world": "rf-blockjobs-r59t-blockjobs",
+      "audit": null,
+      "sha256": "0410c011b12afad3e591670abfea3dddbbc5855c756c4cfe525e15d1a2e01286"
+    },
+    {
+      "id": "blockjobs-create",
+      "fixture": "v2-machine",
+      "script": "blockjobs",
+      "mode": "create",
+      "args": [
+        "r59t-blockjobs-create",
+        "create"
+      ],
+      "file": "rf-blockjobs-r59t-blockjobs-create",
+      "world": "rf-blockjobs-r59t-blockjobs-create",
+      "audit": null,
+      "sha256": "cd616a8fb9344a50b40aff8edc2889ba2022c74c3266a19cb1121baffb92c667"
+    },
+    {
+      "id": "blockjobs-disabled",
+      "fixture": "v2-noblock",
+      "script": "blockjobs",
+      "mode": "disabled",
+      "args": [
+        "r59t-blockjobs-disabled",
+        "disabled"
+      ],
+      "file": "rf-blockjobs-r59t-blockjobs-disabled",
+      "world": "rf-blockjobs-r59t-blockjobs-disabled",
+      "audit": null,
+      "sha256": "852cd527ac6f7069ad139ea615efe45003e569aa31a21deb4c3b970a602615dc"
+    },
+    {
+      "id": "packets",
+      "fixture": "packet-on",
+      "script": "packets",
+      "mode": "auto",
+      "args": [
+        "r59t-packets",
+        "auto"
+      ],
+      "file": "rf-packets-r59t-packets",
+      "world": "rf-packets-r59t-packets",
+      "audit": null,
+      "sha256": "178104419af6cab709058febef4964c473d20cfad37cc47bb675633e491b6e88"
+    },
+    {
+      "id": "packets-base",
+      "fixture": "packet-base",
+      "script": "packets",
+      "mode": "baseline",
+      "args": [
+        "r59t-packets-base",
+        "baseline"
+      ],
+      "file": "rf-packets-r59t-packets-base",
+      "world": "rf-packets-r59t-packets-base",
+      "audit": null,
+      "sha256": "6f455d2628c2170a4160135d92094582c1fecdb280077dd4dc278a186a592675"
+    },
+    {
+      "id": "packets-guard",
+      "fixture": "packet-guard",
+      "script": "packets",
+      "mode": "guard",
+      "args": [
+        "r59t-packets-guard",
+        "guard"
+      ],
+      "file": "rf-packets-r59t-packets-guard",
+      "world": "rf-packets-r59t-packets-guard",
+      "audit": null,
+      "sha256": "b9217dd0bb025e335d080e24de53b797b33d8d9569c5f1c1d622284d4ef7a633"
+    },
+    {
+      "id": "packets-off",
+      "fixture": "packet-off",
+      "script": "packets",
+      "mode": "disabled",
+      "args": [
+        "r59t-packets-off",
+        "disabled"
+      ],
+      "file": "rf-packets-r59t-packets-off",
+      "world": "rf-packets-r59t-packets-off",
+      "audit": null,
+      "sha256": "4c199d180ede22fa4a810a7cf8b416cdf0ad5e705a54e788164b3aea1e218399"
+    },
+    {
+      "id": "dispatch-4",
+      "fixture": "v2-main",
+      "script": "crossover",
+      "mode": "auto",
+      "args": [
+        "r59t-dispatch-4",
+        "auto",
+        "4",
+        "--dispatch"
+      ],
+      "file": "rf-crossover-r59t-dispatch-4",
+      "world": "rf-crossover-r59t-dispatch-4",
+      "audit": "crossover",
+      "sha256": "54f8243a6d811a91abadf371e8dff8d1d2c3eedeebc718e1d3caa8937e70f4ec"
+    },
+    {
+      "id": "dispatch-2",
+      "fixture": "v2-main",
+      "script": "crossover",
+      "mode": "auto",
+      "args": [
+        "r59t-dispatch-2",
+        "auto",
+        "2",
+        "--dispatch"
+      ],
+      "file": "rf-crossover-r59t-dispatch-2",
+      "world": "rf-crossover-r59t-dispatch-2",
+      "audit": "crossover",
+      "sha256": "6d358fcfb4ee6824aebd498e112b2b504916b871ee75864faafce320ed6c0c38"
+    },
+    {
+      "id": "dispatch-off",
+      "fixture": "v2-main",
+      "script": "crossover",
+      "mode": "disabled",
+      "args": [
+        "r59t-dispatch-off",
+        "disabled",
+        "4",
+        "--dispatch"
+      ],
+      "file": "rf-crossover-r59t-dispatch-off",
+      "world": "rf-crossover-r59t-dispatch-off",
+      "audit": "crossover",
+      "sha256": "c6b20b9c3d57c24ca16c24eee0a2ae97b9285f8301cae5e38d3c7e79a4573c9d"
+    },
+    {
+      "id": "dispatch-guard",
+      "fixture": "v2-api",
+      "script": "crossover",
+      "mode": "guard",
+      "args": [
+        "r59t-dispatch-guard",
+        "guard",
+        "4",
+        "--dispatch"
+      ],
+      "file": "rf-crossover-r59t-dispatch-guard",
+      "world": "rf-crossover-r59t-dispatch-guard",
+      "audit": "crossover",
+      "sha256": "6b101cc55736484095e6ee01de4b42c16ff828609e49559507c4240c61c940bc"
+    },
+    {
+      "id": "packing",
+      "fixture": "v2-main",
+      "script": "packing",
+      "mode": "auto",
+      "args": [
+        "r59t-packing",
+        "auto"
+      ],
+      "file": "rf-packing-r59t-packing",
+      "world": "rf-packing-r59t-packing",
+      "audit": null,
+      "sha256": "96c64d7a0a23023e3fd6ac91e5ccdaad901a03c84b8c3878497a679bedaae40f"
+    },
+    {
+      "id": "arrivals",
+      "fixture": "v2-main",
+      "script": "arrivals",
+      "mode": "auto",
+      "args": [
+        "r59t-arrivals",
+        "auto"
+      ],
+      "file": "rf-arrivals-r59t-arrivals",
+      "world": "rf-arrivals-r59t-arrivals",
+      "audit": null,
+      "sha256": "4d4c2e6f67ea111a90cf4ba257ee2cc5d5f8eb5ad7cbf6f89869650416eb17c8"
+    },
+    {
+      "id": "tick-index",
+      "fixture": "v2-main",
+      "script": "tick-index",
+      "mode": "auto",
+      "args": [
+        "r59t-tick-index",
+        "auto"
+      ],
+      "file": "rf-tickindex-r59t-tick-index",
+      "world": "rf-tickindex-r59t-tick-index",
+      "audit": null,
+      "sha256": "da18831c68ab94576710fb76aca67dcf10bc5acf4cf78daeceab724a8c9710f4"
+    },
+    {
+      "id": "autosave",
+      "fixture": "v2-main",
+      "script": "autosave",
+      "mode": "auto",
+      "args": [
+        "r59t-autosave",
+        "auto"
+      ],
+      "file": "rf-autosave-r59t-autosave",
+      "world": "rf-autosave-r59t-autosave",
+      "audit": null,
+      "sha256": "1fb7080f8b5e4a3757f7a0c10d6cf54113ce212bb5d8dea82bf82ce4d7ba46c3"
+    },
+    {
+      "id": "packing-off",
+      "fixture": "v2-native",
+      "script": "packing",
+      "mode": "disabled",
+      "args": [
+        "r59t-packing-off",
+        "disabled"
+      ],
+      "file": "rf-packing-r59t-packing-off",
+      "world": "rf-packing-r59t-packing-off",
+      "audit": null,
+      "sha256": "b2d9122034cf95dd0b85503eef2ca97b8132913502205fb34794be1ee7d22ef2"
+    },
+    {
+      "id": "arrivals-off",
+      "fixture": "v2-native",
+      "script": "arrivals",
+      "mode": "disabled",
+      "args": [
+        "r59t-arrivals-off",
+        "disabled"
+      ],
+      "file": "rf-arrivals-r59t-arrivals-off",
+      "world": "rf-arrivals-r59t-arrivals-off",
+      "audit": null,
+      "sha256": "729e201c5d2788208708fc82c2f782c79afd6a53253da080b1460195d5991b42"
+    },
+    {
+      "id": "tick-index-off",
+      "fixture": "v2-native",
+      "script": "tick-index",
+      "mode": "disabled",
+      "args": [
+        "r59t-tick-index-off",
+        "disabled"
+      ],
+      "file": "rf-tickindex-r59t-tick-index-off",
+      "world": "rf-tickindex-r59t-tick-index-off",
+      "audit": null,
+      "sha256": "b8180bd09c0c76880d177b94638c88fdf1bf2fb160df11c8e948a21dca86161d"
+    },
+    {
+      "id": "autosave-off",
+      "fixture": "v2-native",
+      "script": "autosave",
+      "mode": "disabled",
+      "args": [
+        "r59t-autosave-off",
+        "disabled"
+      ],
+      "file": "rf-autosave-r59t-autosave-off",
+      "world": "rf-autosave-r59t-autosave-off",
+      "audit": null,
+      "sha256": "afb9a871ad8a04319538a3ecfa117cb305e7a1b662b30d8518dbd894ab0baad7"
+    },
+    {
+      "id": "packing-guard",
+      "fixture": "v2-probe",
+      "script": "packing",
+      "mode": "guard",
+      "args": [
+        "r59t-packing-guard",
+        "guard"
+      ],
+      "file": "rf-packing-r59t-packing-guard",
+      "world": "rf-packing-r59t-packing-guard",
+      "audit": null,
+      "sha256": "6f4cd4758643d089b44ef528cc2d34c1b3c3d8bf310fe7630dc4cdb0733f1a13"
+    },
+    {
+      "id": "arrivals-guard",
+      "fixture": "v2-probe",
+      "script": "arrivals",
+      "mode": "guard",
+      "args": [
+        "r59t-arrivals-guard",
+        "guard"
+      ],
+      "file": "rf-arrivals-r59t-arrivals-guard",
+      "world": "rf-arrivals-r59t-arrivals-guard",
+      "audit": null,
+      "sha256": "bdd63c5ddcf99517eae089dff72ebd4f361fe2f9c5bc852f5c3aa71ba817f9e3"
+    },
+    {
+      "id": "tick-index-guard",
+      "fixture": "v2-probe",
+      "script": "tick-index",
+      "mode": "guard",
+      "args": [
+        "r59t-tick-index-guard",
+        "guard"
+      ],
+      "file": "rf-tickindex-r59t-tick-index-guard",
+      "world": "rf-tickindex-r59t-tick-index-guard",
+      "audit": null,
+      "sha256": "9ebf3cde449916d2f225b7a20324f8d12ced959c7c9ba23195fdb3376e2dd0a0"
+    },
+    {
+      "id": "autosave-guard",
+      "fixture": "v2-probe",
+      "script": "autosave",
+      "mode": "guard",
+      "args": [
+        "r59t-autosave-guard",
+        "guard"
+      ],
+      "file": "rf-autosave-r59t-autosave-guard",
+      "world": "rf-autosave-r59t-autosave-guard",
+      "audit": null,
+      "sha256": "9cb96f20b1e078dc302a23ebe490205a8e77b484ab054a32adacd9666a2d98c7"
+    },
+    {
+      "id": "packing-base",
+      "fixture": "clean",
+      "script": "packing",
+      "mode": "baseline",
+      "args": [
+        "r59t-packing-base",
+        "baseline"
+      ],
+      "file": "rf-packing-r59t-packing-base",
+      "world": "rf-packing-r59t-packing-base",
+      "audit": null,
+      "sha256": "d368f363d5f432ec6323105804994dbcf3eae6bc90f1d2a34edaf6d7b801a5ac"
+    },
+    {
+      "id": "packing-uniform",
+      "fixture": "v2-uniform",
+      "script": "packing",
+      "mode": "uniform",
+      "args": [
+        "r59t-packing-uniform",
+        "uniform"
+      ],
+      "file": "rf-packing-r59t-packing-uniform",
+      "world": "rf-packing-r59t-packing-uniform",
+      "audit": null,
+      "sha256": "66f8a5b2118a306b1fc3163ae5b20e60138b94c3de084e33a579b47f5939bf75"
+    },
+    {
+      "id": "packing-mixed",
+      "fixture": "v2-mixed",
+      "script": "packing",
+      "mode": "mixed",
+      "args": [
+        "r59t-packing-mixed",
+        "mixed"
+      ],
+      "file": "rf-packing-r59t-packing-mixed",
+      "world": "rf-packing-r59t-packing-mixed",
+      "audit": null,
+      "sha256": "5824c7140e124d2f978ed72807eae72139d11c73a55b031f0e0f8861a9d9e43e"
+    },
+    {
+      "id": "cpu",
+      "fixture": "v2-main",
+      "script": "cpu",
+      "mode": "auto",
+      "args": [
+        "r59t-cpu",
+        "auto"
+      ],
+      "file": "rf-cpu-r59t-cpu",
+      "world": "rf-cpu-r59t-cpu",
+      "audit": null,
+      "sha256": "813698a2ce77802b953d67287eeb261567ffd9ce8816626bd30069136c9c0701"
+    },
+    {
+      "id": "cpu-guard",
+      "fixture": "v2-api",
+      "script": "cpu",
+      "mode": "guard",
+      "args": [
+        "r59t-cpu-guard",
+        "guard"
+      ],
+      "file": "rf-cpu-r59t-cpu-guard",
+      "world": "rf-cpu-r59t-cpu-guard",
+      "audit": null,
+      "sha256": "7896a20ae9fac49848445b1d42f138f9ed940b7086599a7942ef787ec3229824"
+    },
+    {
+      "id": "palette",
+      "fixture": "v2-main",
+      "script": "palette",
+      "mode": "auto",
+      "args": [
+        "r59t-palette",
+        "auto"
+      ],
+      "file": "rf-palette-r59t-palette",
+      "world": "rf-palette-r59t-palette",
+      "audit": null,
+      "sha256": "604eb94ace9184650e1573534878a3e489b0f5db58e064fdd434886084d494f5"
+    },
+    {
+      "id": "palette-off",
+      "fixture": "v2-nocount",
+      "script": "palette",
+      "mode": "disabled",
+      "args": [
+        "r59t-palette-off",
+        "disabled"
+      ],
+      "file": "rf-palette-r59t-palette-off",
+      "world": "rf-palette-r59t-palette-off",
+      "audit": null,
+      "sha256": "e88cf89077445bd182841fc0c8168a6344542e5378c4f9ad99e60f6326147d11"
+    },
+    {
+      "id": "heightmaps-off",
+      "fixture": "v2-noheights",
+      "script": "palette",
+      "mode": "auto",
+      "args": [
+        "r59t-heightmaps-off",
+        "auto",
+        "--vanilla-heights"
+      ],
+      "file": "rf-palette-r59t-heightmaps-off",
+      "world": "rf-palette-r59t-heightmaps-off",
+      "audit": null,
+      "sha256": "430df794d6da9cf1b4665ca746a4379006a51b365a5773fb376391e85a86084b"
+    },
+    {
+      "id": "prepared-off",
+      "fixture": "v2-noprepare",
+      "script": "palette",
+      "mode": "auto",
+      "args": [
+        "r59t-prepared-off",
+        "auto",
+        "--no-prepare"
+      ],
+      "file": "rf-palette-r59t-prepared-off",
+      "world": "rf-palette-r59t-prepared-off",
+      "audit": null,
+      "sha256": "531e0d03ad5443d4bf1d5ff7e0c536724b40606e5f0999af4789c0a69d13ee9d"
+    },
+    {
+      "id": "prepared-direct",
+      "fixture": "v2-directread",
+      "script": "palette",
+      "mode": "auto",
+      "args": [
+        "r59t-prepared-direct",
+        "auto",
+        "--direct-read"
+      ],
+      "file": "rf-palette-r59t-prepared-direct",
+      "world": "rf-palette-r59t-prepared-direct",
+      "audit": null,
+      "sha256": "3df2f3502126d1542f01e0934d0b08c6d46ff9bb6db69e68215f41caf2a2af31"
+    },
+    {
+      "id": "palette-guard",
+      "fixture": "v2-api",
+      "script": "palette",
+      "mode": "guard",
+      "args": [
+        "r59t-palette-guard",
+        "guard"
+      ],
+      "file": "rf-palette-r59t-palette-guard",
+      "world": "rf-palette-r59t-palette-guard",
+      "audit": null,
+      "sha256": "eb53cf9d1130bde6bfc92b0d3115157a3e6c13fab4325a8397d7290b35f6ca3b"
+    },
+    {
+      "id": "palette-base",
+      "fixture": "clean",
+      "script": "palette",
+      "mode": "baseline",
+      "args": [
+        "r59t-palette-base",
+        "baseline"
+      ],
+      "file": "rf-palette-r59t-palette-base",
+      "world": "rf-palette-r59t-palette-base",
+      "audit": null,
+      "sha256": "e0b8fd7d2587e218e8f40c82043043f886b746f13321e6cf3cc345247a8bf0df"
+    },
+    {
+      "id": "drybox",
+      "fixture": "v2-main",
+      "script": "drybox",
+      "mode": "auto",
+      "args": [
+        "r59t-drybox",
+        "auto"
+      ],
+      "file": "rf-drybox-r59t-drybox",
+      "world": "rf-drybox-r59t-drybox",
+      "audit": null,
+      "sha256": "e44819816534ade56d95c7d5565b9ed173a0100dec15fefa2de6f8b832184269"
+    },
+    {
+      "id": "drybox-off",
+      "fixture": "v2-nodry",
+      "script": "drybox",
+      "mode": "disabled",
+      "args": [
+        "r59t-drybox-off",
+        "disabled"
+      ],
+      "file": "rf-drybox-r59t-drybox-off",
+      "world": "rf-drybox-r59t-drybox-off",
+      "audit": null,
+      "sha256": "677020170c32be37409fa1e46b2a529e6d1700d30c1e9acec6c6703628b73f5a"
+    },
+    {
+      "id": "drybox-guard",
+      "fixture": "v2-api",
+      "script": "drybox",
+      "mode": "guard",
+      "args": [
+        "r59t-drybox-guard",
+        "guard"
+      ],
+      "file": "rf-drybox-r59t-drybox-guard",
+      "world": "rf-drybox-r59t-drybox-guard",
+      "audit": null,
+      "sha256": "a53c1fb28b68cb2a08e6c737b6a13e48e9897b9c26f4109a324d8610e616e636"
+    },
+    {
+      "id": "drybox-base",
+      "fixture": "clean",
+      "script": "drybox",
+      "mode": "baseline",
+      "args": [
+        "r59t-drybox-base",
+        "baseline"
+      ],
+      "file": "rf-drybox-r59t-drybox-base",
+      "world": "rf-drybox-r59t-drybox-base",
+      "audit": null,
+      "sha256": "364f4b6453cff22a71fb5e2ebf2772d6d7bac6245ea466015230a08ec426c8fe"
+    },
+    {
+      "id": "borders",
+      "fixture": "v2-main",
+      "script": "borders",
+      "mode": "auto",
+      "args": [
+        "r59t-borders",
+        "auto"
+      ],
+      "file": "rf-borders-r59t-borders",
+      "world": "rf-borders-r59t-borders",
+      "audit": null,
+      "sha256": "b3d04a15279f05b4d68c66b97e981369c33bb94dacc991a44280b161cbb36d2d"
+    },
+    {
+      "id": "borders-off",
+      "fixture": "v2-noborder",
+      "script": "borders",
+      "mode": "disabled",
+      "args": [
+        "r59t-borders-off",
+        "disabled"
+      ],
+      "file": "rf-borders-r59t-borders-off",
+      "world": "rf-borders-r59t-borders-off",
+      "audit": null,
+      "sha256": "30bec0a3ca1c3cf45cbf4a62127c8a9b0e7c678847a75c4c758cc2592e913f97"
+    },
+    {
+      "id": "borders-guard",
+      "fixture": "v2-api",
+      "script": "borders",
+      "mode": "guard",
+      "args": [
+        "r59t-borders-guard",
+        "guard"
+      ],
+      "file": "rf-borders-r59t-borders-guard",
+      "world": "rf-borders-r59t-borders-guard",
+      "audit": null,
+      "sha256": "93c32caa5ec15229f5fe1d39cd9a2bcd18dec01cdcdb1fee92064552bb7306c9"
+    },
+    {
+      "id": "borders-base",
+      "fixture": "clean",
+      "script": "borders",
+      "mode": "baseline",
+      "args": [
+        "r59t-borders-base",
+        "baseline"
+      ],
+      "file": "rf-borders-r59t-borders-base",
+      "world": "rf-borders-r59t-borders-base",
+      "audit": null,
+      "sha256": "654b17049e0221c61d3af9605e2846c9af4e5b51965e867591e61f872f288ca3"
+    },
+    {
+      "id": "sweep",
+      "fixture": "v2-main",
+      "script": "sweep",
+      "mode": "auto",
+      "args": [
+        "r59t-sweep",
+        "auto"
+      ],
+      "file": "rf-sweep-r59t-sweep",
+      "world": "rf-sweep-r59t-sweep",
+      "audit": null,
+      "sha256": "b5212694d7b6a81dd131470b94cad9163ccaab52cae9015109e574f99e6b5682"
+    },
+    {
+      "id": "sweep-off",
+      "fixture": "v2-nosweep",
+      "script": "sweep",
+      "mode": "disabled",
+      "args": [
+        "r59t-sweep-off",
+        "disabled"
+      ],
+      "file": "rf-sweep-r59t-sweep-off",
+      "world": "rf-sweep-r59t-sweep-off",
+      "audit": null,
+      "sha256": "227683238a70110c80b464dade2510fac991e30a9589cf174d39e1894be6a060"
+    },
+    {
+      "id": "sweep-guard",
+      "fixture": "v2-api",
+      "script": "sweep",
+      "mode": "guard",
+      "args": [
+        "r59t-sweep-guard",
+        "guard"
+      ],
+      "file": "rf-sweep-r59t-sweep-guard",
+      "world": "rf-sweep-r59t-sweep-guard",
+      "audit": null,
+      "sha256": "6c74a0b4600cfd7e238e361993e0aa4d1f1a895b13e66e3dac4c9bd176633ba7"
+    },
+    {
+      "id": "sweep-base",
+      "fixture": "clean",
+      "script": "sweep",
+      "mode": "baseline",
+      "args": [
+        "r59t-sweep-base",
+        "baseline"
+      ],
+      "file": "rf-sweep-r59t-sweep-base",
+      "world": "rf-sweep-r59t-sweep-base",
+      "audit": null,
+      "sha256": "9e9c615e99656bb5c64f58d39387a44002cc32643a0d3838a102db85bd4dc0b8"
+    },
+    {
+      "id": "watch",
+      "fixture": "v2-main",
+      "script": "watch",
+      "mode": "auto",
+      "args": [
+        "r59t-watch",
+        "auto"
+      ],
+      "file": "rf-watch-r59t-watch",
+      "world": "rf-watch-r59t-watch",
+      "audit": null,
+      "sha256": "5b34481c0f5471e2e138fb7e7b1db37c1d0e4b465308aead70bfc0b3245fbbb0"
+    },
+    {
+      "id": "watch-off",
+      "fixture": "v2-nodelta",
+      "script": "watch",
+      "mode": "disabled",
+      "args": [
+        "r59t-watch-off",
+        "disabled"
+      ],
+      "file": "rf-watch-r59t-watch-off",
+      "world": "rf-watch-r59t-watch-off",
+      "audit": null,
+      "sha256": "dd7c00686ce000abf65e1141e2bfc060a14409cb66afe3b6a9c1f760de7bad86"
+    },
+    {
+      "id": "watch-guard",
+      "fixture": "v2-api",
+      "script": "watch",
+      "mode": "guard",
+      "args": [
+        "r59t-watch-guard",
+        "guard"
+      ],
+      "file": "rf-watch-r59t-watch-guard",
+      "world": "rf-watch-r59t-watch-guard",
+      "audit": null,
+      "sha256": "ef23019de219d58666896946b40ef26d1b563195cd866822f716461132e9ec79"
+    },
+    {
+      "id": "watch-base",
+      "fixture": "clean",
+      "script": "watch",
+      "mode": "baseline",
+      "args": [
+        "r59t-watch-base",
+        "baseline"
+      ],
+      "file": "rf-watch-r59t-watch-base",
+      "world": "rf-watch-r59t-watch-base",
+      "audit": null,
+      "sha256": "1ca0da40ef8574f027832ceeaf4333ffcc5f488b0805a44b25c5ca87c47f41cd"
+    },
+    {
+      "id": "support",
+      "fixture": "v2-main",
+      "script": "support",
+      "mode": "auto",
+      "args": [
+        "r59t-support",
+        "auto"
+      ],
+      "file": "rf-support-r59t-support",
+      "world": "rf-support-r59t-support",
+      "audit": null,
+      "sha256": "8989ff3c9c78ff2807b43bd8ab6f807f98d705af1ae6086863aa3253d8f61c1a"
+    },
+    {
+      "id": "support-off",
+      "fixture": "v2-nosupport",
+      "script": "support",
+      "mode": "disabled",
+      "args": [
+        "r59t-support-off",
+        "disabled"
+      ],
+      "file": "rf-support-r59t-support-off",
+      "world": "rf-support-r59t-support-off",
+      "audit": null,
+      "sha256": "54eef80c3273cbabc89a0b3e35aa15efd81efbf7f9ede4590168b5b6acb78feb"
+    },
+    {
+      "id": "support-guard",
+      "fixture": "v2-api",
+      "script": "support",
+      "mode": "guard",
+      "args": [
+        "r59t-support-guard",
+        "guard"
+      ],
+      "file": "rf-support-r59t-support-guard",
+      "world": "rf-support-r59t-support-guard",
+      "audit": null,
+      "sha256": "2fde948c75e976ee7196eeef4003659d13325e7b58e60d369452dfc338f46259"
+    },
+    {
+      "id": "support-base",
+      "fixture": "clean",
+      "script": "support",
+      "mode": "baseline",
+      "args": [
+        "r59t-support-base",
+        "baseline"
+      ],
+      "file": "rf-support-r59t-support-base",
+      "world": "rf-support-r59t-support-base",
+      "audit": null,
+      "sha256": "c08f3e091a5dedb67c400f8cf37c879b516e6a5f1949954be205d234c83e0900"
+    },
+    {
+      "id": "fluids",
+      "fixture": "v2-main",
+      "script": "fluids",
+      "mode": "auto",
+      "args": [
+        "r59t-fluids",
+        "auto"
+      ],
+      "file": "rf-fluids-r59t-fluids",
+      "world": "rf-fluids-r59t-fluids",
+      "audit": null,
+      "sha256": "2995b47cbbe2d39a879b30e3064c074badbbd74ff8a9fd607230ca20de9e767f"
+    },
+    {
+      "id": "fluids-off",
+      "fixture": "v2-nofluid",
+      "script": "fluids",
+      "mode": "disabled",
+      "args": [
+        "r59t-fluids-off",
+        "disabled"
+      ],
+      "file": "rf-fluids-r59t-fluids-off",
+      "world": "rf-fluids-r59t-fluids-off",
+      "audit": null,
+      "sha256": "e6b78f3fc4f80eb2ffca38ecba772fc01719ee384ce512aaab22777b60d1313d"
+    },
+    {
+      "id": "fluids-guard",
+      "fixture": "v2-api",
+      "script": "fluids",
+      "mode": "guard",
+      "args": [
+        "r59t-fluids-guard",
+        "guard"
+      ],
+      "file": "rf-fluids-r59t-fluids-guard",
+      "world": "rf-fluids-r59t-fluids-guard",
+      "audit": null,
+      "sha256": "0afeb40553b3b94fcb51aa45d47e0823b9a3c58473f6680d93b82d2741e8966e"
+    },
+    {
+      "id": "fluids-base",
+      "fixture": "clean",
+      "script": "fluids",
+      "mode": "baseline",
+      "args": [
+        "r59t-fluids-base",
+        "baseline"
+      ],
+      "file": "rf-fluids-r59t-fluids-base",
+      "world": "rf-fluids-r59t-fluids-base",
+      "audit": null,
+      "sha256": "729c160009851f17430bd438dc8fbf99918bee9ef2ebde026013fc7a08b696ee"
+    },
+    {
+      "id": "walkers",
+      "fixture": "v2-main",
+      "script": "walkers",
+      "mode": "auto",
+      "args": [
+        "r59t-walkers",
+        "auto"
+      ],
+      "file": "rf-walkers-r59t-walkers",
+      "world": "rf-walkers-r59t-walkers",
+      "audit": null,
+      "sha256": "799df4bfd4377c65cfb929391027794aa1348eeb59014458644cf88690591c70"
+    },
+    {
+      "id": "walkers-off",
+      "fixture": "v2-nowalk",
+      "script": "walkers",
+      "mode": "disabled",
+      "args": [
+        "r59t-walkers-off",
+        "disabled"
+      ],
+      "file": "rf-walkers-r59t-walkers-off",
+      "world": "rf-walkers-r59t-walkers-off",
+      "audit": null,
+      "sha256": "1cc433f85e79191343338d7001ea735069c7f5bc8475a737d7b80a63d986f8b9"
+    },
+    {
+      "id": "walkers-guard",
+      "fixture": "v2-api",
+      "script": "walkers",
+      "mode": "guard",
+      "args": [
+        "r59t-walkers-guard",
+        "guard"
+      ],
+      "file": "rf-walkers-r59t-walkers-guard",
+      "world": "rf-walkers-r59t-walkers-guard",
+      "audit": null,
+      "sha256": "5e97c1436c966c5f11ff0c02edaed120c27e241fd1446aceee6c67025141219c"
+    },
+    {
+      "id": "walkers-base",
+      "fixture": "clean",
+      "script": "walkers",
+      "mode": "baseline",
+      "args": [
+        "r59t-walkers-base",
+        "baseline"
+      ],
+      "file": "rf-walkers-r59t-walkers-base",
+      "world": "rf-walkers-r59t-walkers-base",
+      "audit": null,
+      "sha256": "6632da6fcd775884f4c6e1baccf4b1922cd70cad149df37489d9b754e308a83d"
+    },
+    {
+      "id": "spawning",
+      "fixture": "v2-main",
+      "script": "spawning",
+      "mode": "auto",
+      "args": [
+        "r59t-spawning",
+        "auto"
+      ],
+      "file": "rf-spawning-r59t-spawning",
+      "world": "rf-spawning-r59t-spawning",
+      "audit": null,
+      "sha256": "371de95ad55dce86ff22ca8c664c105b85fb0b5b5c81ad2ad17076e82b38a8e2"
+    },
+    {
+      "id": "spawning-off",
+      "fixture": "v2-nospawn",
+      "script": "spawning",
+      "mode": "disabled",
+      "args": [
+        "r59t-spawning-off",
+        "disabled"
+      ],
+      "file": "rf-spawning-r59t-spawning-off",
+      "world": "rf-spawning-r59t-spawning-off",
+      "audit": null,
+      "sha256": "9ec77a958e78611049d0f9fd7fbed0982f0e073dbd6a62a7d2a8521290644151"
+    },
+    {
+      "id": "spawning-guard",
+      "fixture": "v2-api",
+      "script": "spawning",
+      "mode": "guard",
+      "args": [
+        "r59t-spawning-guard",
+        "guard"
+      ],
+      "file": "rf-spawning-r59t-spawning-guard",
+      "world": "rf-spawning-r59t-spawning-guard",
+      "audit": null,
+      "sha256": "ab8d94c6f9a768d9817cca509431063020109e267fb5b0aac1638fcb786efe4c"
+    },
+    {
+      "id": "caps",
+      "fixture": "v2-main",
+      "script": "spawning",
+      "mode": "auto",
+      "args": [
+        "r59t-caps",
+        "auto",
+        "--caps"
+      ],
+      "file": "rf-spawning-r59t-caps",
+      "world": "rf-spawning-r59t-caps",
+      "audit": null,
+      "sha256": "22e606fd8f748413b582f1dc809d7ac30f7ab164e693d3ddafde301e40a29e58"
+    },
+    {
+      "id": "caps-serial",
+      "fixture": "v2-capsserial",
+      "script": "spawning",
+      "mode": "auto",
+      "args": [
+        "r59t-caps-serial",
+        "auto",
+        "--caps",
+        "--serial"
+      ],
+      "file": "rf-spawning-r59t-caps-serial",
+      "world": "rf-spawning-r59t-caps-serial",
+      "audit": null,
+      "sha256": "e445d745915f1715b317ec7104852274bdfd04082d11c7d6cf79b16cd0729cb4"
+    },
+    {
+      "id": "tables-off",
+      "fixture": "v2-notables",
+      "script": "spawning",
+      "mode": "auto",
+      "args": [
+        "r59t-tables-off",
+        "auto",
+        "--caps",
+        "--no-tables"
+      ],
+      "file": "rf-spawning-r59t-tables-off",
+      "world": "rf-spawning-r59t-tables-off",
+      "audit": null,
+      "sha256": "df408ef0c86a80c3af86460b35a97fcc16f4fa3e23eef7ec0f7b51f2249d45e0"
+    },
+    {
+      "id": "caps-off",
+      "fixture": "v2-nocap",
+      "script": "spawning",
+      "mode": "disabled",
+      "args": [
+        "r59t-caps-off",
+        "disabled",
+        "--caps"
+      ],
+      "file": "rf-spawning-r59t-caps-off",
+      "world": "rf-spawning-r59t-caps-off",
+      "audit": null,
+      "sha256": "ed2c009bd7e2495a52d8fbe5059deb8f6840925d8024c871373fff8acdd4d744"
+    },
+    {
+      "id": "caps-guard",
+      "fixture": "v2-api",
+      "script": "spawning",
+      "mode": "guard",
+      "args": [
+        "r59t-caps-guard",
+        "guard",
+        "--caps"
+      ],
+      "file": "rf-spawning-r59t-caps-guard",
+      "world": "rf-spawning-r59t-caps-guard",
+      "audit": null,
+      "sha256": "d94359deeb5cd6c4f1913247cecd3b5ae1321c589991aebd10761c026c746c4d"
+    },
+    {
+      "id": "viewers",
+      "fixture": "v2-main",
+      "script": "viewers",
+      "mode": "auto",
+      "args": [
+        "r59t-viewers",
+        "auto"
+      ],
+      "file": "rf-viewers-r59t-viewers",
+      "world": "rf-viewers-r59t-viewers",
+      "audit": null,
+      "sha256": "5bdb3bf36733ba5c496d9eb0ba6c2747edfbc5e228d3baffb2048b75daafdf72"
+    },
+    {
+      "id": "viewers-off",
+      "fixture": "v2-noview",
+      "script": "viewers",
+      "mode": "disabled",
+      "args": [
+        "r59t-viewers-off",
+        "disabled"
+      ],
+      "file": "rf-viewers-r59t-viewers-off",
+      "world": "rf-viewers-r59t-viewers-off",
+      "audit": null,
+      "sha256": "19392340583faae037e06e06c02c9e67a0fd7b504b9cb85d85ae419a9628ac03"
+    },
+    {
+      "id": "viewers-base",
+      "fixture": "clean",
+      "script": "viewers",
+      "mode": "baseline",
+      "args": [
+        "r59t-viewers-base",
+        "baseline"
+      ],
+      "file": "rf-viewers-r59t-viewers-base",
+      "world": "rf-viewers-r59t-viewers-base",
+      "audit": null,
+      "sha256": "6be28d075a26d99a34657ba9afe7c60451cb597e4f9015ba6863b624962eb86a"
+    },
+    {
+      "id": "viewers-guard",
+      "fixture": "v2-api",
+      "script": "viewers",
+      "mode": "guard",
+      "args": [
+        "r59t-viewers-guard",
+        "guard"
+      ],
+      "file": "rf-viewers-r59t-viewers-guard",
+      "world": "rf-viewers-r59t-viewers-guard",
+      "audit": null,
+      "sha256": "70f9a67783175f130fde27b75eca3566ac6e8ad4accf7dd1788cce0e5ab7e7b5"
+    },
+    {
+      "id": "steps",
+      "fixture": "v2-probe",
+      "script": "steps",
+      "mode": "probe",
+      "args": [
+        "r59t2-steps",
+        "probe"
+      ],
+      "file": "rf-steps-r59t2-steps",
+      "world": "rf-steps-r59t2-steps",
+      "audit": null,
+      "sha256": "94bc8c6a6a86ea85d39d4877c6d910bf4fa0a872b77476fb67b224dc38344084"
+    },
+    {
+      "id": "steps-guard",
+      "fixture": "v2-api",
+      "script": "steps",
+      "mode": "guard",
+      "args": [
+        "r59t2-steps-guard",
+        "guard"
+      ],
+      "file": "rf-steps-r59t2-steps-guard",
+      "world": "rf-steps-r59t2-steps-guard",
+      "audit": null,
+      "sha256": "641bf6dfa8fa74945949b86f98c58c75b45c5957165ba78e9db2b6c3ca757fc4"
+    },
+    {
+      "id": "steps-immediate",
+      "fixture": "v2-immediate",
+      "script": "steps",
+      "mode": "probe",
+      "args": [
+        "r59t2-steps-immediate",
+        "probe",
+        "--immediate"
+      ],
+      "file": "rf-steps-r59t2-steps-immediate",
+      "world": "rf-steps-r59t2-steps-immediate",
+      "audit": null,
+      "sha256": "30805c63f19307e64137642cff95665631be11614b53c5a4473f2740213f4c8b"
+    },
+    {
+      "id": "pages",
+      "fixture": "v2-main",
+      "script": "pages",
+      "mode": "auto",
+      "args": [
+        "r59t-pages",
+        "auto"
+      ],
+      "file": "rf-pages-r59t-pages",
+      "world": "rf-pages-r59t-pages",
+      "audit": null,
+      "sha256": "5ecabb7e9b2e1f9b38b5ec983cf6c834c998c8f320e16e365fc7f2bc785aa080"
+    },
+    {
+      "id": "pages-pressure",
+      "fixture": "v2-main",
+      "script": "pages",
+      "mode": "auto",
+      "args": [
+        "r59t-pages-pressure",
+        "auto",
+        "--pressure"
+      ],
+      "file": "rf-pages-r59t-pages-pressure",
+      "world": "rf-pages-r59t-pages-pressure",
+      "audit": null,
+      "sha256": "631ad207c21c0e6823037dac2bbd7ec9c3f056c3050d6a16cf83f4aeb84ea82b"
+    },
+    {
+      "id": "pages-expanded",
+      "fixture": "v2-pagebig",
+      "script": "pages",
+      "mode": "auto",
+      "args": [
+        "r59t-pages-expanded",
+        "auto",
+        "--pressure",
+        "--expanded"
+      ],
+      "file": "rf-pages-r59t-pages-expanded",
+      "world": "rf-pages-r59t-pages-expanded",
+      "audit": null,
+      "sha256": "ec8904c7c3ad2efbfd30dbf20b2062a118b40582a25fe535daf2e0e8643d9838"
+    },
+    {
+      "id": "pages-fifo",
+      "fixture": "v2-pagefifo",
+      "script": "pages",
+      "mode": "auto",
+      "args": [
+        "r59t-pages-fifo",
+        "auto",
+        "--pressure",
+        "--fifo"
+      ],
+      "file": "rf-pages-r59t-pages-fifo",
+      "world": "rf-pages-r59t-pages-fifo",
+      "audit": null,
+      "sha256": "2ce70831a15c7c6190b7620f77914e6e9c938110e3c9dcc7804faf9ef41362b9"
+    },
+    {
+      "id": "pages-off",
+      "fixture": "v2-nopage",
+      "script": "pages",
+      "mode": "disabled",
+      "args": [
+        "r59t-pages-off",
+        "disabled"
+      ],
+      "file": "rf-pages-r59t-pages-off",
+      "world": "rf-pages-r59t-pages-off",
+      "audit": null,
+      "sha256": "d7241601dd7eceb9e3da424db7ba9f1669f7f01b28d649a1188adc55c15ec4d2"
+    },
+    {
+      "id": "pages-base",
+      "fixture": "clean",
+      "script": "pages",
+      "mode": "baseline",
+      "args": [
+        "r59t-pages-base",
+        "baseline"
+      ],
+      "file": "rf-pages-r59t-pages-base",
+      "world": "rf-pages-r59t-pages-base",
+      "audit": null,
+      "sha256": "7669f02c3efbda88e4262c54397db494a9e9191f7c80f281b2bf2978a40bf899"
+    },
+    {
+      "id": "pages-guard",
+      "fixture": "v2-create",
+      "script": "pages",
+      "mode": "guard",
+      "args": [
+        "r59t-pages-guard",
+        "guard"
+      ],
+      "file": "rf-pages-r59t-pages-guard",
+      "world": "rf-pages-r59t-pages-guard",
+      "audit": null,
+      "sha256": "07868f16073354698eeade9ef937c9079981adeea6bbec8b9cc5cae311b3bb94"
+    },
+    {
+      "id": "sections",
+      "fixture": "v2-main",
+      "script": "sections",
+      "mode": "auto",
+      "args": [
+        "r59t-sections",
+        "auto"
+      ],
+      "file": "rf-sections-r59t-sections",
+      "world": "rf-sections-r59t-sections",
+      "audit": null,
+      "sha256": "74d89e5b84f6a6e1734f5c337ba08a3fd34334cde4add2742496d94545e66820"
+    },
+    {
+      "id": "sections-base",
+      "fixture": "clean",
+      "script": "sections",
+      "mode": "baseline",
+      "args": [
+        "r59t-sections-base",
+        "baseline"
+      ],
+      "file": "rf-sections-r59t-sections-base",
+      "world": "rf-sections-r59t-sections-base",
+      "audit": null,
+      "sha256": "d5675d1d1ae1725efd331f0cc9f94bf9d926b73bb8b9526a6f380b5a88caf7bb"
+    },
+    {
+      "id": "sections-guard",
+      "fixture": "v2-api",
+      "script": "sections",
+      "mode": "guard",
+      "args": [
+        "r59t-sections-guard",
+        "guard"
+      ],
+      "file": "rf-sections-r59t-sections-guard",
+      "world": "rf-sections-r59t-sections-guard",
+      "audit": null,
+      "sha256": "e7ef965d8142ce50a471e75cf167e5ee6cf89ff69ceff3071d5199c1b1a52107"
+    },
+    {
+      "id": "sections-off",
+      "fixture": "v2-nosections",
+      "script": "sections",
+      "mode": "disabled",
+      "args": [
+        "r59t-sections-off",
+        "disabled"
+      ],
+      "file": "rf-sections-r59t-sections-off",
+      "world": "rf-sections-r59t-sections-off",
+      "audit": null,
+      "sha256": "9a87758a60bbd2244dbeda84843f0fcaa86cee93444a697b48e6c39daa01acb8"
+    },
+    {
+      "id": "goals",
+      "fixture": "v2-main",
+      "script": "goals",
+      "mode": "auto",
+      "args": [
+        "r59t-goals",
+        "auto"
+      ],
+      "file": "rf-goals-r59t-goals",
+      "world": "rf-goals-r59t-goals",
+      "audit": null,
+      "sha256": "82e8ceec1a35b18d26757287fc1a3bec52ebc6817a6ddfbc6e6a70cb8da828f5"
+    },
+    {
+      "id": "goals-guard",
+      "fixture": "v2-api",
+      "script": "goals",
+      "mode": "guard",
+      "args": [
+        "r59t-goals-guard",
+        "guard"
+      ],
+      "file": "rf-goals-r59t-goals-guard",
+      "world": "rf-goals-r59t-goals-guard",
+      "audit": null,
+      "sha256": "8512015788ae93fdaacb5484c98a1065a43784e7973f91100125fe5f5556c0b3"
+    },
+    {
+      "id": "goals-base",
+      "fixture": "clean",
+      "script": "goals",
+      "mode": "baseline",
+      "args": [
+        "r59t-goals-base",
+        "baseline"
+      ],
+      "file": "rf-goals-r59t-goals-base",
+      "world": "rf-goals-r59t-goals-base",
+      "audit": null,
+      "sha256": "7e2e7792ba194644bd715d1877eeee910798764424cc424a9a6ec70c4ccdbf40"
+    },
+    {
+      "id": "utility",
+      "fixture": "v2-utility",
+      "script": "compatibility",
+      "mode": "utility",
+      "args": [
+        "r59t-utility",
+        "utility"
+      ],
+      "file": "rf-features-r59t-utility",
+      "world": "rf-features-r59t-utility",
+      "audit": null,
+      "sha256": "72e8a282b89ddd4804c0935180ed2e25144cdb489ec7f33444bf7f23d7f2eb36"
+    },
+    {
+      "id": "strict-three",
+      "fixture": "v2-strict",
+      "script": "compatibility",
+      "mode": "utility-strict",
+      "args": [
+        "r59t-strict-three",
+        "utility-strict"
+      ],
+      "file": "rf-features-r59t-strict-three",
+      "world": "rf-features-r59t-strict-three",
+      "audit": null,
+      "sha256": "b507ef7a67d960b2a9cd28cbaddb0b1f6400da02c5f9b43889db9308df1d56d4"
+    },
+    {
+      "id": "additional",
+      "fixture": "v2-extra",
+      "script": "compatibility",
+      "mode": "utility-extra",
+      "args": [
+        "r59t-additional",
+        "utility-extra"
+      ],
+      "file": "rf-features-r59t-additional",
+      "world": "rf-features-r59t-additional",
+      "audit": null,
+      "sha256": "fb70cefe9c7f5be088f29f15197ba86fd2e90ae381bd82c604551e652266b144"
+    },
+    {
+      "id": "feature-only",
+      "fixture": "v2-scope",
+      "script": "compatibility",
+      "mode": "scoped",
+      "args": [
+        "r59t-feature-only",
+        "scoped"
+      ],
+      "file": "rf-features-r59t-feature-only",
+      "world": "rf-features-r59t-feature-only",
+      "audit": null,
+      "sha256": "a9c854318d1a12781e9b1a747a1f2faab5aad05ff27794f1a8f01d93c0b6d37b"
+    },
+    {
+      "id": "serial",
+      "fixture": "v2-api",
+      "script": "live",
+      "mode": "guard",
+      "args": [
+        "r59t-serial",
+        "guard"
+      ],
+      "file": "rf-live-r59t-serial",
+      "world": "rf-live-r59t-serial",
+      "audit": "live",
+      "sha256": "37dc9bf48676f80267db18c8e89c8a8948b6d727ceaf9f56f10a6d9e11e925c3"
+    },
+    {
+      "id": "isolate",
+      "fixture": "v2-probe",
+      "script": "isolation",
+      "mode": "probe",
+      "args": [
+        "r59t-isolate"
+      ],
+      "file": "rf-isolation-r59t-isolate",
+      "world": "rf-isolation-r59t-isolate",
+      "audit": "isolation",
+      "sha256": "2b63fafd422aefc17c6ea77ef97be76a4be25bfa68133a05d9ccc889ef1b2dc6"
+    },
+    {
+      "id": "cook",
+      "fixture": "v2-probe",
+      "script": "furnaces",
+      "mode": "probe",
+      "args": [
+        "r59t-cook"
+      ],
+      "file": "rf-furnaces-r59t-cook",
+      "world": "rf-furnaces-r59t-cook",
+      "audit": null,
+      "sha256": "bfcf55759d9c2debe8f1d8b97e69d3ebd50642fae7e47616b9979b7027d4b7a1"
+    },
+    {
+      "id": "physics",
+      "fixture": "v2-probe",
+      "script": "physics",
+      "mode": "probe",
+      "args": [
+        "r59t-physics",
+        "probe"
+      ],
+      "file": "rf-physics-r59t-physics",
+      "world": "rf-physics-r59t-physics",
+      "audit": null,
+      "sha256": "b28bae8af720bb0fbf8ae7c8072d43595713129ef30740047382c0dd6a6ce7c6"
+    },
+    {
+      "id": "physics-guard",
+      "fixture": "v2-api",
+      "script": "physics",
+      "mode": "guard",
+      "args": [
+        "r59t-physics-guard",
+        "guard"
+      ],
+      "file": "rf-physics-r59t-physics-guard",
+      "world": "rf-physics-r59t-physics-guard",
+      "audit": null,
+      "sha256": "94c7f2a619ea3c0b3cba715b671bbcc15d1f47fe28b85297428d7da0a9f96966"
+    },
+    {
+      "id": "plants",
+      "fixture": "v2-probe",
+      "script": "plants",
+      "mode": "probe",
+      "args": [
+        "r59t-plants",
+        "probe"
+      ],
+      "file": "rf-plants-r59t-plants",
+      "world": "rf-plants-r59t-plants",
+      "audit": null,
+      "sha256": "4e6d302ca3442a468d37b7dce88d88d41369beecf9b51800f36ae7aed619de0c"
+    },
+    {
+      "id": "plants-guard",
+      "fixture": "v2-api",
+      "script": "plants",
+      "mode": "guard",
+      "args": [
+        "r59t-plants-guard",
+        "guard"
+      ],
+      "file": "rf-plants-r59t-plants-guard",
+      "world": "rf-plants-r59t-plants-guard",
+      "audit": null,
+      "sha256": "4971f0b3b4e01cb6763aebe32ec9caa3193754cddc57bdd25fdd119ddbad5707"
+    },
+    {
+      "id": "hoppers",
+      "fixture": "v2-probe",
+      "script": "hoppers",
+      "mode": "probe",
+      "args": [
+        "r59t-hoppers",
+        "probe"
+      ],
+      "file": "rf-hoppers-r59t-hoppers",
+      "world": "rf-hoppers-r59t-hoppers",
+      "audit": null,
+      "sha256": "e489f5e4633e3b1bb283402973b06648f1cd69b7e04dd9faaae8cc4e425354ef"
+    },
+    {
+      "id": "hoppers-guard",
+      "fixture": "v2-api",
+      "script": "hoppers",
+      "mode": "guard",
+      "args": [
+        "r59t-hoppers-guard",
+        "guard"
+      ],
+      "file": "rf-hoppers-r59t-hoppers-guard",
+      "world": "rf-hoppers-r59t-hoppers-guard",
+      "audit": null,
+      "sha256": "77a1732a2880707d38001e4f04a02f4ce9b7a71625879f99d78c023f6137b2fd"
+    },
+    {
+      "id": "circuits",
+      "fixture": "v2-probe",
+      "script": "circuits",
+      "mode": "probe",
+      "args": [
+        "r59t-circuits",
+        "probe"
+      ],
+      "file": "rf-circuits-r59t-circuits",
+      "world": "rf-circuits-r59t-circuits",
+      "audit": null,
+      "sha256": "1963a6181e2fcfea3f3fc7b5d18f4e35708381e66e12ac8a21af0dcb89ce48b6"
+    },
+    {
+      "id": "circuits-guard",
+      "fixture": "v2-api",
+      "script": "circuits",
+      "mode": "guard",
+      "args": [
+        "r59t-circuits-guard",
+        "guard"
+      ],
+      "file": "rf-circuits-r59t-circuits-guard",
+      "world": "rf-circuits-r59t-circuits-guard",
+      "audit": null,
+      "sha256": "4a0c2d2e7484792099df50a9237671098267cc055c893efd3fd91182af7d9565"
+    },
+    {
+      "id": "village",
+      "fixture": "v2-probe",
+      "script": "village",
+      "mode": "probe",
+      "args": [
+        "r59t-village",
+        "probe"
+      ],
+      "file": "rf-village-r59t-village",
+      "world": "rf-village-r59t-village",
+      "audit": null,
+      "sha256": "2d8decb25ba194044053bd16f76cec7013fe726520026e45fe1430bd572cf3d3"
+    },
+    {
+      "id": "village-guard",
+      "fixture": "v2-api",
+      "script": "village",
+      "mode": "guard",
+      "args": [
+        "r59t-village-guard",
+        "guard"
+      ],
+      "file": "rf-village-r59t-village-guard",
+      "world": "rf-village-r59t-village-guard",
+      "audit": null,
+      "sha256": "7d79c4d8fa9c68efb0ade259a8d91a57a8c019fafe52ae8d4e32bc0bba41ea64"
+    },
+    {
+      "id": "auto",
+      "fixture": "v2-main",
+      "script": "verify",
+      "mode": "auto",
+      "args": [
+        "auto",
+        "r59t-auto",
+        "--chunks"
+      ],
+      "file": "auto-r59t-auto",
+      "world": "rf-verify-r59t-auto",
+      "audit": "remote",
+      "sha256": "4acd9a114bf6913d00e1fd2a37c52229844d73690de682a6cdd19e1f4067fbed"
+    },
+    {
+      "id": "baseline",
+      "fixture": "clean",
+      "script": "verify",
+      "mode": "baseline",
+      "args": [
+        "baseline",
+        "r59t-baseline",
+        "--chunks"
+      ],
+      "file": "baseline-r59t-baseline",
+      "world": "rf-verify-r59t-baseline",
+      "audit": "remote",
+      "sha256": "e00dc259d8d239718ce1ac84faaf7374724452d3d47032325f92c76ff5f655da"
+    },
+    {
+      "id": "api",
+      "fixture": "v2-api",
+      "script": "verify",
+      "mode": "api",
+      "args": [
+        "api",
+        "r59t-api",
+        "--chunks"
+      ],
+      "file": "api-r59t-api",
+      "world": "rf-verify-r59t-api",
+      "audit": "remote",
+      "sha256": "4157ef4a773928075c209a99059448b7ace8e18993c0a155535e566f460758c0"
+    },
+    {
+      "id": "safe",
+      "fixture": "v2-main",
+      "script": "verify",
+      "mode": "safe",
+      "args": [
+        "safe",
+        "r59t-safe",
+        "--chunks"
+      ],
+      "file": "safe-r59t-safe",
+      "world": "rf-verify-r59t-safe",
+      "audit": "remote",
+      "sha256": "8290dcd3148c65ab183c28579a579f2039a2c37efb14842e978662e683a6e00e"
+    },
+    {
+      "id": "off",
+      "fixture": "v2-main",
+      "script": "verify",
+      "mode": "off",
+      "args": [
+        "off",
+        "r59t-off",
+        "--chunks"
+      ],
+      "file": "off-r59t-off",
+      "world": "rf-verify-r59t-off",
+      "audit": "remote",
+      "sha256": "73277571641b4cfe5cd09ddcb90126c7dac02b41eb016ba9a50ffe85c535e7c9"
+    },
+    {
+      "id": "create",
+      "fixture": "v2-create",
+      "script": "verify",
+      "mode": "create",
+      "args": [
+        "create",
+        "r59t-create",
+        "--chunks"
+      ],
+      "file": "create-r59t-create",
+      "world": "rf-verify-r59t-create",
+      "audit": "remote",
+      "sha256": "ce9a294e3e9b474d3cf43dfa843b4551edc66348b97542e31836fcf930771b00"
+    },
+    {
+      "id": "create-trusted",
+      "fixture": "v2-heavy",
+      "script": "verify",
+      "mode": "create-trusted",
+      "args": [
+        "create-trusted",
+        "r59t-create-trusted",
+        "--chunks"
+      ],
+      "file": "create-trusted-r59t-create-trusted",
+      "world": "rf-verify-r59t-create-trusted",
+      "audit": "remote",
+      "sha256": "ebd764a157de472df8e2cc84b473bbb4e8245c7c8620ed6168571a8c504dbb20"
+    },
+    {
+      "id": "mods",
+      "fixture": "v2-mods",
+      "script": "verify",
+      "mode": "mods",
+      "args": [
+        "mods",
+        "r59t-mods",
+        "--chunks"
+      ],
+      "file": "mods-r59t-mods",
+      "world": "rf-verify-r59t-mods",
+      "audit": "remote",
+      "sha256": "248b28884542cf93e10376a281b29fed729ddc28adcf4f9338b8f948cf4207e1"
+    },
+    {
+      "id": "trusted",
+      "fixture": "v2-trusted",
+      "script": "verify",
+      "mode": "trusted",
+      "args": [
+        "trusted",
+        "r59t-trusted",
+        "--chunks"
+      ],
+      "file": "trusted-r59t-trusted",
+      "world": "rf-verify-r59t-trusted",
+      "audit": "remote",
+      "sha256": "3d9c533254685fa5359204897e50aed79e7fbd54bd4a37c10cbda799592b815b"
+    },
+    {
+      "id": "command",
+      "fixture": "v2-main",
+      "script": "verify",
+      "mode": "auto",
+      "args": [
+        "auto",
+        "r59t-command",
+        "--command-blocks"
+      ],
+      "file": "auto-r59t-command",
+      "world": "rf-verify-r59t-command",
+      "audit": null,
+      "sha256": "8518c8418f921b6c5f160b3ea8b6cc10c21f94e09966a8d4f9168d0a4ad3b9f7"
+    },
+    {
+      "id": "heavy-live",
+      "fixture": "v2-heavy",
+      "script": "live",
+      "mode": "trusted",
+      "args": [
+        "r59t-heavy-live",
+        "trusted",
+        "--animals=48"
+      ],
+      "file": "rf-live-r59t-heavy-live",
+      "world": "rf-live-r59t-heavy-live",
+      "audit": "live",
+      "sha256": "5ee7b2e1ae032d2da1acc8200029c2db06bb1a011fa5ee84a4722100b4e91a0c"
+    },
+    {
+      "id": "launch",
+      "fixture": "v2-launch",
+      "script": "launch",
+      "mode": "auto",
+      "args": [
+        "r59t-launch"
+      ],
+      "file": "rf-survival-r59t-launch",
+      "world": "rf-survival-r59t-launch",
+      "audit": null,
+      "sha256": "d74a53bdf0a5dcfa64cb052e173315d7c8fd97fdfea1931129895ccc410cd591"
+    },
+    {
+      "id": "bypass",
+      "fixture": "v2-launch",
+      "script": "launch",
+      "mode": "off",
+      "args": [
+        "r59t-bypass",
+        "--forge-only"
+      ],
+      "file": "rf-survival-r59t-bypass",
+      "world": "rf-survival-r59t-bypass",
+      "audit": null,
+      "sha256": "948fe01f1999bd258d07a68da56835beec99c95ec26418a5f4772527f1092e76"
+    },
+    {
+      "id": "animals-baseline",
+      "fixture": "clean",
+      "script": "live",
+      "mode": "baseline",
+      "args": [
+        "r59t-animals-baseline",
+        "baseline",
+        "--animals=128",
+        "--samples=7"
+      ],
+      "file": "rf-live-r59t-animals-baseline",
+      "world": "rf-live-r59t-animals-baseline",
+      "audit": "live",
+      "sha256": "5dad5479f5a1fdc3c13346d684ed807d804e0851312d69feb5b874b1ddf3e4d9"
+    },
+    {
+      "id": "mix-baseline",
+      "fixture": "clean",
+      "script": "players",
+      "mode": "baseline",
+      "args": [
+        "r59t-mix-baseline",
+        "baseline",
+        "--same-world",
+        "--mixed",
+        "--terrain",
+        "--rounds=10",
+        "--mobs-per-dimension=64",
+        "--samples=5"
+      ],
+      "file": "rf-clients-r59t-mix-baseline",
+      "world": "rf-clients-r59t-mix-baseline",
+      "audit": "regional",
+      "sha256": "856018f8b06fa10b40bff6b8b099d91f344b2806120a553e1b87caca4f8b8b0e"
+    },
+    {
+      "id": "worlds-baseline",
+      "fixture": "clean",
+      "script": "players",
+      "mode": "baseline",
+      "args": [
+        "r59t-worlds-baseline",
+        "baseline",
+        "--terrain",
+        "--rounds=10",
+        "--mobs-per-dimension=64",
+        "--samples=5"
+      ],
+      "file": "rf-clients-r59t-worlds-baseline",
+      "world": "rf-clients-r59t-worlds-baseline",
+      "audit": "clients",
+      "sha256": "017f6aae7ff2c6a6796d79cac0746ab30d084e9d4acb724cd91a0fcbefc118e7"
+    },
+    {
+      "id": "heat-baseline",
+      "fixture": "clean",
+      "script": "benchmark",
+      "mode": "baseline",
+      "args": [
+        "baseline",
+        "r59t-heat-baseline",
+        "5"
+      ],
+      "file": "bench-baseline-r59t-heat-baseline",
+      "world": "rf-bench-r59t-heat-baseline",
+      "audit": "machines",
+      "sha256": "4e29810cab6fb6de3e75ba95657d75db872428f8466b1ce27a2b6bd51346b321"
+    },
+    {
+      "id": "dense-baseline",
+      "fixture": "clean",
+      "script": "benchmark",
+      "mode": "baseline",
+      "args": [
+        "baseline",
+        "r59t-dense-baseline",
+        "5",
+        "--dense"
+      ],
+      "file": "bench-baseline-r59t-dense-baseline",
+      "world": "rf-bench-r59t-dense-baseline",
+      "audit": "machines",
+      "sha256": "f12713f52b97a84da716e955331468839e3135b1fcee0280f15e8c0dfc6fcdfe"
+    },
+    {
+      "id": "animals-auto",
+      "fixture": "v2-main",
+      "script": "live",
+      "mode": "auto",
+      "args": [
+        "r59t-animals-auto",
+        "auto",
+        "--animals=128",
+        "--samples=7"
+      ],
+      "file": "rf-live-r59t-animals-auto",
+      "world": "rf-live-r59t-animals-auto",
+      "audit": "live",
+      "sha256": "e4db30f2d684ca803dd387f1266517a928973b98db9433ff287aa10df227ea60"
+    },
+    {
+      "id": "mix-auto",
+      "fixture": "v2-main",
+      "script": "players",
+      "mode": "auto",
+      "args": [
+        "r59t-mix-auto",
+        "auto",
+        "--same-world",
+        "--mixed",
+        "--terrain",
+        "--rounds=10",
+        "--mobs-per-dimension=64",
+        "--samples=5"
+      ],
+      "file": "rf-clients-r59t-mix-auto",
+      "world": "rf-clients-r59t-mix-auto",
+      "audit": "regional",
+      "sha256": "bbaadd25639ec0e0dac9c96212acf92a8850ee00258d40eb90cdc95ae2e6ffc3"
+    },
+    {
+      "id": "worlds-auto",
+      "fixture": "v2-main",
+      "script": "players",
+      "mode": "auto",
+      "args": [
+        "r59t-worlds-auto",
+        "auto",
+        "--terrain",
+        "--rounds=10",
+        "--mobs-per-dimension=64",
+        "--samples=5"
+      ],
+      "file": "rf-clients-r59t-worlds-auto",
+      "world": "rf-clients-r59t-worlds-auto",
+      "audit": "clients",
+      "sha256": "5282984d4586ae3fd5e2b21bac60ec53fa8e3b4c780b82de3057ef689b2ccac5"
+    },
+    {
+      "id": "heat-auto",
+      "fixture": "v2-main",
+      "script": "benchmark",
+      "mode": "auto",
+      "args": [
+        "auto",
+        "r59t-heat-auto",
+        "5"
+      ],
+      "file": "bench-auto-r59t-heat-auto",
+      "world": "rf-bench-r59t-heat-auto",
+      "audit": "machines",
+      "sha256": "bd7057b4d256de2165a1589d6ca4e8b81ddd969b3e716cdafec1df2fcf6f1fc4"
+    },
+    {
+      "id": "dense-auto",
+      "fixture": "v2-main",
+      "script": "benchmark",
+      "mode": "auto",
+      "args": [
+        "auto",
+        "r59t-dense-auto",
+        "5",
+        "--dense"
+      ],
+      "file": "bench-auto-r59t-dense-auto",
+      "world": "rf-bench-r59t-dense-auto",
+      "audit": "machines",
+      "sha256": "be253e5a53862d7c206cc2702050fda1e14f24525b0b88e0a70e7fd1e4b60abe"
+    },
+    {
+      "id": "long",
+      "fixture": "v2-main",
+      "script": "players",
+      "mode": "auto",
+      "args": [
+        "r59t-long",
+        "auto",
+        "--same-world",
+        "--mixed",
+        "--terrain",
+        "--rounds=40",
+        "--mobs-per-dimension=128",
+        "--samples=6"
+      ],
+      "file": "rf-clients-r59t-long",
+      "world": "rf-clients-r59t-long",
+      "audit": "regional",
+      "sha256": "2e1591ae357b80fb857ed62e031f979b75e34fdf078bdf2e4f9b35d2659474ef"
+    },
+    {
+      "id": "flight",
+      "fixture": "v2-main",
+      "script": "live",
+      "mode": "auto",
+      "args": [
+        "r59t-flight",
+        "auto",
+        "--animals=160",
+        "--samples=3",
+        "--record-cpu"
+      ],
+      "file": "rf-live-r59t-flight",
+      "world": "rf-live-r59t-flight",
+      "audit": "live",
+      "sha256": "f20142f2680a34f55f0d479ce35d5983d31cd685ffdddf543bbd2625a080fe42"
+    },
+    {
+      "id": "topology",
+      "fixture": "v2-probe",
+      "script": "topology",
+      "mode": "probe",
+      "args": [
+        "r59t-topology",
+        "probe"
+      ],
+      "file": "rf-topology-r59t-topology",
+      "world": "rf-topology-r59t-topology",
+      "audit": "topology",
+      "sha256": "f1d10fca53052f70787ceb9af06cbc3d64fa67a4095eec567320809c95ab6cd3"
+    },
+    {
+      "id": "only-2",
+      "fixture": "v2-main",
+      "script": "crossover",
+      "mode": "auto",
+      "args": [
+        "r59t-only-2",
+        "auto",
+        "2"
+      ],
+      "file": "rf-crossover-r59t-only-2",
+      "world": "rf-crossover-r59t-only-2",
+      "audit": "crossover",
+      "sha256": "f652fb634658b388bb1639c5327a2484e4d7c4b4003c1406810923fd73ae02a3"
+    },
+    {
+      "id": "only-4",
+      "fixture": "v2-main",
+      "script": "crossover",
+      "mode": "auto",
+      "args": [
+        "r59t-only-4",
+        "auto",
+        "4"
+      ],
+      "file": "rf-crossover-r59t-only-4",
+      "world": "rf-crossover-r59t-only-4",
+      "audit": "crossover",
+      "sha256": "68110b9c4fa6b68689a144e9cedfb5d936580af6ba261e0c48da736c8d5881bc"
+    },
+    {
+      "id": "immediate-4",
+      "fixture": "v2-main",
+      "script": "crossover",
+      "mode": "auto",
+      "args": [
+        "r59t-immediate-4",
+        "auto",
+        "4",
+        "--immediate"
+      ],
+      "file": "rf-crossover-r59t-immediate-4",
+      "world": "rf-crossover-r59t-immediate-4",
+      "audit": "crossover",
+      "sha256": "e9ffc478218f19e6524183860aaa8b47b973fa03400c76a11dfd96ce670ee372"
+    },
+    {
+      "id": "immediate-2",
+      "fixture": "v2-main",
+      "script": "crossover",
+      "mode": "auto",
+      "args": [
+        "r59t-immediate-2",
+        "auto",
+        "2",
+        "--immediate"
+      ],
+      "file": "rf-crossover-r59t-immediate-2",
+      "world": "rf-crossover-r59t-immediate-2",
+      "audit": "crossover",
+      "sha256": "736b4529591c5fb586a703387cbbabeac69d563907b284116931ac7a9b45abcb"
+    }
+  ]
+}

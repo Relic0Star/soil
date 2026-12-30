@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 
 /**
  * Shared 1.20.1 server API. Use the API JAR as compileOnly, never shade it.
@@ -18,6 +19,12 @@ public final class Soil {
     public enum Decision { ALLOW, DENY, UNSET }
     /** Describes a live registration, without exposing the owner or listener. */
     public record Channel(String address,boolean deferred) {}
+    /** A real player starting a left click or using a hand on a loaded block.
+     * Registry keys include the namespace. No mutable item, capabilities, NBT
+     * or game objects cross the boundary. An empty hand is minecraft:air, 0.
+     * nativeOnly means Bukkit cannot represent the block or the held stack. */
+    public record BlockClick(UUID player,String world,int x,int y,int z,String block,String face,
+                             String item,int amount,boolean offHand,boolean rightClick,boolean nativeOnly) {}
     public enum PermissionKind { NATIVE, EXPORTED, MAPPED, UNRESOLVED }
     /** Startup routing information. This never asserts that a player is authorized. */
     public record PermissionLink(String plugin,String forge,PermissionKind kind) {}
@@ -59,6 +66,14 @@ public final class Soil {
         /** Register an explicit permission source. DENY wins, UNSET defers to other sources.
          * Only called on the server thread. Never call hasPermission recursively from a provider. */
         Subscription permissions(PermissionSource source);
+        /** Server thread only. A true result vetoes this click before Bukkit
+         * dispatch, including clicks with native-only data. False defers to
+         * the other rules and the game. This cannot grant permission, undo
+         * an earlier denial, or intercept automation and unrelated writes.
+         * Close on the server thread to unregister. */
+        default Subscription denyBlockClicksWhen(Predicate<BlockClick> rule) {
+            throw new UnsupportedOperationException("Block click rules are unavailable");
+        }
     }
     @FunctionalInterface public interface PermissionSource {
         Decision check(UUID player,String node);

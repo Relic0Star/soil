@@ -1,0 +1,532 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.32",
+  "java": 17,
+  "regionForge": "0.5.9",
+  "pluginBridge": "0.1.5",
+  "commonSha256": "b87e68479818253ee979e29e740c9cf36aad6007a244939297bfd692e5bf2a0d",
+  "coreSha256": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+  "runnerSha256": "9530ca77da3ae73106579fef00a016744b97691b7082f82799b82b0e79a5fc9b",
+  "inventorySha256": {
+    "forgeperms": "c0d3330fd99aa613dece29cff52f567b871c249e3cf5b33bdf312444cc430649",
+    "luckperms": "34563ce31ab1669fe9b6889cf7886492006f3a2e70e17bc2bdfd34ba840d7027"
+  },
+  "runs": [
+    {
+      "mode": "forgeperms",
+      "kind": "steady",
+      "clients": 24,
+      "sessions": 36,
+      "areas": 6,
+      "windows": 6,
+      "elapsedTicks": 718,
+      "sampledTicks": 600,
+      "minTps": 20,
+      "highestWorkP95Ms": 5.26,
+      "maxIntervalMs": 52.79,
+      "intervalsOver100Ms": 0,
+      "commandReplies": 852,
+      "slowestBatchMs": 86,
+      "asyncPermissionReplies": 192,
+      "asyncPermissionDenials": 12,
+      "positionReplies": 240,
+      "positionDenials": 12,
+      "samples": [
+        {
+          "tps": 20,
+          "workP95": 5.26,
+          "intervalMax": 51.33,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.34,
+          "intervalMax": 50.77,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.21,
+          "intervalMax": 50.88,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 3.28,
+          "intervalMax": 50.73,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.01,
+          "intervalMax": 52.16,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.87,
+          "intervalMax": 52.79,
+          "intervalOver100": 0
+        }
+      ]
+    },
+    {
+      "mode": "luckperms",
+      "kind": "steady",
+      "clients": 24,
+      "sessions": 36,
+      "areas": 6,
+      "windows": 6,
+      "elapsedTicks": 718,
+      "sampledTicks": 600,
+      "minTps": 20,
+      "highestWorkP95Ms": 5.21,
+      "maxIntervalMs": 51.73,
+      "intervalsOver100Ms": 0,
+      "commandReplies": 852,
+      "slowestBatchMs": 148,
+      "asyncPermissionReplies": 192,
+      "asyncPermissionDenials": 12,
+      "positionReplies": 240,
+      "positionDenials": 12,
+      "samples": [
+        {
+          "tps": 20,
+          "workP95": 5.21,
+          "intervalMax": 51.73,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 5.09,
+          "intervalMax": 51.13,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 3.96,
+          "intervalMax": 50.77,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 3.23,
+          "intervalMax": 50.84,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.11,
+          "intervalMax": 50.78,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.61,
+          "intervalMax": 50.77,
+          "intervalOver100": 0
+        }
+      ]
+    },
+    {
+      "mode": "forgeperms",
+      "kind": "walk",
+      "clients": 40,
+      "sessions": 60,
+      "areas": 10,
+      "windows": 12,
+      "elapsedTicks": 1450,
+      "sampledTicks": 1200,
+      "minTps": 19.99,
+      "highestWorkP95Ms": 6.21,
+      "maxIntervalMs": 51.99,
+      "intervalsOver100Ms": 0,
+      "commandReplies": 2380,
+      "slowestBatchMs": 123,
+      "asyncPermissionReplies": 560,
+      "asyncPermissionDenials": 20,
+      "positionReplies": 640,
+      "positionDenials": 20,
+      "stepPackets": 19200,
+      "blocksPerPlayer": 192,
+      "confirmedCrossings": 480,
+      "corrections": 0,
+      "samples": [
+        {
+          "tps": 20,
+          "workP95": 6.21,
+          "intervalMax": 51.67,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.58,
+          "intervalMax": 51.86,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.41,
+          "intervalMax": 51.78,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.89,
+          "intervalMax": 51.59,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 19.99,
+          "workP95": 4.54,
+          "intervalMax": 51.81,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.4,
+          "intervalMax": 51.94,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.58,
+          "intervalMax": 51.89,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.67,
+          "intervalMax": 51.73,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.43,
+          "intervalMax": 51.57,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.48,
+          "intervalMax": 51.99,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.38,
+          "intervalMax": 51.91,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.38,
+          "intervalMax": 51.6,
+          "intervalOver100": 0
+        }
+      ]
+    },
+    {
+      "mode": "luckperms",
+      "kind": "walk",
+      "clients": 40,
+      "sessions": 60,
+      "areas": 10,
+      "windows": 12,
+      "elapsedTicks": 1450,
+      "sampledTicks": 1200,
+      "minTps": 19.99,
+      "highestWorkP95Ms": 6.96,
+      "maxIntervalMs": 58.96,
+      "intervalsOver100Ms": 0,
+      "commandReplies": 2380,
+      "slowestBatchMs": 102,
+      "asyncPermissionReplies": 560,
+      "asyncPermissionDenials": 20,
+      "positionReplies": 640,
+      "positionDenials": 20,
+      "stepPackets": 19200,
+      "blocksPerPlayer": 192,
+      "confirmedCrossings": 480,
+      "corrections": 0,
+      "samples": [
+        {
+          "tps": 19.99,
+          "workP95": 6.96,
+          "intervalMax": 51.83,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 5.55,
+          "intervalMax": 58.96,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 5.64,
+          "intervalMax": 51.75,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 5.62,
+          "intervalMax": 52.3,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 5.13,
+          "intervalMax": 51.72,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.55,
+          "intervalMax": 51.83,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.71,
+          "intervalMax": 51.92,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.64,
+          "intervalMax": 52.57,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.52,
+          "intervalMax": 56.72,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.53,
+          "intervalMax": 51.88,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.49,
+          "intervalMax": 51.84,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 4.59,
+          "intervalMax": 51.79,
+          "intervalOver100": 0
+        }
+      ]
+    },
+    {
+      "mode": "forgeperms",
+      "kind": "farm",
+      "clients": 40,
+      "sessions": 60,
+      "areas": 10,
+      "windows": 12,
+      "elapsedTicks": 1449,
+      "sampledTicks": 1200,
+      "minTps": 19.99,
+      "highestWorkP95Ms": 9.21,
+      "maxIntervalMs": 54.6,
+      "intervalsOver100Ms": 0,
+      "commandReplies": 2380,
+      "slowestBatchMs": 82,
+      "asyncPermissionReplies": 560,
+      "asyncPermissionDenials": 20,
+      "positionReplies": 640,
+      "positionDenials": 20,
+      "stepPackets": 19200,
+      "blocksPerPlayer": 192,
+      "confirmedCrossings": 480,
+      "corrections": 0,
+      "cows": 240,
+      "hoppers": 40,
+      "items": 12800,
+      "transferred": 7240,
+      "samples": [
+        {
+          "tps": 19.99,
+          "workP95": 9.21,
+          "intervalMax": 51.59,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 8.17,
+          "intervalMax": 51.63,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.93,
+          "intervalMax": 51.58,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.99,
+          "intervalMax": 51.56,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.81,
+          "intervalMax": 51.51,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.6,
+          "intervalMax": 51.89,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.97,
+          "intervalMax": 51.7,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.81,
+          "intervalMax": 54.6,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 8.06,
+          "intervalMax": 51.48,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 8.19,
+          "intervalMax": 51.68,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 19.99,
+          "workP95": 7.64,
+          "intervalMax": 51.88,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.5,
+          "intervalMax": 51.6,
+          "intervalOver100": 0
+        }
+      ]
+    },
+    {
+      "mode": "luckperms",
+      "kind": "farm",
+      "clients": 40,
+      "sessions": 60,
+      "areas": 10,
+      "windows": 12,
+      "elapsedTicks": 1450,
+      "sampledTicks": 1200,
+      "minTps": 20,
+      "highestWorkP95Ms": 10.3,
+      "maxIntervalMs": 54.24,
+      "intervalsOver100Ms": 0,
+      "commandReplies": 2380,
+      "slowestBatchMs": 65,
+      "asyncPermissionReplies": 560,
+      "asyncPermissionDenials": 20,
+      "positionReplies": 640,
+      "positionDenials": 20,
+      "stepPackets": 19200,
+      "blocksPerPlayer": 192,
+      "confirmedCrossings": 480,
+      "corrections": 0,
+      "cows": 240,
+      "hoppers": 40,
+      "items": 12800,
+      "transferred": 7240,
+      "samples": [
+        {
+          "tps": 20,
+          "workP95": 8.96,
+          "intervalMax": 51.33,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 8.31,
+          "intervalMax": 51.53,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.68,
+          "intervalMax": 51.52,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.46,
+          "intervalMax": 52.28,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.44,
+          "intervalMax": 51.65,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.93,
+          "intervalMax": 51.47,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.46,
+          "intervalMax": 51.67,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.26,
+          "intervalMax": 51.53,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.89,
+          "intervalMax": 51.71,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.4,
+          "intervalMax": 51.66,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 7.38,
+          "intervalMax": 54.24,
+          "intervalOver100": 0
+        },
+        {
+          "tps": 20,
+          "workP95": 10.3,
+          "intervalMax": 51.55,
+          "intervalOver100": 0
+        }
+      ]
+    }
+  ]
+}

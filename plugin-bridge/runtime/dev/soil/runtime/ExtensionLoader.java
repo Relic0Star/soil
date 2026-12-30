@@ -31,25 +31,41 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
     final PluginExecutors executors=new PluginExecutors();
     private final Server server;
     private final Logger logger;
-    private final List<ExtensionLoader> imports=new ArrayList<>();
+    private final List<String> importNames;
+    private volatile List<ExtensionLoader> imports=List.of();
     private JavaPlugin plugin;
     private boolean initializing;
     private final PluginClassLoaderGroup group=new PluginClassLoaderGroup() {
         public Class<?> getClassByName(String name,boolean resolve, ConfiguredPluginClassLoader requester) {
             if (requester!=ExtensionLoader.this) return null;
+            String entry=name.replace('.','/')+".class";
             for (var dep:imports) {
-                try { return dep.loadClass(name,resolve,false,true); }
-                catch (ClassNotFoundException ignored) {}
+                // The provider's URLs may include private libraries. Never
+                // re-export those or a class the JVM resolved on its behalf.
+                if (dep.jar.getJarEntry(entry)==null) continue;
+                try {
+                    var type=dep.loadClass(name,resolve,false,false);
+                    if (type.getClassLoader()==dep) return type;
+                } catch (ClassNotFoundException ignored) {}
             }
             return null;
         }
-        public void remove(ConfiguredPluginClassLoader cl) { imports.remove(cl); }
+        public synchronized void remove(ConfiguredPluginClassLoader cl) {
+            if (!imports.contains(cl)) return;
+            var remaining=new HashMap<String,ExtensionLoader>();
+            for (var dep:imports) if (dep!=cl) {
+                remaining.put(dep.description.key(),dep);
+                for (var alias:dep.description.aliases()) remaining.put(alias,dep);
+            }
+            link(remaining);
+        }
         public void add(ConfiguredPluginClassLoader cl) { throw new UnsupportedOperationException("Static dependency graph"); }
         public ClassLoaderAccess getAccess() { return cl -> cl==ExtensionLoader.this || imports.contains(cl); }
     };
     ExtensionLoader(Descriptor description, GameApi game, Path data) throws Exception {
         super(PluginLibraries.classPath(description),ExtensionLoader.class.getClassLoader());
         this.description=description;
+        this.importNames=description.imports().stream().sorted().toList();
         this.server=game.server;
         this.cmi=CmiAccess.enable(description,game);
         this.essentials=EssentialsAccess.enable(description);
@@ -93,10 +109,21 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
         }
     }
     void link(Map<String,ExtensionLoader> found) {
-        for (String name:new TreeSet<>(description.imports())) {
-            var dep=found.get(name);
-            if (dep!=null && dep!=this && !imports.contains(dep)) imports.add(dep);
+        // Read descriptors directly: other loaders may not have linked yet.
+        // Breadth first keeps direct providers ahead of transitive ones.
+        var seen=new LinkedHashSet<ExtensionLoader>();
+        var queue=new ArrayDeque<ExtensionLoader>();
+        seen.add(this);
+        queue.add(this);
+        while (!queue.isEmpty()) {
+            var from=queue.remove();
+            for (String name:from.importNames) {
+                var dep=found.get(name);
+                if (dep!=null && seen.add(dep)) queue.add(dep);
+            }
         }
+        seen.remove(this);
+        imports=List.copyOf(seen);
     }
     @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
         if (!observePools && !cmi && essentials==null && translations==null) return super.findClass(name);
@@ -153,8 +180,15 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
             name.startsWith("dev.soil.") || name.startsWith("net.minecraft.") ||
             name.startsWith("net.md_5.bungee.api.chat.") || name.startsWith("com.destroystokyo.paper."))
             return getParent().loadClass(name);
-        try { return super.loadClass(name,resolve); }
-        catch (ClassNotFoundException original) {
+        try {
+            if (!checkLibraries && jar.getJarEntry(name.replace('.','/')+".class")==null) {
+                if (!checkGlobal) throw new ClassNotFoundException(name);
+                return getParent().loadClass(name);
+            }
+            var type=super.loadClass(name,resolve);
+            if (checkGlobal || type.getClassLoader()==this) return type;
+            throw new ClassNotFoundException(name);
+        } catch (ClassNotFoundException original) {
             if (checkGlobal) {
                 Class<?> shared=group.getClassByName(name,resolve,this);
                 if (shared!=null) return shared;

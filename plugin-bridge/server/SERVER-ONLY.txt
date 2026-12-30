@@ -27,13 +27,17 @@ Minecraft Java 1.20.1  ·  Forge 47.4.32  ·  Java 17
 - 确需插件时，停服后自行把受支持的 Bukkit、Spigot 或 Paper 插件及所需插件依赖放入 plugins/。
   启动器会校验并补齐 16 个运行库，将本包的兼容模块移入 mods/。激活后不会因删除最后一个插件而自动关闭。
   不要同时安装 Forge 版和 Bukkit 版 LuckPerms。部分 Bukkit API 尚未实现，先在存档副本验证实际功能。
+  模组物品和附加能力可能使放置操作仅经过 Forge。请在副本实测领地、登录和物品保护，确认后再开放。
 - 使用受支持的 AuthMe 原件时会按版本补齐私有运行库。存在 soil-libs/authme/ 时，缺少匹配的 AuthMe 将拒绝启动。
+- 识别到支持的 AuthMe 且 plugins/AuthMe/ 尚不存在时，启动器会新建配置并关闭 DataSource.caching，避免注册后自动登录读到旧记录。
+- 已有 AuthMe 数据目录保持不变。使用 SQLite 的旧服请备份后检查 config.yml 的 DataSource 段，将 caching 设为 false 可采用本版实测配置。
   在正式开放前请实测注册、登录、权限和重连。CMILib 与 CMI 是不同项目，尚未实测付费的 CMI 本体。
-- 如需恢复纯 Forge 模组环境，停服并完整备份，再把兼容模块移回 soil-libs/bridge/，将 plugins/ 和
-  soil-libs/authme/ 一起移至服外。重新开放前确认登录验证和权限配置仍符合要求。
+- 如需恢复纯 Forge 模组环境，先停服并完整备份。若存档使用 soilplugins:bridge，请先恢复原来的 Forge 权限处理器。
+  把 mods/ 中的 soil-plugins-*.jar 移回 soil-libs/bridge/。保留 soil-libs/ 里的运行时，启动器需要校验它。
+  将 plugins/、soil-libs/authme/ 和依赖桥接接口的模组移至服外。确认登录验证、权限及存档正常再开放。
 
 命令行运行 start.bat --verify 或 sh start.sh --verify 只离线校验，不启动服务器。
-使用 --install 可以只准备依赖。校验失败时请核对文件版本和网络，不要覆盖存档或忽略错误。
+使用 --install 可在不开服时准备依赖和首次安装设置。校验失败时请核对文件版本和网络，不要覆盖存档或忽略错误。
 start-forge-only.bat 或 sh start.sh --forge-only 仅旁路 RegionForge 的并行引擎，已安装的模组仍然会加载。
 
 项目与兼容范围见 https://github.com/Relic0Star/soil/tree/v0.5.9

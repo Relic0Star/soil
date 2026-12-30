@@ -1,0 +1,28 @@
+{
+  "mode": "baseline",
+  "world": "rf-palette-r59t-palette-base",
+  "profile": "r59t-palette-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "reload": false,
+      "columns": 272,
+      "wide": 320,
+      "fluids": 8,
+      "positions": 600,
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64
+    },
+    {
+      "reload": true,
+      "columns": 272,
+      "wide": 320,
+      "fluids": 8,
+      "positions": 600,
+      "airMaps": 3458,
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64
+    }
+  ]
+}

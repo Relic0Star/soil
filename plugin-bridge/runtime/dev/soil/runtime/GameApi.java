@@ -81,6 +81,16 @@ final class GameApi {
         server=new dev.soil.runtime.v1_20_R1.ServerAdapter(this::serverCall);
     }
     void initialize() {
+        // A Forge registration may use a vanilla implementation and namespace
+        // without having any corresponding material in the installed API.
+        var itemKeys=new HashSet<String>();
+        var blockKeys=new HashSet<String>();
+        for (Material type:Material.values()) {
+            if (type.isLegacy() || !type.getKey().getNamespace().equals("minecraft")) continue;
+            if (type.isItem() && !type.isAir()) itemKeys.add(type.getKey().getKey());
+            if (type.isBlock()) blockKeys.add(type.getKey().getKey());
+        }
+        host.materialKeys(Set.copyOf(itemKeys),Set.copyOf(blockKeys));
         // Paper Criteria constants ask the initialized Bukkit server for their definition.
         teams=new TeamViews(this);
         Effects.initialize(host.effectTypes());
@@ -314,17 +324,33 @@ final class GameApi {
     BlockState snapshot(Replaced previous) {
         var pos=previous.position();
         var block=block(pos);
-        var type=blocks.live(previous.state()).getMaterial();
-        return dimensions.get(pos.world()).state(block,type,previous.state());
+        return dimensions.get(pos.world()).state(block,previous.state());
     }
     org.bukkit.inventory.ItemStack stack(StackData data) {
         if (data.amount()<=0) return null;
-        var result=new org.bukkit.inventory.ItemStack(material(data.key()),data.amount());
+        var type=itemType(data);
+        if (type==null) throw new UnsupportedOperationException("No lossless Bukkit item for "+data.key());
+        var result=new org.bukkit.inventory.ItemStack(type,data.amount());
         if (!data.tag().isEmpty()) result.setItemMeta(items.meta(data.tag()));
         return result;
     }
-    Material material(String name) {
+    private static Material exactMaterial(String name) {
+        if (!name.startsWith("minecraft:")) return null;
+        // matchMaterial accepts punctuation and spelling aliases. Registry keys must match exactly.
         var type=Material.matchMaterial(name);
+        return type!=null && !type.isLegacy() && type.getKey().toString().equals(name) ? type : null;
+    }
+    boolean knownBlock(String key) {
+        var type=exactMaterial(key);
+        return type!=null && type.isBlock();
+    }
+    Material itemType(StackData data) {
+        if (data.nativeOnly()) return null;
+        var type=exactMaterial(data.key());
+        return type!=null && type.isItem() && !type.isAir() ? type : null;
+    }
+    Material material(String name) {
+        var type=exactMaterial(name);
         if (type==null) throw new UnsupportedOperationException("No Bukkit material for "+name);
         return type;
     }

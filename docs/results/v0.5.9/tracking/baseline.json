@@ -1,0 +1,75 @@
+{
+  "sha256": {},
+  "mode": "baseline",
+  "observations": [
+    [
+      "extended",
+      "102,103,104"
+    ],
+    [
+      "near",
+      "101,102,103,104"
+    ],
+    [
+      "far",
+      "102,103,104"
+    ],
+    [
+      "outside view",
+      ""
+    ],
+    [
+      "re-enter view",
+      "102,103,104"
+    ],
+    [
+      "passenger removed",
+      "104"
+    ],
+    [
+      "approach",
+      "101,102,103,104"
+    ],
+    [
+      "remount",
+      "102,103,104"
+    ],
+    [
+      "entity moved away",
+      "102,103,104"
+    ],
+    [
+      "entity returned",
+      "101,102,103,104"
+    ],
+    [
+      "old pairs removed",
+      ""
+    ],
+    [
+      "new tracker",
+      "105"
+    ],
+    [
+      "replacement tracker",
+      "101,102,103,104"
+    ],
+    [
+      "outside range again",
+      "102,103,104"
+    ]
+  ],
+  "changes": [
+    {
+      "label": "initial",
+      "health": 7.5,
+      "glowing": true
+    },
+    {
+      "label": "updated",
+      "health": 6.5,
+      "glowing": false
+    }
+  ],
+  "passed": true
+}

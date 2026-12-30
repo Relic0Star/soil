@@ -1,0 +1,123 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.32",
+  "java": 17,
+  "regionForge": "0.5.9",
+  "pluginBridge": "0.1.5",
+  "commonSha256": "b87e68479818253ee979e29e740c9cf36aad6007a244939297bfd692e5bf2a0d",
+  "coreSha256": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+  "modManifestSha256": "0b6e704a1e802f9b90cb76579e6e2d6deb9adbf2607b27b8198f1bfc42801269",
+  "inventorySha256": "8fbc37ecfd1a340fa6ba597b487c222cdb7e3b5c531df0626db299ad6a1427bc",
+  "forgeMods": [
+    "ferritecore-6.0.1-forge.jar",
+    "Clumps-forge-1.20.1-12.0.0.4.jar",
+    "FarmersDelight-1.20.1-1.3.4.jar",
+    "Jade-1.20.1-Forge-11.13.4.jar",
+    "modernfix-forge-5.29.0+mc1.20.1.jar",
+    "balm-forge-1.20.1-7.3.44.jar",
+    "waystones-forge-1.20.1-14.1.21.jar",
+    "create-1.20.1-6.0.8.jar"
+  ],
+  "testMod": "test-soilcheck.jar",
+  "plugins": [
+    "PlaceholderAPI-2.11.6.jar",
+    "Vault.jar",
+    "customjoinandquitmessages-1.8.0-b0.jar",
+    "LuckPerms-Bukkit-5.5.103.jar",
+    "worldedit-bukkit-7.2.20.jar"
+  ],
+  "testPlugins": [
+    "test-bukkit.jar",
+    "test-spigot.jar",
+    "test-paper.jar",
+    "test-interop.jar"
+  ],
+  "expansions": [
+    "Expansion-Player-2.0.9.jar"
+  ],
+  "enabledPlugins": 9,
+  "clientLogins": 0,
+  "dimensions": "unreviewed-mods",
+  "runs": [
+    {
+      "restart": false,
+      "code": 0,
+      "consoleChecks": 19,
+      "anvil": {
+        "dataVersion": 3465,
+        "chunk": [
+          0,
+          0
+        ],
+        "blocks": [
+          [
+            2,
+            80,
+            2,
+            "create:andesite_casing"
+          ],
+          [
+            3,
+            80,
+            2,
+            "farmersdelight:stove",
+            "north"
+          ],
+          [
+            4,
+            80,
+            2,
+            "minecraft:chest",
+            "west"
+          ]
+        ],
+        "chest": {
+          "id": "minecraft:chest",
+          "slot": 5,
+          "item": "create:andesite_alloy",
+          "count": 11
+        }
+      }
+    },
+    {
+      "restart": true,
+      "code": 0,
+      "consoleChecks": 19,
+      "anvil": {
+        "dataVersion": 3465,
+        "chunk": [
+          0,
+          0
+        ],
+        "blocks": [
+          [
+            2,
+            80,
+            2,
+            "create:andesite_casing"
+          ],
+          [
+            3,
+            80,
+            2,
+            "farmersdelight:stove",
+            "north"
+          ],
+          [
+            4,
+            80,
+            2,
+            "minecraft:chest",
+            "west"
+          ]
+        ],
+        "chest": {
+          "id": "minecraft:chest",
+          "slot": 5,
+          "item": "create:andesite_alloy",
+          "count": 11
+        }
+      }
+    }
+  ]
+}

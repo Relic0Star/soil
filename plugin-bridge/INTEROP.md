@@ -2,7 +2,7 @@
 
 支持 Forge 47.4.32 和桥接 API v1。先[安装兼容层](README.md)，再按需要选择权限处理器。通信和读取原有 Forge 节点无需更换处理器。
 
-以下 API 文件名和权限生命周期对应尚未发布的 Soil 0.5.9-dev O 与兼容层 0.1.5。已发布的 Soil 0.5.8 使用兼容层 0.1.4。开发时请使用与目标服务端配套的 API。实服复测范围见[开发进度](../docs/PROGRESS.md)。
+本文对应 Soil 0.5.9 与兼容层 0.1.5。开发时请使用与目标服务端配套的 API，按[复测步骤](TESTING.md)验证权限变更、重连和通信。如果仍在维护 Soil 0.5.8，请参阅 [0.1.4 接口说明](https://github.com/Relic0Star/soil/blob/v0.5.8/plugin-bridge/INTEROP.md)。
 
 ## 服主如何接通权限
 
@@ -164,6 +164,39 @@ void hello() {
 ```
 
 模组持有本次启动的 `port` 时，可以反向调用 `port.request("plugin:myplugin/version", new byte[0])`。监听返回可关闭的 `Soil.Subscription`，可在服务端线程提前解除。停用插件或停服后旧端点失效，重新启用要取得新端点。
+
+### 处理 Forge 原生数据
+
+Bukkit 的 `Material` 无法表达所有 Forge 物品和方块。遇到[受保护的槽位或容器](README.md#混装服的物品方块与标签)时，可通过通道发送玩家 UUID、槽位或目标位置、预期注册名和所需操作，让模组在服务端线程复核当前会话、权限及目标后再处理。只回传双方约定的结果字段。不要把缺失的材料当成空气，也不要将登录快照整批写回或把实时世界对象交给后台线程。
+
+权限映射只影响节点判定。原生放置可能不触发 Bukkit 的 `BlockPlaceEvent`，相关限制需要在 Forge 侧执行。数据包重载后应向已持有的 `Tag` 重新查询成员，旧的 `getValues()` 集合不会随之更新。
+
+### 按注册名拦截玩家点击
+
+从兼容层 0.1.5 开始，插件和模组可以在服务端线程向端点注册点击规则。下例用于 Bukkit 插件，禁止玩家右击指定模组方块。Forge 模组可在服务端启动时使用 `Soil.mod("example")` 取得端点，再注册相同的规则。
+
+```java
+private Soil.Subscription guard;
+
+@Override public void onEnable() {
+    var port = Soil.plugin(this);
+    guard = port.denyBlockClicksWhen(click ->
+        click.rightClick()
+        && click.world().equals("minecraft:overworld")
+        && click.block().equals("example:machine")
+        && !port.hasPermission(click.player(), "example.use"));
+}
+
+@Override public void onDisable() {
+    if (guard != null) guard.close();
+}
+```
+
+规则收到 `Soil.BlockClick` 只读记录。它提供玩家 UUID、维度注册名、整数坐标、目标方块注册名、方块面、手持物品注册名、数量以及副手、右键和原生数据标志。方块面使用 `UP` 等大写方向名。空手记录为 `minecraft:air` 和数量 0。`nativeOnly()` 表示方块或物品无法无损映射到 Bukkit。记录里没有可变的世界对象、物品 NBT 或 Forge 能力对象。`nativeOnly()` 不检查方块实体内部数据或箱内物品，返回 `false` 也不能据此认定容器可安全覆盖。
+
+- 返回 `true` 拒绝本次操作，返回 `false` 继续检查。规则报错时会记录来源并拒绝当次操作。规则无法解开 Forge 或其他规则的拒绝。
+- 在同一服务端线程调用 `close()` 解除规则，停用插件或关闭服务也会移除其规则。回调应尽快返回，不能等待网络、磁盘或同线程任务完成。
+- 只处理已加载方块上的玩家左键开始和右键使用。右键可能按主手和副手分别到达。Forge 在此前已经取消的动作不再分派。点击空气、自动化设备、爆炸、命令和其他直接改块没有经过这条接口。需要保护世界写入的模组还应在实际执行处检查权限。
 
 ### 发现通道和映射
 

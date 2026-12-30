@@ -12,6 +12,7 @@ export function validationData(model,data,legacyReads){
     const {tests,audited,scenarios,flight,flightAnimals}=model;
     const choices=n=>data['dispatch-'+n].runs[0].phases.filter(p=>p.policy==='auto').map(p=>p.parallelChoices?'并行':'串行').join('、');
     const live=data.live.runs[0].first, serial=data.serial.runs[0].first;
+    const dropTotal=field=>data.live.runs.reduce((n,run)=>n+run.first[field],0);
     const h=data['heavy-live'].runs[0].first, long=data.long;
     const waves=data.topology.runs;
     const [residents,restarted]=data.residents.runs;
@@ -44,7 +45,7 @@ export function validationData(model,data,legacyReads){
         '- 4 个持小麦的协议客户端分别引导 8 只牛。普通地面和带障碍的区块边界上，四处均有牛抵达玩家附近。前 128 次可优化的检查逐次比对原版类型和最终游标，随后区域线程完成 '+data.walkers.runs[0].rounds.reduce((n,p)=>n+p.walkRegional,0)+' 次快速检查。另测安全与关闭模式、手动关闭、额外模组和空 Forge。',
         '- 4 个客户端在两个营地间移动。自动、手动关闭和未批准模组三组各核对 13 轮，覆盖正负方向 128 格边界、旁观者、离线重连、进入下界以及切换模式。自动组触发 '+data.spawning.runs[0].builds+' 次候选索引构建，两项对照均为 0。候选数变化不能直接折算为 TPS 提升。',
         '- 4 个客户端观察三处共 108 个盔甲架，跨区、切换模式并让一名玩家重连。每组 6 轮，逐人检查 36 个可见对象的实际身份、重复生成和旧配对清除。自动模式检测到 '+data.viewers.runs[0].rounds.reduce((a,p)=>a+p.absent,0)+' 次无需解绑的远处检查。另与空 Forge、关闭跟踪窗口、未批准测试模组对照。',
-        '- 在四个远区的 16 只牛上调用原版脚步方法，逐一检查声音和 STEP 事件的次数、顺序及线程。首轮世界线程交接 '+data.steps.runs[0].cases[0].handoffs+' 次，分 '+data.steps.runs[0].cases[0].rounds+' 轮独占处理，单轮最多 '+data.steps.runs[0].cases[0].peak+' 个请求。逐次唤醒对照同样核对声音和事件。包含 4 只静音牛，另测单项触发、无效果、空气、取消事件和切换模式。未信任测试模组时没有区域线程参与。交接计数包含偶发的环境音，不能当作整服性能提升比例。',
+        '- 在四个远区的 16 只牛上调用原版脚步方法，逐一检查声音和 STEP 事件的次数、顺序及线程。未触发脚步时，'+data.steps.runs[0].idle.animalTicks+' 次动物更新共交接 '+data.steps.runs[0].idle.handoffs+' 次。首轮脚步测试共交接 '+data.steps.runs[0].cases[0].handoffs+' 次，其中呼吸与装备检查 '+(2*data.steps.runs[0].cases[0].animalTicks)+' 次，脚步与环境声 '+data.steps.runs[0].cases[0].stepAndAmbient+' 次。全部请求分 '+data.steps.runs[0].cases[0].rounds+' 轮独占处理，单轮最多 '+data.steps.runs[0].cases[0].peak+' 个请求。逐次唤醒对照同样核对声音和事件。包含 4 只静音牛，另测单项触发、无效果、空气、取消事件和切换模式。未信任测试模组时没有区域线程参与。交接计数包含偶发的环境音，不能当作整服性能提升比例。',
         '- 轮换 auto、safe、off、auto，在两个独立区块段替换 '+data.pages.runs[0].phases.reduce((n,p)=>n+p.mutations,0)+' 个方块。每次写后核对差异和一致性，另测熔岩反应、含水台阶、卸载重载和重启。空 Forge、手动关闭、加入 Create 等模组后分别复测。',
         '- 严格保护下绑定木桶和 Create 创造马达。在一个区域阻塞时，远区和下界仍完成 '+data['blockjobs-create'].runs[0].heldCommits+' 个提交。原坐标换机使旧任务失效。核对卸载、取消、回调异常、拒绝非主线程登记和模式切换。重启后再次验证传动轴转速和两维度木桶库存。未接管 Create 自身更新。',
         '- 预加载目的地，服务端视距 4。两名协议客户端分别核对每次远距离移动的 109 个目标区块坐标及原区卸载顺序。启用落点优先时中心从第 55 个提前至第 1 个。这里测的是顺序，不含客户端显示时间。',
@@ -60,6 +61,7 @@ export function validationData(model,data,legacyReads){
         '### 同一世界的并发证据',
         '',
         '- 探针在 '+live.animals+' 只动物的 '+live.elapsed+' 个游戏刻中记录了 '+count(live.events)+' 次 `LivingTickEvent`。同时进入回调的峰值为 '+live.overlap+'，串行对照为 '+serial.overlap+'。未发现重复、漏刻、同区冲突或错误归属。',
+        '- 首次启动及重启后，自动模式合计触发 '+count(dropTotal('modItemTicks'))+' 次模组物品回调、'+count(dropTotal('frictionCalls'))+' 次自定义地面摩擦回调、'+count(dropTotal('fluidCalls'))+' 次流体移动及 '+count(dropTotal('expires'))+' 次同刻过期事件。流体的推力、摔落系数及灭火属性合计查询 '+count(dropTotal('falls')+dropTotal('pushes')+dropTotal('extinguishes'))+' 次。移动中点火 '+count(dropTotal('ignitions'))+' 次，另核对 '+count(dropTotal('fireChecks'))+' 次灭火判断。自定义垫块触发 '+count(dropTotal('shapes'))+' 次带物品上下文的碰撞形状查询和 '+count(dropTotal('contacts'))+' 次落地响应。猪在模组流体中游动 '+count(dropTotal('wades'))+' 次，羊触发 '+count(dropTotal('animalFriction'))+' 次模组地面摩擦。临时换栈并还原 '+count(dropTotal('restores'))+' 次，原版合并函数进入和返回各 '+count(dropTotal('mergeHeads'))+' 次。以上回调和计时段后临时挂载的乘客更新均在世界所属线程执行。同期区域线程执行了 '+count(dropTotal('regionalDropTicks'))+' 次原版掉落物更新，串行对照为零。测试模组仅在隔离目录中放行。',
         '- 一只牛进入两个远区之间的空单元，再离开。三个阶段的并发峰值为 '+waves[0].phases.map(p=>p.overlap).join(' → ')+'。重启前后另做 '+waves.reduce((s,r)=>s+r.switches,0)+' 次连续切换，逐刻核对 '+count(waves.reduce((s,r)=>s+r.continuous.events,0))+' 次动物更新，最终读回 '+data.topology.anvil.unique+' 个不同的 UUID。',
         '- 只装 RegionForge 的另一轮测试放入 '+flightAnimals+' 只动物。JFR 在 '+flight.qualified+' 条有 CPU 活动的区域线程上采到 '+count(flight.livingSamples)+' 个同时包含 `ActorTicks.visit`、`ServerLevel.tickNonPassenger` 与生物代码的调用栈。'+flight.windowsWithSeveralWorkers+' 个 50 毫秒窗口采到了多条线程。落入同一时间窗不能证明两个样本在同一纳秒执行，直接重叠由上面的事件探针测量。',
         '- 开启八个第三方模组并显式信任测试组合后，区域线程累计执行 '+count(h.animalTicks)+' 次动物更新，实体处理峰值为 '+h.entityPeak+'。三客户端长测另在普通地形轮换 '+long.rounds+' 轮，停服后读到 '+count(long.anvil.unique)+' 个不同的目标实体 UUID，报告的运行错误为 '+long.errors+'。',

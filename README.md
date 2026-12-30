@@ -1,22 +1,25 @@
-# Soil 0.5.9-dev O · 多线程 Forge 服务端
+# Soil 0.5.9 · 多线程 Forge 服务端
 
-Soil 是基于全新 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 安装的实验性多线程服务端。本分支维护在 GitHub 上公开发布的通用版，优先适配主流 Forge 模组和常用 Bukkit、Spigot、Paper 插件。
+Soil 从全新 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 安装起步，为同一世界内相距较远的区域并行处理部分更新。此分支用于公开发布通用版，优先兼容常用 Forge 模组和 Bukkit、Spigot、Paper 插件。项目处于实验阶段，建议先用存档副本测试。
 
-> 此目录为开发快照，完整回归尚未完成。[公开发行版 v0.5.8](https://github.com/Relic0Star/soil/releases/tag/v0.5.8) 提供 `Soil-1.20.1-0.5.8-server.zip`。运行环境为 Minecraft Java 1.20.1、Forge 47.4.32 和 64 位 Java 17。模组 ID 保留 `regionforge`。
+**[下载 0.5.9 空服 ZIP](https://github.com/Relic0Star/soil/releases/download/v0.5.9/Soil-1.20.1-0.5.9-server.zip)**　[发行说明](https://github.com/Relic0Star/soil/releases/tag/v0.5.9)　[兼容范围与实测](docs/PROGRESS.md#复核结果)
 
-构建 O 已通过 [25 组核心定向测试](docs/results/v0.5.9-o.json)，插件桥与 8 个常用插件加 4 个 Forge 模组的混装场景均已完成首次启动和重启验证。版本、适用范围及 AuthMe 限制见[开发交接](docs/PROGRESS.md#复核结果)。[完整核心计划](docs/VALIDATION.md)包含 147 组场景，另有 5 组附加验证。[0.5.8 历史图表](docs/BENCHMARK.html)保留同一主世界、跨维度和串并行对照。
+| 开服前确认 | 说明 |
+| --- | --- |
+| 环境 | Minecraft Java 1.20.1、Forge 47.4.32、64 位 Java 17。模组 ID 保留 `regionforge` |
+| 默认设置 | 仅监听本机，开启正版验证，首次启动需确认 EULA。初始只加载 RegionForge |
+| 模组 | 放在 `mods/`。遇到未经审查的模组时自动限制部分并行功能，控制台执行 `regionforge compat` 查看原因 |
+| 插件 | [兼容层 0.1.5](plugin-bridge/README.md) 默认停用。`plugins/` 为空，包内没有第三方插件、整合包、测试模组、地图或玩家资料 |
 
-[查看早期构建 J 在 E5 上的 60 人普通地形实测](docs/SERVER-TESTING.md)，或下载[逐窗口图表](docs/E5.html)离线打开。测试覆盖 4/4 与 6/6 两档视距和模拟距离，测量活动期间的完整刻间隔、两次原版自动存盘及离服后的强制存盘。空服回环测试不代表加入插件、整合包或公网后的稳定人数。
+使用插件前请停服备份，自行将可信插件及其依赖放进 `plugins/`。再次运行启动脚本时，安装器会准备兼容层运行库。首次启用后，清空插件目录不会自动停用兼容层，恢复纯模组环境请按[停服撤回步骤](plugin-bridge/README.md#运行维护)操作。权限可接入 Bukkit 版或 Forge 版 LuckPerms，插件和模组可通过 Soil 接口双向调用，也可根据目标方块和手持物品的完整注册名，拦截玩家对已加载方块的左键和右键操作。参阅[安装与验收](plugin-bridge/COMMON.md)和[权限与通信示例](plugin-bridge/INTEROP.md)。
 
-**可选插件兼容层 0.1.5 开发版** 支持部分 Bukkit、Spigot 和 Paper 插件。权限可以由 Bukkit 版或 Forge 版 LuckPerms 提供，插件和模组可通过 Soil 接口双向调用。请先看[安装步骤](plugin-bridge/README.md)、[权限与通信示例](plugin-bridge/INTEROP.md)和[常用插件的安装与验收](plugin-bridge/COMMON.md)。空服默认不加载兼容层。
+**混装服需额外验证保护功能。** 为了保留模组物品、能力和战利品表，兼容层会拒绝部分写入。某些放置操作仅由 Forge 处理，不触发 Bukkit 放置事件。请在 Forge 侧核对领地、登录和物品保护，详见[读写边界](plugin-bridge/README.md#混装服的物品方块与标签)。CMILib 已做局部验证，CMI 本体尚未实测。
 
-**包内没有第三方插件。** `plugins/` 为空，默认安装只准备 Forge 及其依赖。需要插件时，请停服、备份，再自行把可信插件和配套插件依赖放入 `plugins/`。下次使用启动脚本时会准备桥接运行库并启用兼容层，部分并行操作会受限。CMILib 已做局部验证，CMI 本体尚未实测。
+[核心报告](docs/BENCHMARK.html)可查看同一主世界、跨维度和串并行对照。[插件报告](docs/PLUGINS.html)分别列出 24 客户端注册与重连、两种权限方案的 24 客户端交互，以及 40 客户端移动和农场负载。下载 HTML 后可离线查看每个采样窗口。[复现步骤](docs/DEVELOPMENT.md)列明所需构建、参数和存档审计方法。
 
-[查看 0.1.4 常用插件与 24 人认证历史测试](docs/PLUGINS.html)，可切换响应耗时、展开每轮 tick 明细。另有[0.1.1 的 24 人和 40 人实测图表](docs/PLAYERS.html)，可切换主机、权限方案、玩家移动和农场负载。GitHub 网页只显示源码，可下载这份 HTML 后在浏览器中离线打开。
+[早期构建 J 的 E5 普通地形长测](docs/SERVER-TESTING.md)及[逐窗口图表](docs/E5.html)覆盖 60 个协议客户端、两档视距与模拟距离、自动存盘和离服后的强制存盘。该轮使用早期核心。当前版本在本机做的短测也不能用于推算 E5 或实际整合包的稳定人数。
 
 **权限修复。** 使用过兼容层 0.1.0 的服务器请升级至经过验证的完整发行版。旧版导出权限有可能忽略无效映射或同名原生节点的限制。升级后请执行 `soilplugins nodes` 核验节点和别名。
-
-默认只加载 RegionForge，发行包不带地图、整合包、测试模组或玩家资料。
 
 同一主世界中，距离足够远的区域可以同时执行原版实体更新、作物生长、水流、掉落方块、部分红石和漏斗搬运。世界写入有明确的线程归属。玩家、任意第三方模组和全部区块没有各自独立的主循环。
 
@@ -26,17 +29,19 @@ Soil 是基于全新 [Forge](https://files.minecraftforge.net/net/minecraftforge
 
 源码构建和本地复测请参阅[开发说明](docs/DEVELOPMENT.md)。运行 `java tools/Build.java - test` 可独立执行核心测试。
 
-## 使用已发布的 0.5.8 开服
+## 使用 0.5.9 开服
 
-请使用发行包内的 `start.bat` 或 `start.sh`。首次安装联网获取并校验 Forge 文件。`--install` 只准备依赖，`--verify` 只离线核对文件。请勿把新包覆盖到已有存档。
+请使用发行包内的 `start.bat` 或 `start.sh`。首次安装联网获取并校验 Forge 文件。`--install` 准备依赖和首次安装设置，`--verify` 只离线核对文件。请勿把新包覆盖到已有存档。
 
-1. 将 `Soil-1.20.1-0.5.8-server.zip` 整包解压到空目录，进入 `Soil-1.20.1` 文件夹。
+**使用 AuthMe 时**，公开启动器只在识别到受测原件且数据目录不存在时，初始化 `DataSource.caching: false`。已有配置保持不变。SQLite 用户请查看[注册后登录与缓存设置](plugin-bridge/COMMON.md#authme-首次注册)。
+
+1. 将 `Soil-1.20.1-0.5.9-server.zip` 整包解压到空目录，进入 `Soil-1.20.1` 文件夹。
 2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。同意后，打开服务端目录的 `eula.txt`，把 `eula=false` 改为 `eula=true` 并保存。交付包保留首次确认。
 3. Windows 双击 `start.bat`。Linux 使用 `sh start.sh`。脚本需要 64 位 Java 17，可用 `JAVA17_HOME` 指定。默认堆内存为 1 至 4 GiB，可在 `user_jvm_args.txt` 调整。
 4. 控制台出现 `Done` 后，用 Java 版 1.20.1 连接 `127.0.0.1:25565`。首次开服生成普通地形生存世界，默认只接受本机连接并保留正版验证。
 5. 在控制台输入 `regionforge health` 和 `regionforge cpu` 查看运行情况。关服用 `stop`，等所有维度保存完毕。
 
-已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.5.8.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
+已有同版本空 Forge 专用服时，也可只将 `regionforge-1.20.1-0.5.9.jar` 放入 `mods/`。先停服并备份，移出旧版 RegionForge，避免同时加载两个版本。已有配置缺少的新字段会使用默认值。
 
 ## 怎样确认真的在并行
 
@@ -63,7 +68,7 @@ Soil 是基于全新 [Forge](https://files.minecraftforge.net/net/minecraftforge
 
 ## 加入模组
 
-**开发构建 O** 在启动时读取 Forge 实际发现的模组 ID。发现额外模组时，Soil 会从 73 个服务端 Mixin 中跳过 22 个仅适用于基础组合的注入，保留 51 个。自定义计划刻队列和待写映射沿用原有处理路径，自定义区块读取流仍由原 I/O 线程解码。可以先用源码中的 [ForgeInventory](tools/ForgeInventory.java) 只读检查模组目录，再按[运维说明](docs/OPERATIONS.md#按功能检查模组)核对运行时状态。
+Soil 在启动时读取 Forge 实际发现的模组 ID。发现额外模组时，Soil 会从 77 个服务端 Mixin 中跳过 22 个仅适用于基础组合的注入，保留 55 个。空服跳过模组寻路保护，保留 76 个。自定义计划刻队列和待写映射沿用原有处理路径。检测到 I/O 读取任务或区域文件读取方法被改写时，保留原读取逻辑，停用对应的并行解码与预处理。可以先用源码中的 [ForgeInventory](tools/ForgeInventory.java) 只读检查模组目录，再按[运维说明](docs/OPERATIONS.md#按功能检查模组)核对运行时状态。
 
 模组保护分为八项。输入 `regionforge compat` 可逐项查看阻止并行的模组。发布包默认使用严格保护，所有审查名单均为空。可选的三模组配置仅在文件摘要与组合完全吻合时允许熔炉和营火时钟，详见[运维说明](docs/OPERATIONS.md)。
 
@@ -74,6 +79,18 @@ Soil 是基于全新 [Forge](https://files.minecraftforge.net/net/minecraftforge
 从 0.2.2 起，只有 Forge 和 RegionForge 的服务器会优化移动玩家的实体跟踪。超出视距上限时，对可能仍在跟踪的玩家执行原版解绑，视距内没有乘客的实体跳过空列表遍历。载有乘客的实体沿用原版范围计算。加入任何第三方模组后自动停用这项优化，即使该模组列入了 `trusted-mods`。
 
 要临时收紧并行范围，可输入 `regionforge safe`。`regionforge off` 关闭并行调度，`regionforge auto` 恢复配置。发生注入或启动冲突时，先停服再使用 `start-forge-only.bat` 或 `sh start.sh --forge-only`，保留其他 Forge 模组并在启动阶段跳过 RegionForge 的注入与线程池。
+
+### 本版测过哪些模组和插件
+
+| 版本或组合 | 实测范围 | 另需验收 |
+| --- | --- | --- |
+| [Create 6.0.8](test/integration/create.json) | [电机和传动](docs/results/v0.5.9/create.json)在重启后仍有转速，传动杆同速，啮合齿轮反转。[方块任务](docs/results/v0.5.9/blockjobs-create.json)核对替换和撤销 | 大型装配、移动结构与其他附属模组 |
+| [农夫乐事 1.3.4、Waystones 14.1.21、Balm 7.3.44](test/integration/mods.json) | [锅内煮饭、木篮、传送板与重启](docs/results/v0.5.9/mods.json) | 玩家跨维度传送、模组界面和自定义配方 |
+| Clumps 12.0.0.4、FerriteCore 6.0.1、Jade 11.13.4、ModernFix 5.29.0 | [四模组与八插件双人实测](plugin-bridge/COMMON.md#015-实服记录与兼容边界)，含登录隔离、转账、撤权和重启 | 客户端显示与高负载。这个四模组组合不会命中三模组优化预设 |
+| 上述八个模组与插件同时启动 | [停服后读取存档](plugin-bridge/mixed-results.json)，核对机壳、炉灶和箱内合金 | 此组合没有客户端登录 |
+| EssentialsX、AuthMe、LuckPerms、Vault、PlaceholderAPI、WorldEdit、CMILib 等 | [精确版本、权限方案和已验证功能](plugin-bridge/VALIDATION.md) | CMI 本体、直接依赖特定服务端内部类的功能以及其他插件版本 |
+
+加装模组时请保留默认保护，先按自己的玩法核对存档、权限和物品。实测过的模组也不会自动获得全部并行权限。
 
 ## 边界与资料
 
@@ -86,7 +103,7 @@ Soil 是基于全新 [Forge](https://files.minecraftforge.net/net/minecraftforge
 
 ## 版本变化与单项开关
 
-**0.5.9 开发中，改进集中传送和存盘。** 同一刻到达多个远区时短暂保留目的地区块。新增随机刻索引、单一方块和混合区块段编码优化、跨区域文件并行写入和分批存盘。原版自动存盘继续执行。用 `regionforge arrivals`、`randomindex`、`packing`、`writes` 和 `autosave` 子命令检查实际运行情况，详见[开关和限制](docs/OPERATIONS.md#批量传送随机刻与存盘)。兼容层 0.1.5 支持部分聊天收件人筛选和逐人渲染，增加同一账号重连的隔离检查。
+**0.5.9 改进模组兼容、集中传送和存盘。** 增加掉落物、动物呼吸、装备变化、碰撞、寻路和落沙的回调保护。检测到相关调用点被其他模组接管时，对应工作会退回世界所属线程。可用 `regionforge status` 的 `actorHooks`、`dropHooks`、`pathHooks` 及实际计数核对。同一刻到达多个远区时短暂保留目的地区块。新增随机刻索引、单一方块和混合区块段编码优化、跨区域文件并行写入和分批存盘。原版自动存盘继续执行。用 `regionforge arrivals`、`randomindex`、`packing`、`writes` 和 `autosave` 子命令检查实际运行情况，详见[开关和限制](docs/OPERATIONS.md#批量传送随机刻与存盘)。兼容层 0.1.5 支持玩家方块点击、模组注册名规则、插件间接依赖、部分聊天筛选与逐人渲染，增加同一账号重连的隔离检查。
 
 **0.5.8 增加目的地准备和分阶段计时。** `regionforge prepare` 使用临时票据分批准备活动地点。`regionforge health mark` 和 `regionforge health since` 可以分别测量进服、传送、活动和保存。可选兼容层 0.1.4 增加了异步区块请求和玩家传送的实服回归，包括重启后只读已有区块的请求。
 

@@ -1,17 +1,17 @@
-# 构建与复测
+# Soil 0.5.9 与兼容层 0.1.5 复测
 
-> 当前源码为尚未发布的 Soil 0.5.9-dev O 与兼容层 0.1.5。下文列出复测方法，实际完成的实服项目见[开发进度](../docs/PROGRESS.md)。[常用插件历史摘要](common-results.json)和[离线报告](../docs/PLUGINS.html)对应已发布的 Soil 0.5.8 与兼容层 0.1.4。CMILib 用例只测公开库，CMI 本体尚未实测。
+> 本页说明如何从空 Forge 服复测兼容层。离线断言、实服验证和客户端负载分别记录，实测数据见[验证说明](VALIDATION.md)。[公开空服包](https://github.com/Relic0Star/soil/releases/download/v0.5.9/Soil-1.20.1-0.5.9-server.zip)不含第三方插件。CMILib 用例只测公开库，CMI 本体尚未实测。
 
-请在完整仓库根目录执行。使用 64 位 JDK 17、Node.js 22 或更高版本和 npm。首次获取依赖需要 HTTPS 连接。下例使用 PowerShell，Linux 可用 `sh plugin-bridge/build.sh /绝对路径/Forge` 构建兼容层。
+请在完整仓库根目录执行。使用 64 位 JDK 17、Node.js 22 或更高版本和 npm。首次获取依赖需要 HTTPS 连接。将环境变量 `SOIL_FORGE` 指向全新的 Forge 1.20.1-47.4.32 专用服目录。下例使用 PowerShell，Linux 可用 `sh plugin-bridge/build.sh "$SOIL_FORGE"` 构建兼容层。
 
-## 定向实服记录
+## 早期开发构建 O 的定向记录
 
 在仓库根目录执行 `node plugin-bridge/test/common-report.mjs --check-snapshot` 可离线复核[开发构建 O 的匿名摘要](../docs/results/v0.5.9-o-plugins.json)。该检查只涵盖 `bridge` 和 `full-utility` 的首次启动及重启，校验测试文件摘要、聊天接收者、区块请求计数和混装检查项。完整插件回归另行执行。
 
 ## 构建及快速检查
 
 ```powershell
-$forge = 'D:/Forge-1.20.1'
+$forge = (Resolve-Path -LiteralPath $env:SOIL_FORGE).Path
 java tools/Build.java - setup
 java tools/Build.java $forge build
 .\plugin-bridge\build.ps1 -Forge $forge
@@ -21,19 +21,21 @@ npm ci --prefix test/integration --ignore-scripts
 
 只生成安装器时可以直接构建桥接模块。若存在 `build/regionforge-1.20.1-0.5.9-dev.jar`，构建时会额外生成区域往返测试模组。`-Target fixtures` 只编译插件材料，`-Target test` 再执行 JVM 测试，默认 `build` 还生成重映射后的运行文件和安装器。每次完整构建都要检查退出码与日志末尾的安装器摘要。构建缓存目录为 `plugin-bridge/downloads/`，输出位于 `plugin-bridge/build/`。
 
-兼容层 0.1.5 的以下六组离线 Java 测试共 **371 项通过**。若要复跑这些检查和示例测试，可用 `.\plugin-bridge\build.ps1 -Forge $forge -Target test`。首次构建需先准备依赖。
+兼容层 0.1.5 的八组离线 Java 测试共 **631 项通过**。可用 `.\plugin-bridge\build.ps1 -Forge $forge -Target test` 复跑这些检查和示例测试。首次构建需先准备依赖。
 
-- `BridgeTest`（93 项）使用真实 Bukkit、Spigot 和 Paper API 类检查插件回滚、只读遍历和显式筛选收件人、普通格式、空值、超长内容、渲染失败及后续正常消息。
+- `BridgeTest`（132 项）使用真实 Bukkit、Spigot 和 Paper API 类，检查插件回滚、聊天筛选与渲染、标签刷新、原生物品槽位、批量写入和方块状态等行为。Forge 侧的真实能力与存档另用实服核对。
 - `ScheduleTest`（22 项）检查服务端线程、任务顺序、取消、玩家重新登录、异步回调和停用后的行为。
-- `LifecycleTest`（45 项）检查依赖冲突、Paper bootstrap、加载器可见范围、线程池和元数据清理。
+- `LifecycleTest`（62 项）检查依赖冲突、软依赖环、直接与传递依赖、私有库隔离、Paper bootstrap、线程池和元数据清理。
 - `InterconnectTest`（82 项）检查通信、超时、撤权与端点失效。使用可替换的 Bukkit 委托和模拟 Forge 处理器验证附件清理、同名原生节点、异步查询时机、旧连接失效和权限源退订后再注册。
 - `TranslationTest`（45 项）在本机模拟就绪前排队、停止时取消、重新启用、写入失败、完整更新和旧缓存保护。它不连接上游，也不依赖第三方插件。
+- `EventRegistrationTest`（31 项）检查监听器注册与注销、继承和共享的事件列表、错误参数及缺少可选事件类时的隔离。
+- `InteractionTest`（173 项）检查手、方块面、命中点、取消与单项拒绝、模组点击规则、重入及停用后的行为。
 - `ChunkRequestsTest`（84 项）模拟共享请求、取消、超时、存储读取失败和迟到回调，检查容量与票据回收。
 
-以下示例和安装器检查另计。上述 371 项不包含真实 Minecraft 服务端、第三方权限插件热重载或多人负载。
+另有两组示例测试通过，安装器单独检查。上述 631 项不包含真实 Minecraft 服务端、第三方权限插件热重载或多人负载。
 
-- `RulesTest` 验证 SoilPlaceholders 的配置边界、按玩家隔离的实时查询、失效清理与异步拒绝。兼容层测试和构建需要锁定的 PlaceholderAPI 2.11.6，只在编译示例时添加到类路径。
-- `QuietPeriodTest` 验证 SoilQuietStop 的两个等待条件、撤销、重复操作和停用清理。
+- `RulesTest`（36 项）验证 SoilPlaceholders 的配置边界、按玩家隔离的实时查询、失效清理与异步拒绝。兼容层测试和构建需要锁定的 PlaceholderAPI 2.11.6，只在编译示例时添加到类路径。
+- `QuietPeriodTest`（189 项）验证 SoilQuietStop 的两个等待条件、撤销、重复操作和停用清理。
 - `test/installer.mjs` 在构建目录内创建临时安装布局，验证运行库、幂等安装、冲突处理与原文件保留。
 
 ## 发行空服验证
@@ -46,14 +48,34 @@ npm ci --prefix test/integration --ignore-scripts
 
 运行 `node plugin-bridge/test/viewer-proof-test.mjs` 可离线检查[投递记录的判定规则](test/viewer-proof.mjs)。它使用模拟记录，不会连接 Minecraft。
 
-实服 `bridge` 用例先让发送者单独在线，分别清空并重建 Bukkit 收件人集合、显式筛选但保留所有玩家，检查控制台未收到副本。再加入旁观者，核对公开与定向消息、逐人渲染、取消和异常恢复。暂停一次定向渲染，让旁观者离开再以同一 UUID 重连，核对旧玩家的权限已失效、新连接未收到旧消息，随后公开消息只到达一次。还要核对超长内容和多余的系统消息副本。EssentialsXChat 的昵称、颜色和前缀另用 `essentials-chat` 等组合复测。
+实服 `bridge` 用例要求 SoilInterop 仅通过中间的 SoilSpigot 加载 SoilWelcome 的类型。点击检查从真实客户端发包，验证挖掘、放置、回调换手和替换方块的最终状态。测试还会检查模组物品和方块的拒绝规则、Forge 已拒绝的操作不能被插件重新放行，以及旁观者尝试打开两个箱子时的实际窗口包。用 `node plugin-bridge/test/interaction-proof-test.mjs` 可检查异常记录能否被识别。
+
+聊天用例先让发送者单独在线，分别清空并重建 Bukkit 收件人集合、显式筛选但保留所有玩家，检查控制台未收到副本。再加入旁观者，核对公开与定向消息、逐人渲染、取消和异常恢复。暂停一次定向渲染，让旁观者离开再以同一 UUID 重连，核对旧玩家的权限已失效、新连接未收到旧消息，随后公开消息只到达一次。还要核对超长内容和多余的系统消息副本。EssentialsXChat 的昵称、颜色和前缀另用 `essentials-chat` 等组合复测。
+
+## 方块和物品回归
+
+先运行 `node plugin-bridge/test/registry-proof-test.mjs`。这项 Node.js 离线检查使用模拟记录，要求判定脚本能拒绝缺失或乱序的步骤、错误的能力值、槽位或数量，以及被改成字符串或空值的非有限数值。实服回归另用两个新目录。
+
+```powershell
+node plugin-bridge/test/prepare.mjs $forge .work/soil-bridge bridge
+node plugin-bridge/test/prepare.mjs $forge .work/soil-worldedit worldedit
+# 阅读并同意 Minecraft EULA 后，在两个隔离副本内分别确认
+node plugin-bridge/test/integration.mjs .work/soil-bridge bridge first
+node plugin-bridge/test/integration.mjs .work/soil-bridge bridge returning
+node plugin-bridge/test/integration.mjs .work/soil-worldedit worldedit first
+```
+
+- `bridge` 首启把测试标签从石头改成泥土并重载数据包，重启后反向操作。核对旧 `Tag` 引用、新查询和枚举能看到新成员，先前取得的集合保持不变。模组方块保留完整注册名，不能冒充原版材料。
+- 对照 Forge 侧和停服后的玩家二进制 NBT，核对 6 号槽羽毛的 `NaN` 与负无穷、7 号槽砖块的能力值 913、8 号槽齿轮的数量和自定义数据。重启后先验证原值，再继续操作。另查原生方块原样写回、普通箱子替换、带齿轮箱子改朝向及拒绝清空、附加能力物品的保护。未开启的战利品容器允许原地改朝向，拒绝替换。核对 `LootTable` 和种子仍在，未提前生成 `Items`。
+- 用带测试能力的原版花岗岩放置方块。测试监听器若收到该位置的 `BlockPlaceEvent` 就会取消并报错。预期由 Forge 完成放置，Bukkit 不触发该事件。**不能把此项当作领地或登录保护生效的证据。**
+- `worldedit` 单独检查原版箱子替换与撤销，要求朝西、名称、7 颗钻石均恢复且无额外掉落。混合选区中，相邻空气应改为玻璃，含 8 个 `soilcheck:gear` 的朝北箱子应拒绝替换，槽位和自定义数据保持原样。核对日志中的 `SOIL_CHEST_UNDO` 与 `SOIL_EDIT_MIXED_KEPT`，停服后逐格解码整个选区。朝北箱子的 4 号槽必须保留 8 个齿轮及原标签，中间一格必须为玻璃，朝上的桶须保留战利品表和种子，且没有生成 `Items`。一次选区编辑可能只成功一部分。
 
 ## 分版本复核测试记录
 
-- 复核 0.1.4 的[匿名实服记录](common-results.json)时，请在 [Soil v0.5.8](https://github.com/Relic0Star/soil/releases/tag/v0.5.8) 对应的源码目录执行 `node plugin-bridge/test/common-report.mjs --check`，再用 `node tools/PluginReport.mjs --check` 复算[离线报告](../docs/PLUGINS.html)。`node plugin-bridge/test/common-report.mjs --check --build` 还要求本地具有同一版本的构建产物。
-- 复核 0.1.1 的示例记录时，可在当前源码目录执行 `node plugin-bridge/test/bundle.mjs --check --historical`。此时示例摘要取自 [0.1.1 的存档](test-results.json)。
+- 复核 0.1.4 的[匿名实服记录](https://github.com/Relic0Star/soil/blob/v0.5.8/plugin-bridge/common-results.json)时，请在 [Soil v0.5.8](https://github.com/Relic0Star/soil/tree/v0.5.8) 源码目录执行 `node plugin-bridge/test/common-report.mjs --check`，再用 `node tools/PluginReport.mjs --check` 复算[离线报告](https://github.com/Relic0Star/soil/blob/v0.5.8/docs/PLUGINS.html)。`common-report.mjs --check --build` 还要求本地具有对应版本的构建产物。
+- 复核 [Soil v0.5.7 的 0.1.1 示例记录](https://github.com/Relic0Star/soil/blob/v0.5.7/plugin-bridge/test-results.json)时，可在当前源码目录执行 `node plugin-bridge/test/bundle.mjs --check --historical`。
 
-当前源码的 `common-report.mjs --check`、`bundle.mjs --check` 和 `PluginReport.mjs --check` 默认要求 0.1.5 的摘要。仓内仍保留 0.1.4 的数据，直接运行会因版本或构建摘要不匹配而失败。请勿将旧记录改写为新版结果。
+0.1.5 的 `common-report.mjs --check`、`bundle.mjs --check` 和 `PluginReport.mjs --check` 默认验证 0.1.5 的摘要。请使用同一版本、同一构建的实测记录。旧版本的通过数和响应时间不能沿用。
 
 ## 0.1.5 常用插件复测
 
@@ -101,7 +123,7 @@ EssentialsX 的[版本检查](https://github.com/EssentialsX/Essentials/blob/2.2
 
 `LifecycleTest` 让一个永远没有返回值的请求占用真实调度器，检查停用与关闭后没有残留工作线程、伪造结果或超时日志。另测正常结果和失败原因。常用插件及基础回归都将异步任务关服超时列为失败条件。
 
-复测快速关服时，另解压一份新空服，按 [COMMON.md](COMMON.md) 安装 `--common`。保留正版验证和插件默认配置。可给该副本临时添加 `-Dluckperms.auto-install-translations=false`，单独排除首次翻译下载的影响。启动后在确认八插件启用并出现版本查询提示时执行 `stop`，检查插件工作池、世界保存和进程正常退出，复核 `plugins/Essentials/config.yml` 中 `update-check` 仍为 `true`。移除 JVM 参数，再用默认设置复测。
+复测快速关服时，在本地构建的 `--plugins` 开发包中按 [COMMON.md](COMMON.md) 安装 `--common`。保留正版验证和插件默认配置。可给该副本临时添加 `-Dluckperms.auto-install-translations=false`，单独排除首次翻译下载的影响。启动后在确认八插件启用并出现版本查询提示时执行 `stop`，检查插件工作池、世界保存和进程正常退出，复核 `plugins/Essentials/config.yml` 中 `update-check` 仍为 `true`。移除 JVM 参数，再用默认设置复测。
 
 ### 同时注册的修复
 
@@ -109,11 +131,25 @@ EssentialsX 的[版本检查](https://github.com/EssentialsX/Essentials/blob/2.2
 
 在已锁定的两个构件中，桥接层在 AuthMe 启用后、开放玩家登录前，由服务器线程通过插件自己的依赖注入器一次性取得四个注册服务。实际认证、账号写入和异步任务仍由 AuthMe 执行，测试不重新发送失败的注册指令，也不把同批账号的注册串行化。此适配依赖两个已核对版本的内部字段，升级 AuthMe 之前需重新验证。
 
+### 注册后缓存可见性
+
+本版另有一次首启超时。每批四个客户端同时注册，第三批有一名客户端在 30 秒后被 AuthMe 断开。停服后核对 SQLite 的记录总数和去重计数均为 12，超时账号已落盘。其余同批账号登录成功，没有出现前述依赖注入错误。使用原缓存设置的另一个独立副本和一次全新复测均通过，说明这次超时并非每次都能重现。
+
+两个锁定版本会在写入后异步刷新缓存。先前读到的“无记录”在刷新完成前可能仍然可见。用以下命令对锁定的本地 JAR 做[内存对照](test/cache-visibility/CacheProof.java)，可以复现这一时间差。测试不运行服务端，不连接数据库，使用合成记录。先按上文准备两个版本的 AuthMe、Spigot API 和干净的 Forge 运行库。
+
+```powershell
+node plugin-bridge/test/cache-visibility/check.mjs $forge
+```
+
+每版取 12 条记录，暂停刷新时，直接读取全部可见，缓存读取均仍为空。放行刷新后两种读法均可见。这个实验验证了缓存行为，不能证明现场只有这一个因素，也不能用来估算正常运行时的失败概率。
+
+`authme`、`authme-legacy` 和两个 `common-24` 场景使用[空服启动器的首次安装设置](COMMON.md#authme-首次注册)，即 SQLite 加 `DataSource.caching: false`。首启和重启都验证插件保留该值，并记录 `authme-sqlite-cache-off`。保留原注册批次、超时和认证检查，不重发失败指令。其他组合保留插件原有缓存设置，验证已有配置下的常用操作。离线启动器测试还确认校验模式不创建配置，安装模式不覆盖已有文件，也不重建已有数据目录中缺失的配置。
+
 ### Paper 区块与传送回归
 
 完整实服复测在同一个 `bridge` 目录依次执行 `first` 与 `returning`。首次会在未加载的新区块写入绿宝石方块。重启后调用 `getChunkAtAsync` 并关闭生成，检查相同坐标、相同方块。两次均验证未知坐标返回空、共享请求取消隔离、事件重定向仅触发一次和取消传送。关服后再核对实际区块文件。普通区块和传送票据均需释放。请检查各测试副本中的读盘、失败与超时计数。只有汇总新一轮完整记录时才会更新 `common-results.json`。
 
-### 完整实服复测
+### 完整插件实服复测
 
 ```powershell
 node plugin-bridge/test/common-suite.mjs --prepare .work/compat-015 $forge
@@ -124,11 +160,101 @@ node plugin-bridge/test/common-suite.mjs --run .work/compat-015
 
 准备阶段会建立 27 个独立副本并占用数 GiB。首次运行需要可访问上游公开文件。可在 `$forge` 后提供已校验的完整缓存，包含插件和 AuthMe 对应私有依赖。基础桥接库由构建阶段下载到 `plugin-bridge/downloads/`。缓存完整时还可执行 `node plugin-bridge/test/installer.mjs --authme`，离线检查两个版本的认证依赖、两个安装预设、重复安装、混装冲突和原件保护。
 
-`node plugin-bridge/test/common-report.mjs --inspect .work/compat-015` 还会与仓内的已发布摘要逐项比较，要求版本和构建匹配。现有 0.1.4 摘要不能用来验收 0.1.5。复查本地测试时先查看每个脚本的退出状态和各副本的 `test-results/`。仅在完整复测并审核后，维护者才在独立副本用 `--record` 更新摘要，再用 `node tools/PluginReport.mjs --write` 生成报告，最后复核两者。两条写入命令都会覆盖对应文件。
+先核对各脚本的退出状态、日志和每个副本的 `test-results/`。记录常用插件结果前，须按[核心复测流程](../docs/DEVELOPMENT.md)准备同一构建的 `docs/results/v0.5.9/index.json` 和完整的 147 个核心用例。只有整套复测完成且内容经审核后，维护者才在独立工作副本内按顺序运行以下命令。`--record` 会重写 `plugin-bridge/common-results.json`。
+
+```powershell
+node tools/Results.mjs --check
+node plugin-bridge/test/common-report.mjs --record .work/compat-015
+node plugin-bridge/test/common-report.mjs --check --build
+node plugin-bridge/test/common-report.mjs --inspect .work/compat-015
+```
+
+只复核已生成的匿名摘要时，用 `node plugin-bridge/test/common-report.mjs --check`，无需启动游戏。`--check --build` 还会比对本地构建文件。`--inspect` 需要同一构建的既有摘要和全部本地副本，会单独检查计时数据，再比对其余内容。下文的六组多人短测和独立的 `mixed` 都不计入这 27 个副本。两份专项报告都绑定 `common-results.json` 的原始文件摘要，重新生成或改动该文件后需要重新核验关联结果。
 
 测试服务端只在回环地址临时使用离线协议。两轮之间沿用同一存档和数据库。测试 Java 进程临时传入 `-Dluckperms.auto-install-translations=false`，避免为每个新副本重复请求整套翻译包。此参数不写入交付包。AuthMe 测试副本关闭地理位置查询，多客户端副本只为本地同地址的测试账号调整注册数量。CMILib 测试副本采用英文并关闭自动语言下载与更新。常用插件组保留并按完整文本逐次核对 EssentialsX 对混合平台的警告，额外异常仍会失败。旧 `extras` 控制组保留严格的非零退出，并检查只有该已知警告、游戏正常关闭且命令与别名检查通过。
 
 `common-24` 使用 4 个 JVM 可见处理器、最高 1850 MiB 堆、超平坦世界、视距与模拟距离 4。每批 4 个协议客户端，先完成 24 个账号的登录，再用 12 对独立账号转账。每轮各有六次采样，每次间隔至少 105 个游戏 tick，记录最近 100 和 1200 tick 窗口。长窗口含登录阶段且可能相互重叠。每个客户端在每个采样周期移动一次、接收一次广播、查询一次余额并执行两次 `/essentials:ping`。响应耗时从客户端发出指令到收到对应消息，认证时间不含建连和分批等待。匿名结果中的耗时按数值排序，p95 取第 `ceil(0.95 × 样本数)` 项。测试没有模拟持续区块生成、大型机器、生产存档或真实网络抖动。
+
+## 0.5.9 双权限后端多人短测
+
+这六组使用 [SoilWhere](examples/where/README.md) 和协议客户端，分别测 Forge 版 LuckPerms 5.4.102（`forgeperms`）与 Bukkit 版 LuckPerms 5.5.103（`luckperms`）。每个副本只装其中一种。这里的 24 人常规负载与上文带认证、转账的 `common-24` 分开统计。旧版 `concurrent-proof.mjs` 的历史记录不能替代这六组。
+
+### 准备六个空服
+
+先完成本页的构建和 `npm ci`。开始多人实测前，必须已有同一构建的 0.5.9 / 0.1.5 常用插件摘要。若仓内摘要尚未更新或与本地构建不符，请先完成[完整插件实服复测](#完整插件实服复测)。运行器在启动 JVM 前就会读取 `common-results.json` 比对 JAR。下面的第一条命令应通过，再继续准备。
+
+```powershell
+node plugin-bridge/test/common-report.mjs --check --build
+$loads = '.work/clients-059'
+node plugin-bridge/test/prepare.mjs $forge "$loads/steady-f" forgeperms-where
+node plugin-bridge/test/prepare.mjs $forge "$loads/steady-b" luckperms-where
+node plugin-bridge/test/prepare.mjs $forge "$loads/walk-f" forgeperms-where
+node plugin-bridge/test/prepare.mjs $forge "$loads/walk-b" luckperms-where
+node plugin-bridge/test/prepare.mjs $forge "$loads/farm-f" forgeperms-where
+node plugin-bridge/test/prepare.mjs $forge "$loads/farm-b" luckperms-where
+```
+
+每个目标目录都须事先不存在。六份副本直接放在同一个父目录下，目录名自选。保留准备脚本生成的 `.regionforge-test-only`、回环地址和 `online-mode=true`，不要另加插件、OP 或旧存档。自行阅读并同意 [Minecraft EULA](https://aka.ms/MinecraftEULA) 后，手动打开这六个副本各自的 `eula.txt`，分别把 `eula=false` 改为 `eula=true`。准备脚本不会代为同意。
+
+### 依次启服并测量
+
+在同一个 PowerShell 会话逐条执行，确认上一个进程成功退出再运行下一条。准备组合带 `-where`，运行时只传权限后端名。第三个参数为运行标签，只能用 1 至 20 个小写字母、数字或连字符。常规负载不加开关，移动和农场各用自己的开关。
+
+```powershell
+node plugin-bridge/test/concurrent.mjs "$loads/steady-f" forgeperms steadyf 24 6
+node plugin-bridge/test/concurrent.mjs "$loads/steady-b" luckperms steadyb 24 6
+node plugin-bridge/test/concurrent.mjs "$loads/walk-f" forgeperms walkf 40 12 --walk
+node plugin-bridge/test/concurrent.mjs "$loads/walk-b" luckperms walkb 40 12 --walk
+node plugin-bridge/test/concurrent.mjs "$loads/farm-f" forgeperms farmf 40 12 --farm
+node plugin-bridge/test/concurrent.mjs "$loads/farm-b" luckperms farmb 40 12 --farm
+```
+
+运行器自动启动和关闭本地 JVM，临时用回环地址、随机端口和离线协议。JVM 可见 6 个处理器，最大堆 2800 MiB，视距和模拟距离均为 4。每组核对权限允许、个人拒绝与撤销，再让一半账号断开重连。异步聊天查权按批核对允许数和拒绝数，坐标回复按会话逐条核对。最后检查退出、队列排空、保存和正常关服。每个后端的预期负载如下。
+
+| 场景 | 同时在线 / 连接次数 | 地点 / 100 tick 窗口 | 附加核对 |
+| --- | --- | --- | --- |
+| `steady` | 24 / 36 | 6 / 6 | 852 次命令回复，其中 240 次为坐标查询回复 |
+| `walk` | 40 / 60 | 10 / 12 | 每人移动 192 格，合计 19,200 个移动包、480 次跨区块坐标确认，零纠正 |
+| `farm` | 40 / 60 | 10 / 12 | 同样移动，另核对 240 头牛、40 条漏斗线路、12,800 个铁锭守恒且每条线路都有转移 |
+
+每轮间隔至少 105 tick，取最近 100 tick。六组共 60 个短窗口。经历的总 tick 数另计，含进服阶段的 1200 tick 滚动窗口不并入短窗口。工作耗时 p95 取各窗口中最高的 p95，不能当作全程 p95。最慢命令批次统计的是一批中最后一份回复的耗时。短测无法推算生产服人数上限。
+
+### 本地核验、记录和离线复核
+
+每个副本只保留一次完整测量。成功后，`test-results/soil-load-<标签>/` 中应有 `summary.json`、`server.log` 和 `receipt.json`。失败后请保留原始材料排查，在汇总父目录外归档失败副本，用新空服重测。不要只复制摘要或在同一副本累计多份结果。
+
+先用一份摘要核验单组，或用两份摘要核验同一负载的两种后端。例如下列两条命令都不会启服，但需要原目录、部署文件和本地构建。
+
+```powershell
+node plugin-bridge/test/concurrent-current.mjs "$loads/steady-f/test-results/soil-load-steadyf/summary.json"
+node plugin-bridge/test/concurrent-current.mjs "$loads/walk-f/test-results/soil-load-walkf/summary.json" "$loads/walk-b/test-results/soil-load-walkb/summary.json"
+```
+
+本地核验会读取首次登录前的 Forge、Minecraft 和 RegionForge 启动记录，确认游戏版本、模组保护、区域线程数与机器设置。专用服有时不打印模组列表，核心版本由已安装的 JAR 文件名与 SHA-256 核对。
+
+发布记录时，`--record` 接收父目录。它要求恰好六个带隔离标记的一级子目录，每个只有一个 `test-results/soil-load-*/`。脚本会逐份重查日志、收据、运行器与安装文件摘要、登录和权限顺序、移动或农场行为及采样，再检查每个场景各有两个不同后端。请在没有同名输出文件的工作副本执行。
+
+```powershell
+node plugin-bridge/test/concurrent-current.mjs --record $loads
+node plugin-bridge/test/concurrent-current.mjs --check
+```
+
+只新建 `docs/results/v0.5.9/clients.json`，已有文件时拒绝覆盖。公开内容限于版本和摘要、六行匿名汇总及每个短窗口的 `tps`、`workP95`、`intervalMax` 和 `intervalOver100`。不要公开原始日志、测试账号、权限库、世界或 JAR。
+
+已有完整公开结果时，直接运行上面的 `--check` 即可。它会先复核常用插件报告，再从源码清单、运行器和公开摘要核对构建、组合及计数，重算窗口统计。无需 JAR、私有副本或游戏进程，无法重放原日志或验证每次客户端响应。以下三条脚本用合成记录检查判定规则，即使没有实测报告也能运行。
+
+```powershell
+node plugin-bridge/test/concurrent-current-test.mjs
+node plugin-bridge/test/concurrent-current-report-test.mjs
+node plugin-bridge/test/farm-test.mjs
+```
+
+核心、常用插件和多人结果齐备后，维护者才用 `--write` 重写 `docs/PLUGINS.html`。只核对已有图表时执行第二条。
+
+```powershell
+node tools/PluginReport.mjs --write
+node tools/PluginReport.mjs --check
+```
 
 ## 实服测试
 
@@ -142,28 +268,58 @@ node plugin-bridge/test/prepare.mjs $forge .work/soil-regional regional
 node plugin-bridge/test/integration.mjs .work/soil-regional regional first
 ```
 
-每次使用不同的运行名。测试脚本要求隔离标记和回环地址，临时使用随机端口、离线测试身份和合成世界。测试退出时恢复原来的 `server.properties`、存档权限配置、映射和 OP 列表。世界、玩家数据和插件数据保留以验证重启和再次登录。运行被操作系统强行终止时应废弃这份测试副本。测试结果在隔离目录的 `test-results/`，不要原样公开服务端日志和玩家信息。
+`integration.mjs` 每次使用不同的运行名。该脚本要求隔离标记和回环地址，临时使用随机端口、离线测试身份和合成世界。测试退出时恢复原来的 `server.properties`、存档权限配置、映射和 OP 列表。世界、玩家数据和插件数据保留以验证重启和再次登录。运行被操作系统强行终止时应废弃这份测试副本。测试结果在隔离目录的 `test-results/`，不要原样公开服务端日志和玩家信息。
 
 | 准备组合 | 运行模式 | 重点 |
 | --- | --- | --- |
 | `default` | `default` | Forge 原有默认权限处理器 |
-| `bridge` | `bridge` | `soilplugins:bridge`、声明节点、显式授权、撤权、映射、定向聊天与重连、区块和传送 |
+| `bridge` | `bridge` | `soilplugins:bridge`、声明节点、授权与撤权、映射、定向聊天与重连、区块和传送、标签重载、原生物品和方块保护 |
 | `external` | `external` | 额外 Forge 模组提供的独立测试处理器，验证原选择得到保留 |
 | `regional` | `regional` | 一次请求触发两条独立区域时钟，记录并发、主线程进刻与结果返回。最少两条区域工作线程 |
 | `common` | `common` | Vault、PlaceholderAPI、Player 扩展和进退服插件。换运行名再测一次以验证回访 |
 | `luckperms` | `luckperms` | 以上插件加 LuckPerms，核对原名和别名的双向允许与拒绝 |
 | `forgeperms` | `forgeperms` | 使用 Forge 版 LuckPerms 5.4.102 和它的权限处理器，Vault 选择 SuperPerms，不装 Bukkit 版 LuckPerms |
 | `guard` | `luckperms` | 以上插件加 Clumps、FerriteCore、Jade 和 ModernFix |
-| `worldedit` | `worldedit` | 加载指定 WorldEdit 适配器，修改、撤销、检查 NBT 和掉落物 |
+| `worldedit` | `worldedit` | 指定 WorldEdit 适配器，核对原版箱子撤销、掉落物和混合选区中含模组物品的箱子 |
 | `extras` | `extras` | 额外加入 EssentialsX 2.20.1。严格检查保留平台警告，当前应以非零状态退出 |
-| `mixed` | `test/mixed.mjs` | 需模组客户端的服务端组合。仅测试两轮独立启动、存档和重启，不模拟客户端登录 |
+| `mixed` | `test/mixed.mjs` | 独立的八模组存档复测，使用两个 JVM 依次打开同一世界，零客户端登录 |
 
-例如使用 8 个真实模组和 5 个常用插件验证存档。准备后同样要在该副本内确认 EULA。
+### 八模组混合存档
+
+`mixed` 使用[基础模组清单](../test/integration/mods.json)和 [Create 清单](../test/integration/create.json)中合计 8 个真实 Forge 模组、5 个第三方插件（LuckPerms Bukkit、Vault、PlaceholderAPI、CustomJoinAndQuitMessages、WorldEdit）、4 个测试插件及 1 个 Player 扩展。另有 Soil 核心、兼容层和验证模组。预期启用 9 个插件，扩展不单独计数。该组合不运行 AuthMe，也没有玩家登录。四模组双人认证见 `full-utility`，独立八插件服的 24 客户端短测见 `common-24` 和 `common-24-repeat`。
+
+```powershell
+node plugin-bridge/test/mixed-proof-test.mjs
+```
+
+这条命令只用合成数据检查判定规则。若要复现实服，先按本页开头构建核心、兼容层和测试材料，安装 `test/integration` 的 npm 依赖。再用下列命令准备一个独立的新目录。`mixed` 会选择核心的 `create` 组合，按大小和 SHA-512 校验模组，缓存放在 `.work/mod-cache/`。可选的第四个参数只指定插件缓存目录。
 
 ```powershell
 node plugin-bridge/test/prepare.mjs $forge .work/soil-mixed mixed
+```
+
+保留 `.regionforge-test-only`、`server-ip=127.0.0.1` 和 `online-mode=true`。自行阅读并同意 [Minecraft EULA](https://aka.ms/MinecraftEULA) 后，只在 `.work/soil-mixed/eula.txt` 手动把 `eula=false` 改为 `eula=true`。`first` 是整次双启动测试的标签，限 1 至 32 个小写字母、数字或连字符。首次运行前，该标签的世界、首次停服副本和日志均应不存在。
+
+```powershell
 node plugin-bridge/test/mixed.mjs .work/soil-mixed first
 ```
+
+只执行一次 `mixed.mjs`，由脚本依次启动和关闭两个 JVM，使用同一个世界 `rf-mixed-first`，保持在线验证且不连接客户端。两次均要核对模组和插件清单、WorldEdit 适配器、双向调用、命令、`dimensions=unreviewed-mods`、保存顺序与正常退出。首次放置 `create:andesite_casing`、朝北的 `farmersdelight:stove` 和朝西的原版箱子，箱子 5 号槽有 11 个 `create:andesite_alloy`。重启后不重新放置。两次都应看到 `SOIL_MIXED_STATE_OK`，并在停服后解码 Anvil 区块，核对方块朝向、箱内物品和数量。
+
+保持目录原样，保留两次日志 `test-results/mixed-first-0.log`、`test-results/mixed-first-1.log`、本地摘要 `test-results/mixed-first.json`、最终世界和首次停服副本 `rf-mixed-first-first-stop/`。首轮副本只含复核需要的 `level.dat` 与 `region/r.0.0.mca`。
+
+可以先运行独立的 `mixed.mjs`。汇总时才需要同一构建的 `plugin-bridge/common-results.json`、`docs/results/v0.5.9/index.json` 和 `docs/results/v0.5.9/create.json`。这里的 `create.json` 是核心实测结果，模组下载清单另在 `test/integration/create.json`。先完成[完整插件实服复测](#完整插件实服复测)，在没有同名输出的工作副本依次执行。`--record <dir> <tag>` 必须沿用上面的目录和标签。
+
+```powershell
+node tools/Results.mjs --check
+node plugin-bridge/test/common-report.mjs --check
+node plugin-bridge/test/mixed-proof.mjs --record .work/soil-mixed first
+node plugin-bridge/test/mixed-proof.mjs --check
+```
+
+`--record` 重新读取两份停服存档、日志、已部署 JAR 和本地摘要，核对核心索引中的全部 147 个用例 ID、Create 用例摘要及核心与插件的构建摘要。它只新建匿名 `plugin-bridge/mixed-results.json`，拒绝覆盖已有文件。已有公开结果时，单独执行最后一条 `--check` 即可离线复核。它会校验公开摘要和关联记录，不会重读本地日志、JAR 或测试世界，也不能证明模组客户端能正常进服。不要发布原始测试材料。
+
+### 测试依赖
 
 选择第三方插件组合时，准备脚本只获取 [固定清单](test/plugins.json) 中该组合所需的文件。`type` 为 `forge` 的测试依赖放入 `mods/`，Player 扩展放在 PlaceholderAPI 扩展目录。默认使用 curl 通过 HTTPS 下载，也可将现成插件缓存目录作为 `prepare.mjs` 第四个参数传入，文件名与摘要须完全一致。模组由主项目的 [prepare.mjs](../test/integration/prepare.mjs) 管理。脚本不下载服务端游戏本体，也不将测试插件打入安装器。
 
@@ -194,6 +350,10 @@ node plugin-bridge/test/bundle.mjs .work/samples-b luckperms
 ```
 
 每个进程使用一个非 OP 协议客户端，检查 `/soilwhere`、占位符、原生节点与别名的权限诊断。三个阶段依次为初始允许、个人明确拒绝、撤销个人拒绝。检查玩家不能触发关服，在玩家退出并保存后从控制台启动一次空服等待。每次成功后只在本地 `test-results/examples.json` 写入摘要。`bundle.mjs --check` 读取仓内摘要，不会检查这两个本地目录。参见[分版本复核测试记录](#分版本复核测试记录)。
+
+## 0.1.1 历史专项复测
+
+从权限占位符到集中重连的各项复核均使用 [Soil v0.5.7 的源码和构建产物](https://github.com/Relic0Star/soil/tree/v0.5.7)。请在该标签的独立目录中按[对应构建说明](https://github.com/Relic0Star/soil/blob/v0.5.7/plugin-bridge/TESTING.md)准备环境。`concurrent-proof.mjs` 校验的是 0.5.7 核心和 0.1.1 兼容层的文件名与摘要，不能用它验收 0.5.9。这些负载测试与0.1.5 八插件服的 `common-24` 分开记录。
 
 ### 权限占位符
 
@@ -255,7 +415,7 @@ node plugin-bridge/test/concurrent-proof.mjs --farm .work/farm-f/test-results/so
 
 `--farm` 额外开放动物实体，仍关闭自然刷新。每处建一圈围栏，放 24 头带 AI 的牛，另设 4 组输入箱、向下漏斗和输出箱。每个输入箱开局放 320 个铁锭。采样前后用服务端命令统计牛，结束时先用红石锁定漏斗再核对三处物品总数。每个输出箱必须实际收到物品，每条线路都要守恒。命令见 [farm.mjs](test/farm.mjs)。用 `node plugin-bridge/test/farm-test.mjs` 离线回放两种合法输出及 12 种异常结果，覆盖少物品、多物品、品种变化、错误坐标、漏斗未锁定和数量缺失。
 
-在完整源码中执行 `node tools/PlayerReport.mjs --check`，可核对[玩家负载图表](../docs/PLAYERS.html)与测试汇总是否一致。生成新图表使用 `--write`。图表把 Windows 与 Linux 的记录分开，不会从单次读数推算服务器容量。
+在 v0.5.7 源码中执行 `node tools/PlayerReport.mjs --check`，可核对[历史玩家负载图表](https://github.com/Relic0Star/soil/blob/v0.5.7/docs/PLAYERS.html)与测试汇总是否一致。生成新图表使用 `--write`。图表把 Windows 与 Linux 的记录分开，不会从单次读数推算服务器容量。
 
 ### 普通关服与空服等待
 
@@ -274,6 +434,7 @@ node plugin-bridge/test/concurrent.mjs .work/quiet-f forgeperms stopf 40 12 --fa
 node plugin-bridge/test/concurrent.mjs .work/quiet-b luckperms stopb 40 12 --farm-stop
 node plugin-bridge/test/concurrent-proof.mjs --farm-stop .work/quiet-f/test-results/soil-load-stopf/summary.json .work/quiet-b/test-results/soil-load-stopb/summary.json
 ```
+
 ### 集中重连和拒绝登录
 
 `--burst=N` 让每轮所有客户端一起发起连接。N 的范围是 0 至 16，表示每刻最多完成的附加等待任务数。脚本会暂时改写并恢复 `config/regionforge.properties`。它会先登录 24 人，再让 12 人重连，然后进行 4 轮 24 人完整重连。检查每次登录、退出、权限变化和坐标回复是否对应同一次会话。每次启动均使用新存档名，保留原始结果供本地核查。额外的计时命令会引入负载。
@@ -290,7 +451,7 @@ node plugin-bridge/test/concurrent-proof.mjs --denial .work/soil-bridge/test-res
 
 最后一条命令用单独准备的 `bridge` 测试服，对一个允许进入的账号和一个由插件在登录前拒绝的账号启用分批。要求客户端收到指定拒绝原因，拒绝的账号从未进入游戏，且两个任务最终均离开队列。一个等待任务完成并不表示已经通过权限检查。
 
-### 拒绝错误的映射
+## 拒绝错误的映射
 
 单独准备 `bridge` 组合，确认 EULA 后停服运行下列测试。脚本会在临时配置下故意触发 6 次启动失败，测试目录中会留下相应的失败日志。不接受任何对外地址。此时 Minecraft 可能先输出 `Done`，而 Forge 还没完成权限初始化。断言必须看到对应错误和关闭记录，同时不允许出现插件就绪、服务端已启动的测试标记或玩家进入记录。
 

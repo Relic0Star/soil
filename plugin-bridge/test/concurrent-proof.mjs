@@ -1,12 +1,15 @@
 // Check the published runs offline, or sanitize two fresh steady / diagnostic
 // runs or one burst run. Never copy a server log or player identifier to the report.
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync,realpathSync} from 'node:fs';
 import {basename} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {verifyHealth} from '../../test/integration/tick-health.mjs';
 
-const proof=JSON.parse(readFileSync(new URL('../test-results.json',import.meta.url),'utf8'));
+// Importing the scenario checks for a fresh run must not load historical results.
+const direct=process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1])===fileURLToPath(import.meta.url);
+const proof=direct?JSON.parse(readFileSync(new URL('../test-results.json',import.meta.url),'utf8')):null;
 const plugins=JSON.parse(readFileSync(new URL('plugins.json',import.meta.url),'utf8'));
 const libraries=readFileSync(new URL('../dependencies.lock',import.meta.url),'utf8')
     .split(/\r?\n/).filter(s=>s.startsWith('runtime ')).map(s=>s.split(/\s+/));
@@ -46,7 +49,7 @@ function verifyInventory(raw,addon='where') {
     const index=Object.keys(expected).sort().map(key=>expected[key]+'  '+key+'\n').join('');
     return createHash('sha256').update(index).digest('hex');
 }
-function validate(raw,mode,kind) {
+export function validate(raw,mode,kind,checkFiles=verifyInventory) {
     const repeats=kind==='burst'?4:0;
     const {handler,count,sessions,areas,windows,ticks,events,commands,health,code,errors,
         locationReplies,locationDenials,drained,emptyAfterQuit}=raw;
@@ -89,7 +92,7 @@ function validate(raw,mode,kind) {
         assert.ok(Number.isSafeInteger(sample.elapsed)&&sample.elapsed>=105);
         verifyHealth(sample.rows,100);
     }
-    const inventorySha256=verifyInventory(raw,quiet?'farm-stop':'where');
+    const inventorySha256=checkFiles(raw,quiet?'farm-stop':'where');
     if (!raw.sha256) assert.equal(raw.inventorySha256,inventorySha256);
     const result={mode,handler,count,sessions,areas,windows,ticks,events,commands,health,code,errors,
         locationReplies,locationDenials,drained,emptyAfterQuit,inventorySha256};
@@ -335,27 +338,29 @@ function checkHost(runs,machine) {
             'first batch',raw.joinBatches[0].readyMs,'ms, max interval',raw.stages.at(-1).maxMs,'ms');
     }
 }
-const files=process.argv.slice(2);
-if (!files.length) checkPublished();
-else if (files[0]==='--quiet') {
-    assert.equal(files.length,2,'Expected --quiet plugin-<run>.json');
-    console.log(JSON.stringify(verifyQuietStop(load(files[1])),null,2));
-} else if (files[0]==='--display') {
-    assert.equal(files.length,5,'Expected Forge store/restore then Bukkit store/restore');
-    const runs=files.slice(1).map((f,i)=>verifyDisplay(load(f),modes[Math.floor(i/2)],i%2===1));
-    console.log(JSON.stringify(runs,null,2));
-} else if (files[0]==='--denial') {
-    assert.equal(files.length,2,'Expected --denial plugin-<run>.json');
-    const raw=JSON.parse(readFileSync(files[1],'utf8'));
-    assert.ok(raw.sha256);
-    console.log(JSON.stringify(verifyRejection(raw),null,2));
-} else if (files[0]==='--burst') {
-    assert.equal(files.length,2,'Expected --burst summary.json');
-    const raw=load(files[1]);
-    console.log(JSON.stringify(validate(raw,raw.mode,'burst'),null,2));
-} else {
-    const kind=['--phases','--walk','--farm','--farm-stop'].includes(files[0])?files[0].slice(2):'steady';
-    if(kind!=='steady') files.shift();
-    assert.equal(files.length,2,'Expected two summary.json files, Forge then Bukkit');
-    console.log(JSON.stringify(files.map((file,i)=>validate(load(file),modes[i],kind)),null,2));
+if (direct) main(process.argv.slice(2));
+function main(files) {
+    if (!files.length) checkPublished();
+    else if (files[0]==='--quiet') {
+        assert.equal(files.length,2,'Expected --quiet plugin-<run>.json');
+        console.log(JSON.stringify(verifyQuietStop(load(files[1])),null,2));
+    } else if (files[0]==='--display') {
+        assert.equal(files.length,5,'Expected Forge store/restore then Bukkit store/restore');
+        const runs=files.slice(1).map((f,i)=>verifyDisplay(load(f),modes[Math.floor(i/2)],i%2===1));
+        console.log(JSON.stringify(runs,null,2));
+    } else if (files[0]==='--denial') {
+        assert.equal(files.length,2,'Expected --denial plugin-<run>.json');
+        const raw=JSON.parse(readFileSync(files[1],'utf8'));
+        assert.ok(raw.sha256);
+        console.log(JSON.stringify(verifyRejection(raw),null,2));
+    } else if (files[0]==='--burst') {
+        assert.equal(files.length,2,'Expected --burst summary.json');
+        const raw=load(files[1]);
+        console.log(JSON.stringify(validate(raw,raw.mode,'burst'),null,2));
+    } else {
+        const kind=['--phases','--walk','--farm','--farm-stop'].includes(files[0])?files[0].slice(2):'steady';
+        if(kind!=='steady') files.shift();
+        assert.equal(files.length,2,'Expected two summary.json files, Forge then Bukkit');
+        console.log(JSON.stringify(files.map((file,i)=>validate(load(file),modes[i],kind)),null,2));
+    }
 }

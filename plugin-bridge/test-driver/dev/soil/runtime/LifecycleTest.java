@@ -22,6 +22,36 @@ final class LifecycleTest {
         }
         return target;
     }
+    private static void optionalOrder(BridgeTest h,Path root) throws Exception {
+        var dir=Files.createDirectory(root.resolve("optional-order"));
+        jar(dir,"chat",false,descriptor("AChat","softdepend: [Money]\n"));
+        jar(dir,"board",false,descriptor("ABoard","provides: [BoardApi]\n"));
+        jar(dir,"format",false,descriptor("Formatter","depend: [Money]\n"));
+        jar(dir,"tab",false,descriptor("ATab","softdepend: [Formatter]\n"));
+        jar(dir,"provider",false,descriptor("Economy","provides: [Money]\nsoftdepend: [Permissions]\nloadbefore: [BoardApi]\n"));
+        jar(dir,"permissions",false,descriptor("Permissions","softdepend: [Economy]\n"));
+        var errors=new TreeMap<String,String>();
+        var order=PluginGraph.resolve(dir,errors::put).stream().map(Descriptor::name).toList();
+        h.require(errors.isEmpty() && order.size()==6,"optional cycle keeps all providers");
+        h.require(order.indexOf("Economy")<order.indexOf("AChat") && order.indexOf("Economy")<order.indexOf("ABoard"),
+                "cycle does not discard unrelated softdepend or loadbefore aliases");
+        h.require(order.indexOf("Economy")<order.indexOf("Formatter") && order.indexOf("Formatter")<order.indexOf("ATab"),
+                "cycle preserves hard and optional dependency chain");
+        h.require(order.equals(PluginGraph.resolve(dir,errors::put).stream().map(Descriptor::name).toList()),
+                "stable order around optional cycle");
+
+        var blocked=Files.createDirectory(root.resolve("blocked-order"));
+        jar(blocked,"loop1",false,descriptor("LoopA","depend: [LoopB]\nprovides: [Unavailable]\nsoftdepend: [AConsumer]\n"));
+        jar(blocked,"loop2",false,descriptor("LoopB","depend: [LoopA]\n"));
+        jar(blocked,"required",false,descriptor("Required","depend: [Unavailable]\n"));
+        jar(blocked,"consumer",false,descriptor("AConsumer","softdepend: [Provider]\n"));
+        jar(blocked,"provider",false,descriptor("Provider","softdepend: [Unavailable]\n"));
+        jar(blocked,"paper",true,descriptor("PaperClient","dependencies:\n  server:\n    Required:\n      load: AFTER\n"));
+        var kept=PluginGraph.resolve(blocked,errors::put).stream().map(Descriptor::name).toList();
+        h.require(kept.equals(List.of("Provider","AConsumer")),"optional provider survives a hard cycle in dependency order");
+        h.require(errors.keySet().equals(Set.of("LoopA","LoopB","Required","PaperClient")),
+                "hard cycle rejects transitive and reverse-order Paper requirements");
+    }
     private static boolean hidden(ClassLoader loader,String name) {
         try { loader.loadClass(name);return false; }
         catch(ClassNotFoundException expected) { return true; }
@@ -131,6 +161,7 @@ final class LifecycleTest {
                 names.indexOf("Provider")<names.indexOf("ApiClient"),"order and alias");
         h.require(names.equals(PluginGraph.resolve(dir,(a,b)->{}).stream().map(Descriptor::name).toList()),"stable order");
         h.require(!Files.exists(root.resolve("outside")),"descriptor cannot create directories");
+        optionalOrder(h,root);
         Path custom=root.resolve("nodes.txt");
         for (String invalid:List.of("Plugin a.*","Plugin soil.plugins","Plugin bukkit.foo","Plugin a.b\nplugin a.b",
                 "Plugin a.b more","no-node","Plugin soilplugins.bukkit.test")) {
@@ -176,6 +207,7 @@ final class LifecycleTest {
             h.require(shared.loadClass(welcome.getClass().getName())==welcome.getClass(),"declared import");
             h.require(hidden(shared,boot.getClass().getName()),"unrelated plugin isolation");
             h.require(shared.loadClass("org.bukkit.Bukkit")==Bukkit.class,"single API identity");
+            LoaderLinksTest.run(h,b.api);
             var player=Bukkit.getPlayer(h.user);
             var world=player.getWorld();
             var block=world.getBlockAt(1,70,-5);

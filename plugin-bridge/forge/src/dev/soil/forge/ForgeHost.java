@@ -35,6 +35,7 @@ final class ForgeHost implements Bridge.Host {
     private final Path root;
     private final Consumer<Set<String>> registration;
     private final ForgePermissions permissions;
+    private Set<String> itemKeys=Set.of(),blockKeys=Set.of();
     private final Map<UUID,Boolean> priorLogins=new HashMap<>();
     ForgeHost(MinecraftServer server,Path root,ForgePermissions permissions,Consumer<Set<String>> registration) {
         this.server=server;
@@ -187,11 +188,18 @@ final class ForgeHost implements Bridge.Host {
             case "game_events" -> BuiltInRegistries.GAME_EVENT;
             default -> throw new IllegalArgumentException("Unknown tag registry "+registry);
         };
+        return snapshotTags(entries);
+    }
+    private static <T> Map<String,Set<String>> snapshotTags(Registry<T> entries) {
         Map<String,Set<String>> result=new LinkedHashMap<>();
         entries.getTags().forEach(pair->{
             var members=new TreeSet<String>();
-            for (var holder:pair.getSecond()) holder.unwrapKey().ifPresent(key->members.add(key.location().toString()));
-            result.put(pair.getFirst().location().toString(),Set.copyOf(members));
+            // Forge may retain a named set from a removed datapack. Each holder's
+            // reverse tag membership is rebuilt from the current bindings.
+            for (var holder:pair.getSecond()) if (holder.is(pair.getFirst()))
+                holder.unwrapKey().ifPresent(key->members.add(key.location().toString()));
+            if (!members.isEmpty() || pair.getSecond().size()==0)
+                result.put(pair.getFirst().location().toString(),Set.copyOf(members));
         });
         return Map.copyOf(result);
     }
@@ -364,15 +372,34 @@ final class ForgeHost implements Bridge.Host {
         p.getInventory().selected=slot;
         p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(slot));
     }
+    public void materialKeys(Set<String> items,Set<String> blocks) {
+        owner();
+        itemKeys=Set.copyOf(items);
+        blockKeys=Set.copyOf(blocks);
+    }
     public StackData item(UUID id,int slot) {
         return stackData(player(id).getInventory().getItem(Objects.checkIndex(slot,41)));
     }
-    static StackData stackData(net.minecraft.world.item.ItemStack stack) {
+    // Inventory, containers and placement must use the same lossless boundary.
+    StackData stackData(net.minecraft.world.item.ItemStack stack) {
         if (stack.isEmpty()) return StackData.EMPTY;
-        return new StackData(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),stack.getCount(),
-                stack.hasTag() ? stack.getTag().toString() : "");
+        var item=stack.getItem();
+        var key=BuiltInRegistries.ITEM.getKey(item);
+        // Forge 47.4.32 can defer creating capabilities until first access; save()
+        // may still omit their NBT at that point. A null dispatcher has no writers.
+        // Forge compares against it without serializing or copying the native tag.
+        if (!key.getNamespace().equals("minecraft") || !itemKeys.contains(key.getPath()) ||
+                item.getClass().getModule()!=net.minecraft.world.item.Item.class.getModule() ||
+                BuiltInRegistries.ITEM.getOptional(key).orElse(null)!=item ||
+                !stack.areCapsCompatible((net.minecraftforge.common.capabilities.CapabilityDispatcher)null) ||
+                (stack.hasTag() && nativePayload(stack.getTag())))
+            return new StackData(key.toString(),stack.getCount(),"",true);
+        String raw=stack.hasTag() ? stack.getTag().toString() : "";
+        if (raw.length()>1_048_576) return new StackData(key.toString(),stack.getCount(),"",true);
+        return new StackData(key.toString(),stack.getCount(),raw);
     }
-    private static net.minecraft.world.item.ItemStack stack(StackData data) {
+    private net.minecraft.world.item.ItemStack stack(StackData data) {
+        if (data.nativeOnly()) throw new UnsupportedOperationException("Cannot reconstruct Forge stack "+data.key());
         if (data.amount()<=0) return net.minecraft.world.item.ItemStack.EMPTY;
         var key=Objects.requireNonNull(ResourceLocation.tryParse(data.key()));
         if (!key.getNamespace().equals("minecraft")) throw new IllegalArgumentException("No native item adapter for "+key);
@@ -384,6 +411,10 @@ final class ForgeHost implements Bridge.Host {
             try { stack.setTag(net.minecraft.nbt.TagParser.parseTag(data.tag())); }
             catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new IllegalArgumentException("Invalid item data",e); }
         }
+        // A vanilla Material can acquire a new Forge capability on construction.
+        // Refuse the entire pending write before an earlier slot is committed.
+        if (stackData(stack).nativeOnly())
+            throw new UnsupportedOperationException("Cannot create native item "+key+" from Bukkit");
         return stack;
     }
     public void items(UUID id,Map<Integer,StackData> changes) {
@@ -391,7 +422,10 @@ final class ForgeHost implements Bridge.Host {
         var inv=p.getInventory();
         // Validate every input before committing any slot. Never silently convert a modded stack to air.
         var ready=new LinkedHashMap<Integer,net.minecraft.world.item.ItemStack>();
-        changes.forEach((slot,item)->ready.put(Objects.checkIndex(slot,41),stack(item)));
+        changes.forEach((slot,data)->{
+            if (item(id,slot).nativeOnly()) throw new UnsupportedOperationException("Cannot overwrite Forge slot "+slot);
+            ready.put(slot,stack(data));
+        });
         ready.forEach(inv::setItem);
         inv.setChanged();
         p.inventoryMenu.broadcastChanges();
@@ -434,10 +468,16 @@ final class ForgeHost implements Bridge.Host {
     public void time(String world,long ticks) { level(world).setDayTime(ticks); }
     private static BlockPos pos(Position p) { return BlockPos.containing(p.x(),p.y(),p.z()); }
     public boolean loaded(Position p) { return level(p.world()).hasChunkAt(pos(p)); }
-    public String block(Position p) {
+    private net.minecraft.world.level.block.state.BlockState loadedState(Position p) {
         var world=level(p.world());
-        if (!world.hasChunkAt(pos(p))) throw new IllegalStateException("Plugin read outside loaded chunks");
-        return BuiltInRegistries.BLOCK.getKey(world.getBlockState(pos(p)).getBlock()).toString();
+        var at=pos(p);
+        if (!world.hasChunkAt(at)) throw new IllegalStateException("Plugin read outside loaded chunks");
+        return world.getBlockState(at);
+    }
+    public String block(Position p) { return BuiltInRegistries.BLOCK.getKey(loadedState(p).getBlock()).toString(); }
+    public boolean air(Position p) { return loadedState(p).isAir(); }
+    public boolean liquid(Position p) {
+        return loadedState(p).getBlock() instanceof net.minecraft.world.level.block.LiquidBlock;
     }
     private static net.minecraft.world.level.block.state.BlockState parseState(String text) {
         if (text.length()>2048) throw new IllegalArgumentException("Block state too long");
@@ -453,17 +493,92 @@ final class ForgeHost implements Bridge.Host {
                 state.getLightEmission(),state.canOcclude(),state.requiresCorrectToolForDrops(),state.isRandomlyTicking());
     }
     public State state(String key) { return describe(parseState(key)); }
-    public State blockState(Position p) {
-        var world=level(p.world());
-        if (!world.hasChunkAt(pos(p))) throw new IllegalStateException("Plugin read outside loaded chunks");
-        return describe(world.getBlockState(pos(p)));
-    }
+    public State blockState(Position p) { return describe(loadedState(p)); }
     public boolean setState(Position p,String state,boolean physics) {
         var world=level(p.world());
         var at=pos(p);
         if (!world.hasChunkAt(at) || !world.isInWorldBounds(at)) return false;
-        var next=parseState(state);
-        return world.getBlockState(at)==next || world.setBlock(at,next,physics?3:2);
+        return changeBlock(world,at,parseState(state),physics);
+    }
+    boolean vanillaBlock(net.minecraft.world.level.block.Block block) {
+        var key=BuiltInRegistries.BLOCK.getKey(block);
+        return key.getNamespace().equals("minecraft") && blockKeys.contains(key.getPath()) &&
+                block.getClass().getModule()==net.minecraft.world.level.block.Block.class.getModule() &&
+                BuiltInRegistries.BLOCK.getOptional(key).orElse(null)==block;
+    }
+    private static boolean vanillaTile(net.minecraft.world.level.block.entity.BlockEntity entity,
+            net.minecraft.world.level.block.state.BlockState state) {
+        var type=entity.getType();
+        var id=BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type);
+        return id!=null && id.getNamespace().equals("minecraft") && type.isValid(state) &&
+                entity.getClass().getModule()==net.minecraft.world.level.block.entity.BlockEntity.class.getModule() &&
+                BuiltInRegistries.BLOCK_ENTITY_TYPE.getOptional(id).orElse(null)==type;
+    }
+    // Ordinary Bukkit setters have no block entity payload or undo transaction.
+    // Keep the native replacement rules separate from WorldEdit's writeBlock path.
+    private boolean changeBlock(ServerLevel world,BlockPos at,
+            net.minecraft.world.level.block.state.BlockState next,boolean physics) {
+        var old=world.getBlockState(at);
+        if (old==next) return true;
+        var block=old.getBlock();
+        if (!vanillaBlock(block))
+            throw new UnsupportedOperationException("Cannot overwrite native block "+BuiltInRegistries.BLOCK.getKey(block)+" at "+at);
+        if (old.hasBlockEntity()) {
+            var entity=world.getBlockEntity(at);
+            if (entity==null || entity.isRemoved())
+                throw new UnsupportedOperationException("Missing block entity at "+at);
+            if (!vanillaTile(entity,old))
+                throw new UnsupportedOperationException("Cannot overwrite native block entity at "+at);
+            // A property change on the same vanilla block keeps its live entity in
+            // the chunk. Only a replacement needs to inspect the saved data.
+            if (block!=next.getBlock() || !next.hasBlockEntity() || !entity.getType().isValid(next)) {
+                var saved=entity.saveWithFullMetadata();
+                if (nativePayload(saved) || nativeContents(entity,saved))
+                    throw new UnsupportedOperationException("Cannot discard native block data or inventory at "+at);
+            }
+        }
+        return world.setBlock(at,next,physics?3:2);
+    }
+    private boolean nativeContents(net.minecraft.world.level.block.entity.BlockEntity entity,CompoundTag saved) {
+        // An unopened table is content. Scanning getItem can fill it and
+        // clearContent alone does not disarm it before the removal callback.
+        if (saved.contains("LootTable")) return true;
+        // A freshly added capability can be lazy and absent from the serialized
+        // item. Inspect the live stacks as well, without moving or clearing them.
+        if (entity instanceof net.minecraft.world.Container inventory) {
+            for (int i=0;i<inventory.getContainerSize();i++)
+                if (stackData(inventory.getItem(i)).nativeOnly()) return true;
+        } else if (entity instanceof net.minecraft.world.level.block.entity.CampfireBlockEntity campfire) {
+            for (var item:campfire.getItems()) if (stackData(item).nativeOnly()) return true;
+        } else if (entity instanceof net.minecraft.world.level.block.entity.LecternBlockEntity lectern) {
+            return stackData(lectern.getBook()).nativeOnly();
+        } else if (entity instanceof net.minecraft.world.level.block.entity.BrushableBlockEntity brushable) {
+            return stackData(brushable.getItem()).nativeOnly();
+        }
+        return false;
+    }
+    // Inspect nested serialized stacks too, e.g. a vanilla shulker box containing
+    // a modded item. An empty ForgeData/ForgeCaps compound carries no payload.
+    private boolean nativePayload(Tag value) {
+        // Non-finite NBT numbers become strings in vanilla SNBT. In a numeric
+        // list this can also make the login inventory impossible to parse.
+        if (value instanceof net.minecraft.nbt.NumericTag number) return !Double.isFinite(number.getAsDouble());
+        if (value instanceof CompoundTag data) {
+            if (data.contains("LootTable") || hasPayload(data.get("ForgeData")) || hasPayload(data.get("ForgeCaps"))) return true;
+            if (data.contains("id",8) && data.contains("Count",99)) {
+                var key=ResourceLocation.tryParse(data.getString("id"));
+                if (key==null || !key.getNamespace().equals("minecraft") || !itemKeys.contains(key.getPath())) return true;
+                var item=BuiltInRegistries.ITEM.getOptional(key).orElse(null);
+                if (item==null || item.getClass().getModule()!=net.minecraft.world.item.Item.class.getModule()) return true;
+            }
+            for (String field:data.getAllKeys()) if (nativePayload(data.get(field))) return true;
+        } else if (value instanceof net.minecraft.nbt.ListTag list) {
+            for (var element:list) if (nativePayload(element)) return true;
+        }
+        return false;
+    }
+    private static boolean hasPayload(Tag value) {
+        return value!=null && (!(value instanceof CompoundTag fields) || !fields.isEmpty());
     }
     private static <T extends Comparable<T>> List<String> property(net.minecraft.world.level.block.state.properties.Property<T> prop) {
         var result=new ArrayList<String>();
@@ -542,10 +657,10 @@ final class ForgeHost implements Bridge.Host {
             default -> throw new IllegalArgumentException(type);
         },Objects.requireNonNull(compound(input)),version));
     }
-    private static void editable(ServerLevel level,BlockPos at) {
+    private void editable(ServerLevel level,BlockPos at) {
         if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) throw new IllegalStateException("Outside loaded world at "+at);
-        var key=BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock());
-        if (!key.getNamespace().equals("minecraft")) throw new UnsupportedOperationException("No lossless adapter for "+key);
+        var block=level.getBlockState(at).getBlock();
+        if (!vanillaBlock(block)) throw new UnsupportedOperationException("No lossless adapter for "+BuiltInRegistries.BLOCK.getKey(block));
     }
     public byte[] tile(Position p) {
         var world=level(p.world());
@@ -573,26 +688,32 @@ final class ForgeHost implements Bridge.Host {
         var at=pos(p);
         editable(world,at);
         var next=parseState(state);
-        if (!BuiltInRegistries.BLOCK.getKey(next.getBlock()).getNamespace().equals("minecraft"))
-            throw new UnsupportedOperationException("No lossless adapter for "+state);
+        if (!vanillaBlock(next.getBlock())) throw new UnsupportedOperationException("No lossless adapter for "+state);
         var old=world.getBlockState(at);
         var previous=world.getBlockEntity(at);
         if (old.hasBlockEntity() && previous==null) throw new IllegalStateException("Missing existing block entity");
+        if (previous!=null && (previous.isRemoved() || !vanillaTile(previous,old))) return false;
         var saved=previous==null ? null : previous.saveWithFullMetadata();
         if (saved!=null) {
             binary(saved); // Validate the same size bound required to undo the edit.
             if (saved.contains("ForgeCaps") || saved.contains("ForgeData"))
                 throw new UnsupportedOperationException("Cannot preserve Forge capabilities at "+at);
+            // Do not clear a container whose inventory cannot survive a Bukkit
+            // edit or undo. WorldEdit treats false as this position unchanged.
+            if (nativePayload(saved) || nativeContents(previous,saved)) return false;
         }
         var payload=compound(data);
         if (payload!=null) {
+            if (nativePayload(payload)) return false;
             if (!(next.getBlock() instanceof net.minecraft.world.level.block.EntityBlock provider))
                 throw new IllegalArgumentException("NBT supplied for an ordinary block");
             var sample=provider.newBlockEntity(at,next);
             if (sample==null || !Objects.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(sample.getType()).toString(),payload.getString("id")))
                 throw new IllegalArgumentException("Block entity type mismatch");
             payload.putInt("x",at.getX());payload.putInt("y",at.getY());payload.putInt("z",at.getZ());
+            if (!vanillaTile(sample,next)) return false;
             sample.load(payload.copy());
+            if (nativeContents(sample,payload)) return false;
         }
         if (old==next && payload==null) return false;
         try {
@@ -624,7 +745,7 @@ final class ForgeHost implements Bridge.Host {
         if (!world.hasChunkAt(at) || !world.isInWorldBounds(at)) return false;
         var key=Objects.requireNonNull(ResourceLocation.tryParse(material),"Invalid material");
         var block=BuiltInRegistries.BLOCK.getOptional(key).orElseThrow(()->new IllegalArgumentException("Unknown block "+key));
-        return world.setBlock(at,block.defaultBlockState(),physics ? 3 : 2);
+        return changeBlock(world,at,block.defaultBlockState(),physics);
     }
     public boolean dispatch(UUID id,String command) {
         owner();

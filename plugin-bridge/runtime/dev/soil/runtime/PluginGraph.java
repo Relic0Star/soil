@@ -31,74 +31,175 @@ final class PluginGraph {
                 }
             }
         }
+        return resolveDescriptors(scanned,reject);
+    }
+
+    private static List<Descriptor> resolveDescriptors(List<Descriptor> scanned,BiConsumer<String,String> reject) {
         scanned.sort(Comparator.comparing((Descriptor d)->!d.early()).thenComparing(Descriptor::key));
-        var providers=new HashMap<String,Descriptor>();
-        var conflicts=new HashSet<Descriptor>();
+        var nodes=new ArrayList<Node>();
+        var providers=new HashMap<String,Node>();
+        var conflicts=new HashSet<Node>();
         for (var d:scanned) {
+            var node=new Node(d,nodes.size());
+            nodes.add(node);
             var names=new TreeSet<>(d.aliases());
             names.add(d.key());
             for(var key:names) {
-                var other=providers.putIfAbsent(key,d);
-                if (other!=null && other!=d) { conflicts.add(other);conflicts.add(d); }
+                var other=providers.putIfAbsent(key,node);
+                if (other!=null) { conflicts.add(other);conflicts.add(node); }
             }
         }
-        scanned.removeIf(d->{
-            if (!conflicts.contains(d)) return false;
+        nodes.removeIf(node->{
+            if (!conflicts.contains(node)) return false;
+            var d=node.info;
             reject.accept(d.jar().getFileName().toString(),"Duplicate plugin name or provider: "+d.name());
             return true;
         });
         providers.values().removeIf(conflicts::contains);
-        boolean changed;
-        do {
-            changed=false;
-            for(var it=scanned.iterator();it.hasNext();) {
-                var d=it.next();
-                for (String target:new TreeSet<>(d.required())) {
-                    var dep=providers.get(target);
-                    if (dep!=null && dep!=d && (!d.early() || dep.early())) continue;
-                    reject.accept(d.name(),dep==null ? "Missing dependency "+target :
-                        dep==d ? "Self dependency" : "STARTUP requires POSTWORLD dependency "+target);
-                    providers.values().removeIf(v->v==d);
-                    it.remove();
-                    changed=true;
+        for (var node:nodes) {
+            var d=node.info;
+            for (String target:new TreeSet<>(d.required())) {
+                var dep=providers.get(target);
+                if (dep==null || dep==node || (d.early() && !dep.info.early())) {
+                    node.failure=dep==null ? "Missing dependency "+target :
+                        dep==node ? "Self dependency" : "STARTUP requires POSTWORLD dependency "+target;
                     break;
                 }
+                // Required presence is independent of Paper's BEFORE/AFTER load direction.
+                dep.requiredBy.putIfAbsent(node,target);
             }
-        } while(changed);
-        var hard=new LinkedHashMap<Descriptor,Set<Descriptor>>();
-        var soft=new LinkedHashMap<Descriptor,Set<Descriptor>>();
-        for (var d:scanned) { hard.put(d,new HashSet<>());soft.put(d,new HashSet<>()); }
-        for (var d:scanned) {
+        }
+        discardFailures(nodes,reject);
+        for (var node:nodes) {
+            var d=node.info;
             for (var name:d.after()) {
                 var other=providers.get(name);
-                if (other!=null && other!=d && !(d.early() && !other.early()))
-                    (d.required().contains(name) ? hard : soft).get(d).add(other);
+                if (other!=null && other.failure==null && other!=node && !(d.early() && !other.info.early()))
+                    (d.required().contains(name) ? node.hard : node.soft).add(other);
             }
             for (var name:d.before()) {
                 var other=providers.get(name);
-                if (other!=null && other!=d && !(!d.early() && other.early()))
-                    (d.required().contains(name) ? hard : soft).get(other).add(d);
+                if (other!=null && other.failure==null && other!=node && !(!d.early() && other.info.early()))
+                    (d.required().contains(name) ? other.hard : other.soft).add(node);
             }
         }
-        var result=new ArrayList<Descriptor>();
-        while(!hard.isEmpty()) {
-            Descriptor next=null;
-            for(var entry:hard.entrySet()) {
-                if (!entry.getValue().isEmpty()) continue;
-                if (next==null) next=entry.getKey();
-                if (soft.get(entry.getKey()).isEmpty()) { next=entry.getKey();break; }
-            }
-            if (next==null) {
-                for (var d:hard.keySet()) reject.accept(d.name(),"Dependency cycle or blocked by a dependency cycle");
-                break;
-            }
-            if (!soft.get(next).isEmpty()) PluginAccess.LOG.warning("Ignoring soft dependency cycle at "+next.name());
-            result.add(next);
-            hard.remove(next);
-            soft.remove(next);
-            for (var edges:hard.values()) edges.remove(next);
-            for (var edges:soft.values()) edges.remove(next);
+        return order(nodes,reject);
+    }
+
+    private static final class Node {
+        final Descriptor info;
+        final int rank;
+        final Map<Node,String> requiredBy=new LinkedHashMap<>();
+        final Set<Node> hard=new HashSet<>(),soft=new HashSet<>(),users=new LinkedHashSet<>();
+        int component,pending;
+        boolean ordered;
+        String failure;
+        Node(Descriptor info,int rank) { this.info=info;this.rank=rank; }
+    }
+
+    private static void discardFailures(List<Node> nodes,BiConsumer<String,String> reject) {
+        var failed=new ArrayDeque<Node>();
+        for (var node:nodes) if (node.failure!=null) failed.add(node);
+        while (!failed.isEmpty()) {
+            var node=failed.remove();
+            reject.accept(node.info.name(),node.failure);
+            node.requiredBy.forEach((user,name)->{
+                if (user.failure==null) {
+                    user.failure="Missing dependency "+name;
+                    failed.add(user);
+                }
+            });
         }
-        return result;
+        nodes.removeIf(node->node.failure!=null);
+    }
+
+    // A hard cycle may itself point back to healthy optional consumers. Remove
+    // it first so that it cannot turn their valid ordering into a soft cycle.
+    private static void discardHardCycles(List<Node> nodes,BiConsumer<String,String> reject) {
+        var queue=new ArrayDeque<Node>();
+        for (var node:nodes) {
+            for (var dep:node.hard) dep.users.add(node);
+            node.pending=node.hard.size();
+            if (node.pending==0) queue.add(node);
+        }
+        while (!queue.isEmpty()) {
+            for (var user:queue.remove().users) if (--user.pending==0) queue.add(user);
+        }
+        for (var node:nodes) if (node.pending!=0)
+            node.failure="Dependency cycle or blocked by a dependency cycle";
+        discardFailures(nodes,reject);
+        for (var node:nodes) {
+            node.users.removeIf(dep->dep.failure!=null);
+            node.hard.removeIf(dep->dep.failure!=null);
+            node.soft.removeIf(dep->dep.failure!=null);
+        }
+    }
+
+    private static List<Descriptor> order(List<Node> nodes,BiConsumer<String,String> reject) {
+        discardHardCycles(nodes,reject);
+        for (var node:nodes) for (var dep:node.soft) dep.users.add(node);
+        // Keep normal ready nodes in the original phase/name order. Only when
+        // stalled, break an optional edge in a prerequisite component first.
+        var rank=Comparator.comparingInt((Node n)->n.rank);
+        var ready=new TreeSet<>(rank);
+        var optional=new TreeSet<>(Comparator.comparingInt((Node n)->n.component).thenComparing(rank));
+        components(nodes);
+        for (var node:nodes) if (node.hard.isEmpty()) (node.soft.isEmpty()?ready:optional).add(node);
+        var sorted=new ArrayList<Descriptor>();
+        while (!ready.isEmpty() || !optional.isEmpty()) {
+            var next=ready.isEmpty()?optional.pollFirst():ready.pollFirst();
+            if (!next.soft.isEmpty()) PluginAccess.LOG.warning("Ignoring soft dependency cycle at "+next.info.name());
+            sorted.add(next.info);
+            next.ordered=true;
+            for (var user:next.users) {
+                if (user.ordered) continue;
+                user.hard.remove(next);
+                user.soft.remove(next);
+                if (!user.hard.isEmpty()) continue;
+                if (user.soft.isEmpty()) {
+                    optional.remove(user);
+                    ready.add(user);
+                } else optional.add(user);
+            }
+        }
+        return sorted;
+    }
+
+    // Iterative Kosaraju. Dependents are linked in stable phase/name order.
+    // A consumer outside a cycle must never win the tie just because its name
+    // sorts before the mutually dependent providers. Visit each edge twice.
+    private static void components(List<Node> nodes) {
+        record Visit(Node node,Iterator<Node> users) {}
+        var seen=new HashSet<Node>();
+        var finish=new ArrayDeque<Node>();
+        var path=new ArrayDeque<Visit>();
+        for (int i=nodes.size()-1;i>=0;i--) {
+            var root=nodes.get(i);
+            if (!seen.add(root)) continue;
+            path.push(new Visit(root,root.users.iterator()));
+            while (!path.isEmpty()) {
+                var top=path.peek();
+                if (!top.users().hasNext()) finish.push(path.pop().node());
+                else {
+                    var user=top.users().next();
+                    if (seen.add(user)) path.push(new Visit(user,user.users.iterator()));
+                }
+            }
+        }
+        int id=0;
+        var work=new ArrayDeque<Node>();
+        for (var root:finish) {
+            if (root.component!=0) continue;
+            root.component=++id;
+            work.add(root);
+            while (!work.isEmpty()) {
+                var node=work.remove();
+                for (var edges:List.of(node.hard,node.soft)) for (var dep:edges) {
+                    if (dep.component!=0) continue;
+                    dep.component=id;
+                    work.add(dep);
+                }
+            }
+        }
     }
 }

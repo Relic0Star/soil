@@ -5,6 +5,7 @@ import dev.regionforge.core.DecodePool;
 import dev.regionforge.mixin.RegionStorageAccess;
 import net.minecraft.nbt.*;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.storage.IOWorker;
 import net.minecraft.world.level.chunk.storage.RegionFileStorage;
 import java.io.*;
 import java.util.Optional;
@@ -13,6 +14,14 @@ import java.util.concurrent.CompletableFuture;
 /** Pin and read the compressed payload on the original I/O mailbox. Only
  * decompression and NBT parsing of fully detached memory run on the pool. */
 public final class ChunkReads {
+    /** Only present when both synchronous read paths still have Forge's original semantics. */
+    public interface NativeWorker {}
+    public interface NativeStorage {}
+    public static boolean hooksReady() {
+        return NativeWorker.class.isAssignableFrom(IOWorker.class)
+                && NativeStorage.class.isAssignableFrom(RegionFileStorage.class);
+    }
+
     private static final ThreadLocal<ChunkReads> OPENING = new ThreadLocal<>();
     private DataInputStream detached;
     private ChunkReads() {}

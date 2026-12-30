@@ -23,7 +23,7 @@ final class PlayerStorage {
         for (int i=0;i<SIZE;i++) {
             var data=api.host.item(id,i);
             // Foreign items stay in Forge. Never write this view back to the server.
-            if (data.amount()>0 && data.key().startsWith("minecraft:")) items[i]=api.stack(data);
+            if (data.amount()>0 && !reserved(data)) items[i]=api.stack(data);
         }
         loginItems=items;
     }
@@ -67,7 +67,15 @@ final class PlayerStorage {
     private ItemStack get(int index) {
         return api.stack(api.host.item(id,index));
     }
-    private void set(int slot,ItemStack item) { api.host.items(id,Map.of(slot,encode(item))); }
+    private boolean reserved(StackData data) { return data.amount()>0 && api.itemType(data)==null; }
+    private void writable(int slot) {
+        if (reserved(api.host.item(id,slot)))
+            throw new UnsupportedOperationException("Cannot replace native item in slot "+slot);
+    }
+    private void set(int slot,ItemStack item) {
+        writable(slot);
+        api.host.items(id,Map.of(slot,encode(item)));
+    }
     private ItemStack[] read(int start,int count) {
         var result=new ItemStack[count];
         for(int i=0;i<count;i++) result[i]=get(start+i);
@@ -76,7 +84,10 @@ final class PlayerStorage {
     private void write(int start,int count,ItemStack[] items) {
         if (items.length>count) throw new IllegalArgumentException("Too many slots");
         var changes=new LinkedHashMap<Integer,StackData>();
-        for(int i=0;i<count;i++) changes.put(start+i,i<items.length ? encode(items[i]) : StackData.EMPTY);
+        for(int i=0;i<count;i++) {
+            writable(start+i);
+            changes.put(start+i,i<items.length ? encode(items[i]) : StackData.EMPTY);
+        }
         api.host.items(id,changes);
     }
     private boolean match(ItemStack item,Object wanted,boolean exact) {
@@ -86,7 +97,14 @@ final class PlayerStorage {
         return api.items.tag(item).equals(api.items.tag(other)) && (!exact || item.getAmount()==other.getAmount());
     }
     private HashMap<Integer,ItemStack> transfer(ItemStack[] input,boolean adding,int count) {
-        var storage=read(0,count);
+        // Keep a separate mask. A missing Bukkit representation is never a free slot.
+        var storage=new ItemStack[count];
+        var occupied=new BitSet(count);
+        for(int i=0;i<count;i++) {
+            var data=api.host.item(id,i);
+            if (reserved(data)) occupied.set(i);
+            else storage[i]=api.stack(data);
+        }
         var remaining=new HashMap<Integer,ItemStack>();
         var changes=new LinkedHashMap<Integer,StackData>();
         for(int n=0;n<input.length;n++) {
@@ -95,6 +113,7 @@ final class PlayerStorage {
             int left=request.getAmount();
             for (int pass=0;pass<(adding?2:1)&&left>0;pass++) {
                 for (int i=0;i<count&&left>0;i++) {
+                    if (occupied.get(i)) continue;
                     var existing=storage[i];
                     boolean empty=empty(existing);
                     if ((pass==1)!=empty || (!empty && !match(existing,request,false))) continue;
@@ -176,7 +195,9 @@ final class PlayerStorage {
                 int count=0;
                 var matches=new LinkedHashMap<Integer,ItemStack>();
                 for(int i=0;i<STORAGE;i++) {
-                    var item=get(i);
+                    var data=api.host.item(id,i);
+                    if (reserved(data)) continue;
+                    var item=api.stack(data);
                     if (!match(item,a[0],!name.equals("containsAtLeast"))) continue;
                     if (name.equals("first")) return i;
                     if (item==null) continue;

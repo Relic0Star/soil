@@ -1,0 +1,66 @@
+{
+  "mode": "auto",
+  "world": "rf-palette-r59t-heightmaps-off",
+  "profile": "r59t-heightmaps-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "runs": [
+    {
+      "reload": false,
+      "columns": 272,
+      "wide": 320,
+      "fluids": 8,
+      "positions": 600,
+      "paletteChecked": 0,
+      "paletteFast": 0,
+      "paletteFallback": 0,
+      "paletteKeys": 0,
+      "heightSkips": 0,
+      "heightRequests": 0,
+      "heightAirChecked": 0,
+      "heightAir": 0,
+      "preparedPeak": 0,
+      "preparedChecked": 0,
+      "preparedOffered": 0,
+      "preparedMatches": 0,
+      "preparedUsed": 0,
+      "preparedMisses": 0,
+      "preparedErrors": 0,
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64
+    },
+    {
+      "reload": true,
+      "columns": 272,
+      "wide": 320,
+      "fluids": 8,
+      "positions": 600,
+      "paletteChecked": 128,
+      "paletteFast": 491,
+      "paletteFallback": 4,
+      "paletteKeys": 1568,
+      "heightSkips": 0,
+      "heightRequests": 0,
+      "heightAirChecked": 0,
+      "heightAir": 0,
+      "preparedPeak": 3,
+      "preparedChecked": 128,
+      "preparedOffered": 619,
+      "preparedMatches": 619,
+      "preparedUsed": 491,
+      "preparedMisses": 0,
+      "preparedErrors": 0,
+      "airMaps": 3458,
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "skip-stored-heightmaps=false"
+  ]
+}

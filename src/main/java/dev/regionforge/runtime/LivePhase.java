@@ -2,6 +2,16 @@ package dev.regionforge.runtime;
 
 import dev.regionforge.core.*;
 import dev.regionforge.mixin.LevelOwnerAccess;
+import dev.regionforge.mixin.EntityStateAccess;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.fluids.FluidType;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -87,7 +97,75 @@ public final class LivePhase {
         return CURRENT.current();
     }
 
+    // Both Entity.baseTick and ItemEntity.tick invoke the Forge fluid scan.
+    // Hand off the complete scan, including currents and the fall/extinguish
+    // reductions, once. Replaying the scan after a mod callback would apply
+    // movement twice. An ordinary Forge-only world needs no extra reads.
+    public static boolean tickFluids(Entity entity) {
+        var access = (EntityStateAccess) entity;
+        var scope = scope();
+        if (scope == null || scope.localFluids(entity)) return access.regionforge$fluidTick();
+        return scope.call(access::regionforge$fluidTick);
+    }
+
+    public static boolean fluidPredicate(Entity entity, BiPredicate<FluidType, Double> predicate) {
+        var scope = scope();
+        // The zero-argument final method only checks Forge's map size.
+        // Even an empty map still goes through the original predicate method.
+        if (scope == null || !entity.isInFluidType()) return entity.isInFluidType(predicate);
+        scope.check(entity.level());
+        return scope.call(() -> entity.isInFluidType(predicate));
+    }
+
+    public static FluidType fluidType(Entity entity, FluidState state) {
+        var scope = scope();
+        if (scope == null || state == Fluids.EMPTY.defaultFluidState()) return state.getFluidType();
+        scope.check(entity.level());
+        return scope.call(state::getFluidType);
+    }
+
+    public static float friction(BlockState state, LevelReader world, BlockPos pos, Entity entity) {
+        var scope = scope();
+        if (scope == null) return state.getFriction(world, pos, entity);
+        scope.check(entity.level());
+        if (scope.stockState(state)) return state.getFriction(world, pos, entity);
+        return scope.call(() -> state.getFriction(world, pos, entity));
+    }
+
     public final class Scope {
+        public boolean stockModSet() { return engine.stockModSet; }
+        public boolean stockState(BlockState state) {
+            return state.getClass() == BlockState.class && stockBlock(state.getBlock());
+        }
+        public boolean stockBlock(Block block) {
+            if (engine.stockModSet) return true;
+            if (block.getClass().getModule() != Block.class.getModule()) return false;
+            var key = ForgeRegistries.BLOCKS.getKey(block);
+            return key != null && key.getNamespace().equals("minecraft") && ForgeRegistries.BLOCKS.getValue(key) == block;
+        }
+        private boolean localFluids(Entity entity) {
+            check(entity.level());
+            if (engine.stockModSet) return true;
+            // A superset of Forge's deflated box. Never ask a custom fluid
+            // whether it is air on a worker. Uncertain bounds go to the owner.
+            var box = entity.getBoundingBox();
+            int x0 = Mth.floor(box.minX), x1 = Mth.ceil(box.maxX);
+            int y0 = Mth.floor(box.minY), y1 = Mth.ceil(box.maxY);
+            int z0 = Mth.floor(box.minZ), z1 = Mth.ceil(box.maxZ);
+            if (!DryVolume.small(x0,x1,y0,y1,z0,z1) || level.getClass() != ServerLevel.class
+                    || level.isDebug() || level.isOutsideBuildHeight(y0) || level.isOutsideBuildHeight(y1-1)
+                    || !(level.getChunkForCollisions(x0>>4,z0>>4) instanceof LevelChunk chunk)
+                    || chunk.getClass() != LevelChunk.class || chunk.getLevel() != level) return false;
+            var empty = Fluids.EMPTY.defaultFluidState();
+            for (int y = y0; y < y1; y++) {
+                var section = chunk.getSection(level.getSectionIndex(y));
+                if (section.getClass() != LevelChunkSection.class) return false;
+                for (int x = x0; x < x1; x++) for (int z = z0; z < z1; z++)
+                    if (section.getFluidState(x&15, y&15, z&15) != empty) return false;
+            }
+            return true;
+        }
+
         private final RandomSource random;
         private final ReadLease<LevelChunk> chunks = new ReadLease<>(gate, engine.settings.leaseChunkCache());
         private HopperTransfer route;
