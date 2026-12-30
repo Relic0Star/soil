@@ -370,6 +370,17 @@ final class SenderView {
             case "getItemInHand": return ((Player)target).getInventory().getItemInMainHand();
             case "setItemInHand": ((Player)target).getInventory().setItemInMainHand((org.bukkit.inventory.ItemStack)a[0]);return null;
             case "updateInventory": live();api.host.inventorySync(id);return null;
+            case "getOpenInventory": {
+                if (!activeSession()) throw new IllegalStateException("Player is offline");
+                var view=api.runtime.closingChest((Player)target);
+                if (view!=null) return view;
+                break;
+            }
+            case "closeInventory": {
+                if (!activeSession()) throw new IllegalStateException("Player is offline");
+                if (api.runtime.closingChest((Player)target)==null) api.host.closeInventory(id);
+                return null;
+            }
             case "getHealth": return live().health();
             case "getMaxHealth": live();return api.host.vitals(id).maxHealth();
             case "getSaturation": live();return api.host.vitals(id).saturation();
@@ -419,7 +430,12 @@ final class SenderView {
             case "getViewDistance": case "getSendViewDistance": return api.info.view();
             case "getSimulationDistance": return api.info.simulation();
             case "canSee": return !(a[0] instanceof Player p) || p.isOnline();
-            case "updateCommands": live();api.host.updateCommands(id);return null;
+            case "updateCommands": {
+                // Permission changes can queue a refresh beyond this login.
+                // There is no command tree to send to a retired connection.
+                if (activeSession()) api.host.updateCommands(id);
+                return null;
+            }
             case "performCommand": return api.dispatch(handle,(String)a[0]);
             case "teleportAsync": {
                 var cause=a.length>1 ? Objects.requireNonNull((TeleportCause)a[1]) : TeleportCause.PLUGIN;

@@ -139,6 +139,7 @@ public interface Bridge extends AutoCloseable {
         default StackData item(UUID id,int slot) { return StackData.EMPTY; }
         default void items(UUID id,Map<Integer,StackData> changes) { throw new UnsupportedOperationException(); }
         default void inventorySync(UUID id) { throw new UnsupportedOperationException(); }
+        default void closeInventory(UUID id) { throw new UnsupportedOperationException(); }
         default ItemDetails details(String tag) { return ItemDetails.EMPTY; }
         default String applyDetails(String tag,ItemDetails meta) { throw new UnsupportedOperationException(); }
         void experience(UUID id, int value, boolean levels);
@@ -195,7 +196,20 @@ public interface Bridge extends AutoCloseable {
     default boolean movementListener() { return false; }
     /** Null leaves vanilla movement untouched. A position requests an owner-side correction. */
     default Position moving(UUID id,Position from,Position to) { return null; }
+    record ClosedChest(UUID player,int containerId,String title,Position location,List<StackData> items) {
+        public ClosedChest {
+            Objects.requireNonNull(player);
+            Objects.requireNonNull(title);
+            items=List.copyOf(items);
+            if (items.size()!=27 && items.size()!=54) throw new IllegalArgumentException("Invalid chest size");
+        }
+    }
     void tick(boolean start);
+    default boolean channelsIdle() { return false; }
+    default boolean tryQuiesce() { return false; }
+    default void resumeChannels() {}
+    default boolean interestedInChestClose() { return false; }
+    default void chestClosed(ClosedChest chest) {}
     boolean command(Sender source, String label, String[] args);
     boolean allowed(UUID id, boolean admin, String label);
     List<String> complete(Sender source, String label, String[] args);

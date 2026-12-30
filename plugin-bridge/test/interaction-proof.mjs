@@ -17,7 +17,7 @@ export const interactionStages=Object.freeze([
 ]);
 const witness=/^WITNESS (?:transitive dependency |click |placement |protected |allowed )/;
 const server=/^SOIL_(?:CLICK_|BLOCK_PROOF|PLACE_PROOF|NATIVE_PLACE)/;
-const extra=s=>s.startsWith('WITNESS transitive dependency ')||s.startsWith('WITNESS click ')||s.startsWith('SOIL_CLICK_')||s==='one spectator chest opened';
+const extra=s=>s.startsWith('WITNESS transitive dependency ')||s.startsWith('WITNESS click ')||s.startsWith('SOIL_CLICK_')||s.startsWith('one spectator chest ');
 export const interactionChecks=interactionStages.filter(extra).length;
 export const expectedInteractions=Object.freeze({
     transitiveImports:1,left:4,right:10,offHand:1,placements:3,forgeDenials:1,nativeBlockDenied:1,
@@ -28,7 +28,11 @@ export const expectedInteractions=Object.freeze({
 export function verifyInteractions({mark,clickWindows,chat},log) {
     assert.deepEqual(chat.filter(p=>p.text.startsWith('window check ')).map(p=>[p.text,p.overlay]),
         ['SPECTATOR','CLOSED','DONE'].map(token=>['window check SOIL_CLICK_'+token,false]));
-    assert.deepEqual(clickWindows,[0,1],'incorrect spectator windows');
+    // Keep the published milestone schema stable. Live evidence additionally
+    // requires the matching native close packet and exactly one plugin callback.
+    const id=clickWindows?.opened?.[0];
+    assert.ok(Number.isInteger(id)&&id>0,'expected a server-assigned window ID');
+    assert.deepEqual(clickWindows,{denied:0,opened:[id],closed:[id]},'incorrect spectator windows');
     assert.deepEqual(mark.filter(s=>witness.test(s)||server.test(s)||extra(s)),interactionStages);
     // java.util.logging and the server logger use separate pipes. Only compare
     // order within a pipe. The client markers establish causal order across them.
@@ -43,7 +47,7 @@ export function verifyInteractions({mark,clickWindows,chat},log) {
         if (message==='SOIL_NATIVE_PLACE' && native.at(-1)===message) continue;
         native.push(message);
     }
-    assert.deepEqual(plugin,interactionStages.filter(s=>witness.test(s)));
+    assert.deepEqual(plugin,[...interactionStages.filter(s=>witness.test(s)),'WITNESS click spectator close']);
     assert.deepEqual(native,interactionStages.filter(s=>server.test(s)));
     return {...expectedInteractions};
 }

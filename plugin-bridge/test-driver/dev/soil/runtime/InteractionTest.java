@@ -9,7 +9,9 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.event.*;
 import org.bukkit.event.block.Action;
@@ -28,6 +30,16 @@ final class InteractionTest {
     private static final class ClickHost extends BridgeTest {
         int writes;
         ClickHost(Path root) { super(root); }
+        @Override public List<Level> levels() {
+            var spawn=new Position("minecraft:the_nether",0,70,0,0,0);
+            return List.of(super.levels().get(0),new Level(spawn.world(),"world_nether",new UUID(0,2),
+                    10,10,1,0,256,spawn,"normal"));
+        }
+        @Override public boolean loaded(Position p) { return p.x()<1024; }
+        @Override public String block(Position p) {
+            if (!loaded(p)) throw new AssertionError("read from unloaded chunk");
+            return super.block(p);
+        }
         @Override public boolean loadedMod(String name) { return name.equals("soilcheck"); }
         @Override public void items(UUID id,Map<Integer,StackData> changes) {
             writes++;
@@ -70,7 +82,37 @@ final class InteractionTest {
             host.require(e.getCause() instanceof IllegalStateException,"wrong thread rejection");
         }
     }
-    private void bukkit(Plugin plugin) {
+    private void blockIdentity(Block clicked) throws Exception {
+        var world=clicked.getWorld();
+        var other=Bukkit.getWorld("world_nether");
+        var fresh=world.getBlockAt(-5,71,8);
+        var blocks=new HashMap<Block,String>();
+        blocks.put(clicked,"click");
+        host.require(clicked!=fresh && clicked.equals(fresh) && fresh.equals(clicked) &&
+                clicked.hashCode()==fresh.hashCode(),"fresh handles share block identity");
+        for (var same:List.of(fresh,clicked.getLocation().getBlock(),world.getChunkAt(-1,0).getBlock(11,71,8),
+                clicked.getRelative(BlockFace.UP).getRelative(BlockFace.DOWN),
+                world.getBlockAt(new Location(world,-4.125,71.75,8.25,90,45))))
+            host.require("click".equals(blocks.get(same)),"block lookup by world and floored coordinates");
+        var foreign=other.getBlockAt(-5,71,8);
+        host.require(!clicked.equals(null) && !clicked.equals(clicked.getLocation()) && !clicked.equals(foreign) &&
+                !foreign.equals(clicked) && !blocks.containsKey(foreign),"block identity includes its world");
+        for (var face:List.of(BlockFace.EAST,BlockFace.UP,BlockFace.SOUTH))
+            host.require(!blocks.containsKey(clicked.getRelative(face)),"distinct block on axis "+face);
+        for (var invalid:List.of(foreign.getLocation(),new Location(null,-5,71,8),new Location(world,Double.NaN,71,8),
+                new Location(world,-5,Double.POSITIVE_INFINITY,8),new Location(world,-5,71,Double.NEGATIVE_INFINITY))) {
+            try { world.getBlockAt(invalid);throw new AssertionError("accepted invalid block location "+invalid); }
+            catch (IllegalArgumentException expected) { host.require(true,"invalid block location rejected"); }
+        }
+        host.require(!world.isChunkLoaded(64,0),"distant chunk is unloaded");
+        var distant=world.getBlockAt(1024,71,8);
+        var again=world.getBlockAt(distant.getLocation());
+        blocks.put(distant,"distant");
+        host.require(CompletableFuture.supplyAsync(()->"distant".equals(blocks.get(again))).get(3,TimeUnit.SECONDS),
+                "block key comparisons require no owner thread or loaded chunk");
+        rejectWorker(distant::getType);
+    }
+    private void bukkit(Plugin plugin) throws Exception {
         runtime.registerEvent(PlayerInteractEvent.class,listener,EventPriority.NORMAL,(registered,event)->{
             var e=(PlayerInteractEvent)event;
             // Assertions run outside dispatch since the event manager isolates listener failures.
@@ -86,6 +128,7 @@ final class InteractionTest {
                 event.getBlockFace()==BlockFace.SOUTH && event.getPlayer()==Bukkit.getPlayer(host.user),"main-hand right click");
         host.require(block!=null&&block.getType()==Material.STONE&&block.getX()==-5&&block.getY()==71&&block.getZ()==8,
                 "clicked block including negative coordinates");
+        blockIdentity(block);
         for (var face:BlockFace.values())
             host.require(block.getFace(block.getRelative(face))==face,"relative block face "+face);
         host.require(block.getFace(block.getRelative(BlockFace.UP,2))==null,"non-adjacent block has no face");

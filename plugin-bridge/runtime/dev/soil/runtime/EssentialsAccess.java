@@ -49,7 +49,11 @@ public final class EssentialsAccess {
     // jobs before interrupting the pool, so an uninterruptible join can live
     // forever. Keep the plugin's normal result and CompletionException semantics.
     public static Object awaitUpdate(java.util.concurrent.CompletableFuture<?> result) throws InterruptedException {
-        try { return result.get(); }
+        try {
+            var loader=Thread.currentThread().getContextClassLoader();
+            if (loader instanceof ExtensionLoader extension && extension.essentials!=null) return Scheduler.awaitUpdate(result);
+            return result.get();
+        }
         catch (java.util.concurrent.ExecutionException failure) { return result.join(); }
     }
     private static byte[] updateWait(byte[] bytes) {

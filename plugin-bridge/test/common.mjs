@@ -10,8 +10,9 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 import {followTeleports} from '../../test/integration/teleport.mjs';
+import {authDiagnostics} from './auth-diagnostics.mjs';
 
-import {loadTrials,guarded,withLibrary,withChat,inventory,receipt,nativePermissions,dualLogin,authConfig,knownPlatform} from './common-profiles.mjs';
+import {loadTrials,profiles,guarded,withLibrary,withChat,inventory,receipt,nativePermissions,dualLogin,authConfig,knownPlatform} from './common-profiles.mjs';
 
 const moduleRoot=fileURLToPath(new URL('../',import.meta.url));
 const read=p=>fs.readFileSync(path.join(moduleRoot,p),'utf8');
@@ -40,7 +41,7 @@ function compiled(mode) {
     }
     return result;
 }
-async function test(folder,requested) {
+async function test(folder,requested,settleBeforeStop) {
     const load=loadTrials.includes(requested)?await import('./common-load.mjs'):null;
     const negative=requested==='authme-negative',mode=negative?'authme':load?'full-stack':requested;
     const mc=negative?null:createRequire(new URL('../../test/integration/package.json',import.meta.url))('minecraft-protocol');
@@ -80,7 +81,7 @@ async function test(folder,requested) {
         assert.deepEqual(fs.readdirSync(file('plugins/CMILib')),['config.yml']);
         assert.equal(regular('plugins/CMILib/config.yml').toString(),'Language: EN\nLanguageDownload: false\nAutoUpdate: false\n');
     }
-    if(auth) assert.equal(regular('plugins/AuthMe/config.yml').toString(),authConfig(mode));
+    if(auth) assert.ok(regular('plugins/AuthMe/config.yml').toString()===authConfig(mode),'Unexpected AuthMe fixture configuration');
     inspect();
     fs.mkdirSync(file('test-results'));
     if(negative) {
@@ -112,6 +113,7 @@ async function test(folder,requested) {
                 'enable-query=false','level-name=world']) assert.ok(properties.split(/\r?\n/).includes(key));
         let child,exit,output='',closed=false,code=-1;
         const errors=[],clients=new Set(),checks=[];
+        const diagnostic=auth&&!load?authDiagnostics(file('test-results/auth-failure.json'),restart):null;
         const check=label=>{assert.ok(!checks.includes(label));checks.push(label)};
         const safe=s=>[...secrets.values()].reduce((v,secret)=>v.replaceAll(secret,'[private]'),s).replaceAll(/§./g,'');
         async function wait(fn,label,ms=10000) {
@@ -127,10 +129,37 @@ async function test(folder,requested) {
             say(command);
             await wait(()=>output.includes(match,start),match);
         }
-        async function connect(name) {
-            const bot=mc.createClient({host:'127.0.0.1',port,version:'1.20.1',username:name,auth:'offline',hideErrors:true});
-            const c={bot,name,text:[],received:[],chat:[],rendered:[],overlays:[],positions:[],slots:[],
+        // A separate diagnostic control. Do not mask failed direct shutdowns
+        // or change the default profile receipts used by common-report.mjs.
+        async function settle() {
+            async function tick() {
+                const from=output.length;
+                say('time query gametime');
+                let match;
+                // A stdout chunk can end in the middle of the tick number.
+                await wait(()=>match=/\bThe time is (\d+)\r?\n/.exec(output.slice(from)),'server game time');
+                const value=Number(match[1]);
+                assert.ok(Number.isSafeInteger(value),'invalid server game time');
+                return value;
+            }
+            const first=await tick(),start=performance.now();
+            let ticks;
+            do {
+                await delay(250);
+                ticks=(await tick())-first;
+                assert.ok(performance.now()-start<45000,'timed out waiting for idle server ticks');
+            } while(ticks<60 || performance.now()-start<3000);
+            const elapsedMs=Math.floor(performance.now()-start);
+            await consoleReply('list','There are 0 of a max of');
+            await consoleReply('soilplugins channels','pending=0/1024 deferred=0/64 bytes=0/4194304');
+            return {ticks,elapsedMs,players:0,pending:0,deferred:0,bytes:0};
+        }
+        async function connect(name,flow='join') {
+            const c={name,text:[],received:[],chat:[],rendered:[],overlays:[],positions:[],slots:[],
                 keeps:0,chunks:0,done:false,leaving:false};
+            diagnostic?.begin(flow,name===alice?1:2,c);
+            const bot=mc.createClient({host:'127.0.0.1',port,version:'1.20.1',username:name,auth:'offline',hideErrors:true});
+            c.bot=bot;
             bot.on('keep_alive',()=>c.keeps++);
             bot.on('map_chunk',()=>c.chunks++);
             function inventorySlot(item) {
@@ -171,7 +200,10 @@ async function test(folder,requested) {
             const start=c.text.length;
             c.bot.chat('/'+command);
             try {await wait(()=>c.text.slice(start).some(line=>pattern.test(line)),label)}
-            catch (e) {console.error('Last replies',c.text.slice(-5).map(s=>s.slice(0,140)));throw e}
+            catch (e) {
+                if(!auth)console.error('Last replies',c.text.slice(-5).map(s=>s.slice(0,140)));
+                throw e;
+            }
             // Non-OP clients share vanilla command and chat rate limits.
             await delay(940);
         }
@@ -197,16 +229,21 @@ async function test(folder,requested) {
             await reply(c,'balance',new RegExp('^Balance: \\$'+n+'(?:\\.00)?$'),'balance '+n);
         }
         async function restrictions(c,stage) {
+            diagnostic.step('locked-inventory');
             if (stage!=='logout') assert.ok(c.slots.length>0 && c.slots.every(v=>v===null),'initial hotbar masked');
             assert.equal(c.slots.at(-1),null,'hidden hotbar');
             const cursor=c.slots.length;
+            diagnostic.step('locked-commands');
             await reply(c,'list',/must be authenticated/i,'deny vanilla');
             await reply(c,'essentials:balance',/must be authenticated/i,'deny namespaced command');
+            diagnostic.step('locked-position');
             await place(c,3.5,3.5);
+            diagnostic.step('locked-movement');
             const start=c.positions.length;
             c.bot.write('position',{x:4.5,y:-60,z:3.5,onGround:true});
             await wait(()=>c.positions.length>start,'movement corrected');
             await position(c,3.5,3.5);
+            diagnostic.step('locked-item');
             await consoleReply('item replace entity '+c.name+' hotbar.0 with minecraft:glass 4','Replaced a slot on '+c.name);
             c.bot.write('held_item_slot',{slotId:0});
             await delay(130);
@@ -218,6 +255,7 @@ async function test(folder,requested) {
             await consoleReply('data get entity '+c.name+' SelectedItem.Count','following entity data: 4b');
             assert.equal(c.slots.at(-1),null,'hidden held item');
             assert.ok(c.slots.slice(cursor).every(v=>v===null),'locked inventory remains hidden');
+            diagnostic.step('locked-chat');
             const denied=c.text.length;
             c.bot.chat('SoilPrivateText');
             await wait(()=>c.text.slice(denied).some(l=>/authenticated|log in|login|chat/i.test(l)),'deny chat');
@@ -225,14 +263,20 @@ async function test(folder,requested) {
             check(stage+'-commands-motion-item-chat-masked');
         }
         async function unlock(c,first) {
+            diagnostic.step(first?'register':'login');
             const secret=secrets.get(c.name);
             assert.ok(secret);
             const alias=pair && c.name===bob;
             const label=first?(alias?'reg':'register'):(alias?'l':'login');
             await reply(c,label+' '+secret+(first?' '+secret:''),/Successful login!/i,'authentication complete');
-            if(first)assert.ok(c.text.some(t=>/Successfully registered/i.test(t)));
+            if(first) {
+                diagnostic.step('registration-notice');
+                assert.ok(c.text.some(t=>/Successfully registered/i.test(t)));
+            }
+            diagnostic.step('unlocked-command');
             await reply(c,'list',/^commands\.list\.players/i,'vanilla allowed');
             // Minecraft 1.20.1 glass in hotbar slot zero. The native stack never left the server.
+            diagnostic.step('restore-inventory');
             await wait(()=>c.slots.at(-1)?.[0]===166 && c.slots.at(-1)[1]===4,'held stack restored');
         }
         async function ordinary(c) {
@@ -357,13 +401,16 @@ async function test(folder,requested) {
                 const receiver=await connect(bob);
                 if(pair) {
                     await restrictions(receiver,'second');
+                    diagnostic.step('locked-isolation');
                     await balance(c,restart?55:75);
                     assert.ok(!c.chat.includes('SoilPrivateText'),'locked sender cannot reach authenticated player');
                     await unlock(receiver,!restart);
                     check(restart?'saved-login-alias':'register-alias');
+                    diagnostic.step('session-isolation');
                     await reply(receiver,'fly',/do not have access/i,'no inherited flight permission');
                     await consoleReply('data get entity '+receiver.name+' abilities.mayfly','following entity data: 0b');
                     check('independent-authenticated-sessions');
+                    diagnostic.finish();
                 }
                 if(!restart) {
                     for(const node of ['balance','tpaccept','msg']) await grant(receiver,node);
@@ -463,11 +510,15 @@ async function test(folder,requested) {
                     await restrictions(c,restart?'restart':'fresh');
                     await unlock(c,!restart);
                     check(restart?'login-saved-account':'register-login');
+                    diagnostic.step('unlocked-actions');
                     await ordinary(c);
+                    diagnostic.finish();
                 }
                 if (!mode.startsWith('cmilib')) await essentials(c);
                 if (auth && !restart) {
+                    diagnostic.begin('relogin',1,c);
                     if(mode==='full-utility') {
+                        diagnostic.step('change-password');
                         // Use a new synthetic password for logout, reconnect and restart.
                         // Keep both in the redaction set until the last log is checked.
                         const before=secrets.get(c.name),after=randomBytes(12).toString('hex');
@@ -477,25 +528,38 @@ async function test(folder,requested) {
                         await reply(c,'changepassword '+before+' '+after,/Password changed successfully!/i,'change password');
                         check('player-password-changed');
                     }
+                    diagnostic.step('logout');
                     await reply(c,'logout',/Logged out successfully/i,'logout');
                     await restrictions(c,'logout');
                     await unlock(c,false);
+                    diagnostic.step('balance');
                     await balance(c,pair?55:75);
                     check('logout-login');
+                    diagnostic.step('disconnect');
                     await disconnect(c);
                     await delay(800);
-                    c=await connect(alice);
+                    c=await connect(alice,'reconnect');
                     await restrictions(c,'reconnect');
                     await unlock(c,false);
+                    diagnostic.step('balance');
                     await balance(c,pair?55:75);
                     check('reconnected-new-session');
+                    diagnostic.finish();
                 }
                 if(library) await exerciseLibrary(c);
                 await disconnect(c);
             }
             await consoleReply('list','There are 0 of a max of');
             await consoleReply('save-all flush','Saved the game');
+            if(settleBeforeStop) {
+                const idle=await settle();
+                (run.settled??=[]).push({restart,...idle});
+                console.log('Settled before stop',restart?'restart':'initial',idle.ticks,'ticks',idle.elapsedMs,'ms');
+            }
             check('drained-and-saved');
+        } catch(error) {
+            diagnostic?.fail(!closed);
+            throw error;
         } finally {
             for(const c of clients){c.leaving=true;c.bot.end('cleanup')}
             if(child&&!closed) {
@@ -561,6 +625,8 @@ async function test(folder,requested) {
     } else await server(true);
     fs.writeFileSync(file('test-results/common.json'),JSON.stringify(run,null,2)+'\n',{flag:'wx'});
 }
-const args=process.argv.slice(2);
-assert.equal(args.length,2,'node plugin-bridge/test/common.mjs <fresh fixture> <profile>');
-await test(...args);
+const [folder,profile,option,...extra]=process.argv.slice(2);
+assert.ok(folder && profile && !extra.length && (option===undefined ||
+    (option==='--settle-before-stop' && profiles.includes(profile))),
+    'node plugin-bridge/test/common.mjs <fresh fixture> <profile> [--settle-before-stop]');
+await test(folder,profile,option==='--settle-before-stop');

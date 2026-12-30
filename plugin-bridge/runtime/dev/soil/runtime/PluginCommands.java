@@ -8,7 +8,10 @@ import org.bukkit.plugin.Plugin;
 /** Stable owner and namespace for plugin commands, with the same permission check for suggestions. */
 final class PluginCommands extends SimpleCommandMap {
     private final PluginRuntime runtime;
-    private record Entry(Plugin owner,Command command) {}
+    private record Entry(Plugin owner,Command command,String namespace,String primary,boolean plain,Set<String> aliases) {}
+    // One snapshot per qualified primary, in registration order. Cleanup can then
+    // restore displaced aliases without registering commands or help topics again.
+    private final Map<String,Entry> registrations=new LinkedHashMap<>();
     private final Map<String,Entry> commands=new LinkedHashMap<>();
     private static final Set<String> RESERVED=Set.of("soilplugins","soil:plugins");
     PluginCommands(PluginRuntime runtime,org.bukkit.Server server) {
@@ -40,36 +43,49 @@ final class PluginCommands extends SimpleCommandMap {
         if (!namespace.matches("[a-z0-9_.-]+") || Set.of("minecraft","bukkit","soil","forge").contains(namespace))
             throw new IllegalArgumentException("Reserved namespace: "+prefix);
         String label=simple(name);
-        Set<String> names=new LinkedHashSet<>();
-        names.add(label);
-        for (String alias:command.getAliases()) names.add(simple(alias));
-        var entry=new Entry(owner,command);
-        if (commands.containsKey(namespace+":"+label)) return false;
-        boolean plain=!commands.containsKey(label) && !RESERVED.contains(label);
-        command.setLabel(plain ? label : namespace+":"+label);
+        Set<String> aliases=new LinkedHashSet<>();
+        for (String alias:command.getAliases()) aliases.add(simple(alias));
+        aliases.remove(label);
+        String qualified=namespace+":"+label;
+        if (registrations.containsKey(qualified)) return false;
+        Entry current=commands.get(label);
+        boolean plain=!RESERVED.contains(label) && (current==null || !label.equals(current.primary));
+        var entry=new Entry(owner,command,namespace,label,plain,aliases);
+        command.setLabel(plain ? label : qualified);
         if (!command.register(this)) return false;
-        for (String alias:names) {
-            if (!RESERVED.contains(alias)) commands.putIfAbsent(alias,entry);
-            commands.putIfAbsent(namespace+":"+alias,entry);
-        }
-        for (String alias:names) {
-            if (commands.get(alias)==entry) knownCommands.put(alias,command);
-            if (commands.get(namespace+":"+alias)==entry) knownCommands.put(namespace+":"+alias,command);
-        }
+        registrations.put(qualified,entry);
+        index(entry);
         runtime.api.help.add(command,owner);
         runtime.dirty=true;
         return plain;
     }
+    private void index(Entry entry) {
+        // The primary label and help topic were fixed at registration. Only
+        // aliases can recover a plain binding when another owner leaves.
+        if (entry.plain) bind(entry.primary,entry);
+        bind(entry.namespace+":"+entry.primary,entry);
+        for (String alias:entry.aliases) {
+            if (!RESERVED.contains(alias) && !commands.containsKey(alias)) bind(alias,entry);
+            String qualified=entry.namespace+":"+alias;
+            if (!commands.containsKey(qualified)) bind(qualified,entry);
+        }
+    }
+    private void bind(String key,Entry entry) {
+        commands.put(key,entry);
+        knownCommands.put(key,entry.command);
+    }
     void remove(Plugin p) {
         Set<Command> removed=Collections.newSetFromMap(new IdentityHashMap<>());
-        commands.values().removeIf(e->{
+        registrations.values().removeIf(e->{
             if (p!=null && e.owner!=p) return false;
             removed.add(e.command);
             return true;
         });
         if (!removed.isEmpty()) {
             runtime.dirty=true;
-            knownCommands.values().removeIf(removed::contains);
+            commands.clear();
+            knownCommands.clear();
+            registrations.values().forEach(this::index);
         }
         removed.forEach(c->c.unregister(this));
     }

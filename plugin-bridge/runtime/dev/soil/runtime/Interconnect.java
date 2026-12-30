@@ -23,6 +23,7 @@ final class Interconnect implements Connector,AutoCloseable {
     private final ArrayDeque<Pending<?>> pending=new ArrayDeque<>();
     private final List<Deferred> waiting=new ArrayList<>();
     private int bytes;
+    private boolean quiescing;
     private long generation;
     private volatile boolean hasProviders;
     boolean hasProviders() { return hasProviders; }
@@ -72,14 +73,24 @@ final class Interconnect implements Connector,AutoCloseable {
     }
     private record Pending<T>(Port sender,Route route,int cost,CompletableFuture<T> result,long generation,Action<T> action) {
         void dispatch() {
+            withSender(out->{
+                sender.check();
+                action.run(out);
+            });
+        }
+        void cancel() { withSender(out->out.cancel(false)); }
+        private void withSender(Action<T> task) {
             try {
                 PluginAccess.call(sender.loader,()->{
-                    sender.check();
-                    action.run(result);
+                    // Inline continuations must see the sender's loader on every outcome.
+                    try { task.run(result); }
+                    catch(Throwable failure) {
+                        PluginAccess.fatal(failure);
+                        result.completeExceptionally(failure);
+                    }
                     return null;
                 });
-            } catch(Throwable failure) {
-                PluginAccess.fatal(failure);
+            } catch(Exception failure) {
                 result.completeExceptionally(failure);
             }
         }
@@ -169,7 +180,7 @@ final class Interconnect implements Connector,AutoCloseable {
             destination(address);
             size(data);
             synchronized(pending) {
-                if (!active) return CompletableFuture.failedFuture(new IllegalStateException("Closed endpoint "+id));
+                if (!active || closed || quiescing) return CompletableFuture.failedFuture(new IllegalStateException("Closed endpoint "+id));
                 Route route=routes.get(address);
                 if (route==null || !route.port.active)
                     return CompletableFuture.failedFuture(new NoSuchElementException("No channel "+address));
@@ -190,11 +201,15 @@ final class Interconnect implements Connector,AutoCloseable {
             if (node==null || node.isBlank() || node.length()>256) throw new IllegalArgumentException("Invalid permission name");
             int cost=node.length()*2;
             synchronized(pending) {
-                if (!active) return CompletableFuture.failedFuture(new IllegalStateException("Closed endpoint "+id));
+                if (!active || closed || quiescing) return CompletableFuture.failedFuture(new IllegalStateException("Closed endpoint "+id));
                 if (pending.size()+waiting.size()>=MAX_REQUESTS || bytes+cost>MAX_QUEUED_BYTES)
                     return CompletableFuture.failedFuture(new RejectedExecutionException("Soil message queue is full"));
                 var result=new CompletableFuture<Boolean>();
-                pending.add(new Pending<>(this,null,cost,result,generation,out->out.complete(hasPermission(player,node))));
+                pending.add(new Pending<>(this,null,cost,result,generation,out->{
+                    boolean allowed=hasPermission(player,node);
+                    // A provider can disable the requester during this lookup.
+                    if (active) out.complete(allowed); else out.cancel(false);
+                }));
                 bytes+=cost;
                 return result;
             }
@@ -264,6 +279,10 @@ final class Interconnect implements Connector,AutoCloseable {
         if (stack.size()>=MAX_DEPTH || !stack.add(address)) throw new IllegalStateException("Recursive channel "+address);
         try {
             byte[] result=PluginAccess.call(route.port.loader,()->route.handler.handle(sender.id,data));
+            // The handler may have retired an endpoint or replaced its own
+            // registration after this request left the pending queue.
+            if (!sender.active || !route.port.active || routes.get(address)!=route)
+                throw new CancellationException("Channel closed "+address);
             size(result);
             return result.clone();
         } finally { stack.remove(address); }
@@ -357,7 +376,26 @@ final class Interconnect implements Connector,AutoCloseable {
                 return true;
             });
         }
-        for (var q:cancelled) q.result.cancel(false);
+        for (var q:cancelled) q.cancel();
+    }
+    private boolean idleLocked() { return pending.isEmpty() && waiting.isEmpty() && bytes==0; }
+    boolean channelsIdle() {
+        runtime.owner();
+        synchronized(pending) { return idleLocked(); }
+    }
+    // At the final owner-thread stop decision, exclude worker submissions
+    // in the same critical section as the last queue check.
+    boolean tryQuiesce() {
+        runtime.owner();
+        synchronized(pending) {
+            if (closed || quiescing || !idleLocked()) return false;
+            quiescing=true;
+            return true;
+        }
+    }
+    void resumeChannels() {
+        runtime.owner();
+        synchronized(pending) { if (!closed) quiescing=false; }
     }
     List<String> status() {
         runtime.owner();
@@ -386,7 +424,7 @@ final class Interconnect implements Connector,AutoCloseable {
         cancel(q->q.sender==port || (q.route!=null && q.route.port==port));
     }
     public void close() {
-        closed=true;
+        synchronized(pending) { closed=true; }
         if (binding!=null) binding.close();
         for (var port:List.copyOf(ports.values())) retire(port);
         ports.clear();

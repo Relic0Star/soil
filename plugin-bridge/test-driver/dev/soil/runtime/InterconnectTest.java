@@ -19,6 +19,108 @@ final class InterconnectTest {
         }
         throw new AssertionError("Expected "+expected.getName());
     }
+    private static void channelShutdown(BridgeTest host,PluginRuntime bridge,Endpoint port,Endpoint mod) throws Exception {
+        var bus=bridge.bus;
+        var response=new CompletableFuture<byte[]>();
+        var listener=mod.listenAsync("quiet",(sender,data)->response);
+        host.require(bus.channelsIdle(),"an idle snapshot leaves submissions open");
+        var queued=port.request("mod:soilcheck/quiet",new byte[0]);
+        host.require(!bus.channelsIdle() && !bus.tryQuiesce(),"zero-byte requests block shutdown");
+        host.cycle(bridge);
+        host.require(!bus.channelsIdle() && !bus.tryQuiesce(),"a deferred reply still blocks shutdown");
+        response.complete(new byte[]{9});
+        host.cycle(bridge);
+        host.require(queued.get(1,TimeUnit.SECONDS)[0]==9 && bus.channelsIdle(),"delivery releases the reservation");
+
+        // Both orders are legal. An accepted worker submission must prevent the stop.
+        var start=new CompletableFuture<Void>();
+        var worker=start.thenApplyAsync(v->port.hasPermissionAsync(host.user,"check.allowed"));
+        start.complete(null);
+        boolean paused=bus.tryQuiesce();
+        var lookup=worker.get(2,TimeUnit.SECONDS);
+        host.require(paused==lookup.isCompletedExceptionally(),"submission and shutdown have a single winner");
+        if (!paused) {
+            host.cycle(bridge);
+            host.require(lookup.get(1,TimeUnit.SECONDS) && bus.tryQuiesce(),"accepted work drains before retry");
+        }
+        var blocked=CompletableFuture.supplyAsync(()->List.of(port.request("mod:soilcheck/quiet",new byte[0]),
+                mod.hasPermissionAsync(host.user,"check.allowed"))).get(2,TimeUnit.SECONDS);
+        host.require(blocked.stream().allMatch(f->f.isCompletedExceptionally() &&
+                f.handle((v,t)->t instanceof IllegalStateException).join()) && bus.channelsIdle(),
+                "quiescing rejects both worker entry points without queueing");
+        bus.resumeChannels();
+        var retry=port.request("mod:soilcheck/quiet",new byte[0]);
+        var allowed=mod.hasPermissionAsync(host.user,"check.allowed");
+        for (int i=0;i<3;i++) host.cycle(bridge);
+        host.require(retry.get(1,TimeUnit.SECONDS)[0]==9 && allowed.get(1,TimeUnit.SECONDS) && bus.channelsIdle(),
+                "aborting shutdown restores requests and permission checks");
+        listener.close();
+    }
+    private static void channelLifetime(BridgeTest host,PluginRuntime bridge,Endpoint mod,Plugin plugin) throws Exception {
+        var port=Soil.plugin(plugin);
+        var previous=Thread.currentThread().getContextClassLoader();
+        var loader=plugin.getClass().getClassLoader();
+        var binding=new AtomicReference<Subscription>();
+        Handler rotating=new Handler() {
+            public byte[] handle(String sender,byte[] data) {
+                if (data[0]==0) {
+                    binding.get().close();
+                    binding.set(mod.listen("rotate",this));
+                }
+                return data;
+            }
+        };
+        binding.set(mod.listen("rotate",rotating));
+        var stale=port.request("mod:soilcheck/rotate",new byte[]{0});
+        host.cycle(bridge);
+        host.require(stale.isCancelled(),"re-registering the same handler cancels its in-flight reply");
+        fails(CancellationException.class,()->port.call("mod:soilcheck/rotate",new byte[]{0}));
+        var fresh=port.request("mod:soilcheck/rotate",new byte[]{1});
+        host.cycle(bridge);
+        host.require(fresh.get(1,TimeUnit.SECONDS)[0]==1,"the new registration accepts fresh requests");
+
+        var cancelled=port.request("mod:soilcheck/rotate",new byte[]{1});
+        var onCancel=cancelled.handle((v,t)->t instanceof CancellationException && host.primary() &&
+                Thread.currentThread().getContextClassLoader()==loader);
+        binding.get().close();
+        host.require(onCancel.get(1,TimeUnit.SECONDS) && Thread.currentThread().getContextClassLoader()==previous,
+                "cancellation uses the sender loader and restores the closer's loader");
+        var failure=new IllegalArgumentException("handler failed");
+        var throwing=mod.listen("throwing",(sender,data)->{ throw failure; });
+        var onFailure=port.request("mod:soilcheck/throwing",new byte[0]).handle((v,t)->t==failure &&
+                host.primary() && Thread.currentThread().getContextClassLoader()==loader);
+        host.cycle(bridge);
+        host.require(onFailure.get(1,TimeUnit.SECONDS) && Thread.currentThread().getContextClassLoader()==previous,
+                "handler failure uses the sender loader and restores the tick's loader");
+        throwing.close();
+
+        var restart=mod.listen("restart",(sender,data)->{
+            bridge.disablePlugin(plugin);
+            bridge.enablePlugin(plugin);
+            return data;
+        });
+        var retired=port.request("mod:soilcheck/restart",new byte[0]);
+        host.cycle(bridge);
+        host.require(retired.isCancelled() && Soil.plugin(plugin)!=port,
+                "a handler cannot deliver to a sender from a previous enable cycle");
+        restart.close();
+
+        var active=Soil.plugin(plugin);
+        var source=mod.permissions((player,node)->{
+            if (!node.equals("case.retire")) return Decision.UNSET;
+            bridge.disablePlugin(plugin);
+            bridge.enablePlugin(plugin);
+            return Decision.ALLOW;
+        });
+        var lookup=active.hasPermissionAsync(host.user,"case.retire");
+        host.cycle(bridge);
+        source.close();
+        host.require(Soil.plugin(plugin)!=active && lookup.isCancelled(),
+                "a permission result cannot cross the requesting plugin's disable");
+        var replacement=Soil.plugin(plugin).hasPermissionAsync(host.user,"check.allowed");
+        host.cycle(bridge);
+        host.require(replacement.get(1,TimeUnit.SECONDS),"permission requests resume with the new port");
+    }
     private static void providerLifetime(BridgeTest host,PluginRuntime runtime,Endpoint plugin,Endpoint mod) throws Exception {
         var stale=new AtomicReference<Subscription>();
         var replaced=new AtomicReference<Subscription>();
@@ -170,6 +272,7 @@ final class InterconnectTest {
             var player=Bukkit.getPlayer(host.user);
             var port=Soil.plugin(plugin);
             var mod=Soil.mod("soilcheck");
+            channelShutdown(host,bridge,port,mod);
             providerLifetime(host,bridge,port,mod);
             var grant=player.addAttachment(plugin,"soil.welcome",true);
             nativeRule.set(Decision.DENY);
@@ -378,6 +481,7 @@ final class InterconnectTest {
             fails(IllegalStateException.class,()->port.listen("late",(sender,data)->data));
             fails(NoSuchElementException.class,()->mod.call("plugin:soilwelcome/reply",source));
             bridge.enablePlugin(plugin);
+            channelLifetime(host,bridge,mod,plugin);
             delegateLifetime(host,bridge,mod,plugin);
             var offline=mod.hasPermissionAsync(host.user,"check.allowed");
             bridge.quit(host.user);
@@ -400,6 +504,9 @@ final class InterconnectTest {
             host.cycle(bridge);
             var shutdownCheck=mod.hasPermissionAsync(host.user,"custom.test");
             bridge.close();
+            bridge.bus.resumeChannels();
+            host.require(!bridge.bus.tryQuiesce() && mod.hasPermissionAsync(host.user,"check.allowed").isCompletedExceptionally(),
+                    "rollback cannot reopen a closed bridge");
             host.require(shutdownCheck.isCancelled() && held.stream().allMatch(Future::isCancelled),"shutdown cancels pending permission and stages");
             host.require(!Soil.available(),"unbound");
             fails(IllegalStateException.class,()->Soil.mod("soilcheck"));

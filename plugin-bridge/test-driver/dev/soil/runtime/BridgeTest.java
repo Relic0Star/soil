@@ -10,6 +10,10 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
 
 class BridgeTest implements Host {
     final Thread owner = Thread.currentThread();
@@ -112,6 +116,16 @@ class BridgeTest implements Host {
     public void message(UUID id,String json,boolean overlay) { require(user.equals(id)&&primary(),"sender"); messages.add(json); }
     public void console(String line) { messages.add(line); }
     public void kick(UUID id,String json) { throw new AssertionError("kick"); }
+    private int closedMenus;
+    private int commandRefreshes;
+    public void updateCommands(UUID id) {
+        if (!primary() || !user.equals(id)) throw new AssertionError("command refresh owner");
+        commandRefreshes++;
+    }
+    public void closeInventory(UUID id) {
+        if (!primary() || !user.equals(id)) throw new AssertionError("menu owner");
+        closedMenus++;
+    }
     private final Map<Integer,StackData> inventory=new HashMap<>();
     private final Set<Integer> writtenSlots=new TreeSet<>();
     private Set<String> itemKeys=Set.of(),blockKeys=Set.of();
@@ -195,6 +209,95 @@ class BridgeTest implements Host {
                 !inventory.containsKey(40) && inventory.size()==36,"any-slot removal reaches vanilla offhand only");
         inventory.clear();
         writtenSlots.clear();
+    }
+    private static boolean rejectsSession(Runnable action) {
+        try { action.run();return false; }
+        catch (IllegalStateException expected) { return true; }
+    }
+    private void chestCloses(Bridge bridge,Player player) throws Exception {
+        var manager=Bukkit.getPluginManager();
+        var probe=new org.bukkit.event.Listener() {
+            ClosedChest expected;
+            InventoryView view;
+            Inventory top,bottom;
+            int calls;
+            Throwable failure;
+            @org.bukkit.event.EventHandler public void close(InventoryCloseEvent event) {
+                calls++;
+                var chest=expected;
+                expected=null; // Count duplicate callbacks without recursively emitting more.
+                if (chest==null) return;
+                try {
+                    view=event.getView();
+                    top=event.getInventory();
+                    bottom=view.getBottomInventory();
+                    require(player.getOpenInventory()==view,"current view during native close");
+                    int previous=closedMenus;
+                    view.close();
+                    player.closeInventory();
+                    require(closedMenus==previous,"recursive close never re-enters the native menu");
+                    int size=chest.items().size();
+                    require(primary() && !event.isAsynchronous() && event.getPlayer()==player &&
+                            view.getPlayer()==player && bottom==player.getInventory(),"close runs on the owning session");
+                    require(top==view.getTopInventory() && top.getType()==InventoryType.CHEST && top.getSize()==size &&
+                            view.getTitle().equals(chest.title()) &&
+                            new Location(player.getWorld(),-4,71,8).equals(top.getLocation()),"native chest size, title and location");
+                    var copy=view.getItem(size-1);
+                    require(copy.getType()==Material.DIAMOND && copy.getAmount()==7,"last chest slot");
+                    copy.setAmount(1);
+                    if (size==27) top.getContents()[size-1].setAmount(2);
+                    else rejectsInventoryWrite(()->top.getItem(0));
+                    require(top.getItem(size-1).getAmount()==7 && !top.isEmpty() && top.firstEmpty()==(size==27 ? 0 : 1),
+                            "detached item copies and native slot occupancy");
+                    rejectsInventoryWrite(()->top.setItem(size-1,null));
+                    rejectsInventoryWrite(top::clear);
+                    rejectsInventoryWrite(()->view.setItem(0,copy));
+                    require(view.getItem(size).getType()==Material.STONE && view.convertSlot(size+26)==35 &&
+                            view.getItem(size+27).getType()==Material.APPLE && view.convertSlot(size+35)==8,
+                            "chest window maps storage before the hotbar");
+                    require(view.countSlots()==size+41 &&
+                            java.util.stream.IntStream.range(size+36,view.countSlots()).allMatch(i->view.getItem(i)==null),
+                            "Paper's remaining five slots never alias player storage");
+                    try { view.getItem(view.countSlots());throw new AssertionError("slot outside the view"); }
+                    catch (IllegalArgumentException expectedBoundary) { /* first invalid slot */ }
+                    bridge.chestClosed(chest);
+                } catch (Throwable t) { failure=t; } // Dispatch isolates listener failures.
+            }
+        };
+        manager.registerEvents(probe,manager.getPlugin("SoilWelcome"));
+        try {
+            inventory.put(9,new StackData("minecraft:stone",3,""));
+            inventory.put(0,new StackData("minecraft:apple",2,""));
+            var pos=new Position("minecraft:overworld",-4,71,8,0,0);
+            for (int size:List.of(27,54)) {
+                var slots=new ArrayList<>(Collections.nCopies(size,StackData.EMPTY));
+                slots.set(size-1,new StackData("minecraft:diamond",7,""));
+                if (size==54) slots.set(0,new StackData("soiltest:gear",1,""));
+                var chest=new ClosedChest(user,size,"Storage "+size,pos,slots);
+                int before=probe.calls;
+                probe.expected=chest;
+                bridge.chestClosed(chest);
+                if (probe.failure!=null) throw new AssertionError("chest close callback",probe.failure);
+                require(probe.calls==before+1 && probe.expected==null,"one callback despite recursive close");
+                require(rejectsSession(probe.view::getBottomInventory) && rejectsSession(()->probe.top.getItem(0)),
+                        "view and captured top retire when the callback returns");
+            }
+            var last=new ClosedChest(user,7,"Offline",pos,Collections.nCopies(27,StackData.EMPTY));
+            require(CompletableFuture.supplyAsync(()->rejectsSession(()->bridge.chestClosed(last))).get(3,TimeUnit.SECONDS)
+                    && probe.calls==2,"worker cannot dispatch a chest close");
+            bridge.quit(user);
+            bridge.chestClosed(last);
+            require(probe.calls==2,"close cannot recreate a retired session");
+            var next=Bukkit.getPlayer(user);
+            int before=closedMenus;
+            require(next!=null && next!=player && rejectsSession(probe.view::close) &&
+                    rejectsSession(()->probe.bottom.clear(0)) && closedMenus==before &&
+                    next.getInventory().getItem(0).getAmount()==2,"stale view cannot close or edit a new login");
+        } finally {
+            org.bukkit.event.HandlerList.unregisterAll(probe);
+            inventory.clear();
+            writtenSlots.clear();
+        }
     }
     private final List<Position> teleports=new ArrayList<>();
     public void teleport(UUID id,Position target) {
@@ -394,6 +497,12 @@ class BridgeTest implements Host {
             var console=new Sender(null,messages::add,true);
             bridge.joined(user);
             mixedInventory(player);
+            player.closeInventory();
+            require(closedMenus==1,"close the current player's menu on the server thread");
+            require(CompletableFuture.supplyAsync(()->{
+                try { player.closeInventory(); return false; }
+                catch (IllegalStateException expected) { return true; }
+            }).get(2,TimeUnit.SECONDS) && closedMenus==1,"async close cannot reach the native menu");
             chatBoundaries(bridge,player);
             var limited=chat(bridge,"soil-chat-only-me");
             require(!limited.cancelled(),"A supported chat recipient set must be delivered");
@@ -427,6 +536,12 @@ class BridgeTest implements Host {
             } catch (UnsupportedOperationException expected) { require(true,"immutable plan"); }
             require(has("WITNESS adventure SoilTester") && has("WITNESS join SoilTester"),"player join");
             require(bridge.allowed(user,false,"soilhello"),"default permission");
+            var hello=Bukkit.getPluginCommand("soilhello");
+            var admin=Bukkit.getPluginCommand("soiladmincheck");
+            require(hello!=null && admin!=null && admin!=hello && admin==Bukkit.getPluginCommand("soilwelcome:soiladmincheck")
+                    && admin.getName().equals("soiladmincheck"),"descriptor primary replaces its earlier alias");
+            require(Bukkit.getPluginCommand("soilplugins")==null && Bukkit.getPluginCommand("soilwelcome:soilplugins")==hello,
+                    "reserved root keeps only the namespaced plugin alias");
             require(!bridge.allowed(user,false,"soiladmincheck"),"player has no operator permission");
             require(bridge.allowed(null,true,"soiladmincheck"),"console permission");
             bridge.command(sender,"soiladmincheck",new String[0]);
@@ -435,6 +550,31 @@ class BridgeTest implements Host {
             require(bridge.command(sender,"shellotest",new String[]{"a","b"}) && has("Hello SoilTester a|b online=1"),"command args");
             require(bridge.command(sender,"soilspigot",new String[0])&&has("WITNESS spigot SoilTester"),"Spigot messages");
             require(bridge.complete(sender,"soilhello",new String[]{"p"}).equals(List.of("ping","pong")),"tab completion");
+            var spigot=Bukkit.getPluginCommand("soilspigot");
+            require(spigot!=null && spigot!=hello && spigot==Bukkit.getPluginCommand("soilspigot:soilspigot")
+                    && Bukkit.getPluginCommand("soilwelcome:soilspigot")==hello,"foreign primary preserves namespaced alias");
+            require(bridge.complete(sender,"soilwelcome:soilspigot",new String[]{"p"}).equals(List.of("ping","pong"))
+                    && bridge.complete(sender,"soilwelcome:soiladmincheck",new String[]{"p"}).isEmpty(),
+                    "namespaced completion uses the winning command and its permission");
+            var commandMap=((PluginRuntime)bridge).commands;
+            var fallback=org.bukkit.command.PluginCommandYamlParser.parse(spigot.getPlugin()).get(0);
+            require(!commandMap.register("soilhello","soilspigot",fallback) && Bukkit.getPluginCommand("soilhello")==hello
+                    && Bukkit.getPluginCommand("soilspigot:soilhello")==fallback,"first primary keeps the plain label");
+            commandMap.remove(hello.getPlugin());
+            require(Bukkit.getPluginCommand("soilhello")==null && !bridge.labels().contains("soilhello")
+                    && Bukkit.getPluginCommand("soilspigot:soilhello")==fallback && fallback.getLabel().equals("soilspigot:soilhello"),
+                    "removing the winner leaves the other primary namespaced");
+            require(commandMap.register("soilwelcome",hello) && commandMap.register("soilwelcome",admin)
+                    && Bukkit.getPluginCommand("soilhello")==hello && Bukkit.getPluginCommand("soiladmincheck")==admin
+                    && Bukkit.getPluginCommand("soilspigot:soilhello")==fallback,"returning owner reclaims its primary labels");
+            commandMap.remove(spigot.getPlugin());
+            require(Bukkit.getPluginCommand("soilspigot")==hello && Bukkit.getPluginCommand("soilspigot:soilspigot")==null
+                    && Bukkit.getPluginCommand("soilspigot:soilhello")==null
+                    && bridge.complete(sender,"soilspigot",new String[]{"p"}).equals(List.of("ping","pong")),
+                    "owner cleanup restores displaced alias");
+            require(commandMap.register(spigot.getPlugin().getName(),spigot) && Bukkit.getPluginCommand("soilspigot")==spigot
+                    && !commandMap.register("soilhello","soilspigot",fallback) && Bukkit.getPluginCommand("soilhello")==hello
+                    && Bukkit.getPluginCommand("soilspigot:soilhello")==fallback,"returning competitor reclaims only the alias");
             for(int x=7;x<=8;x++) {
                 var result=bridge.breaking(user,new Position("minecraft:overworld",x,70,0,0,0),3);
                 require(result.cancelled()==(x==7) && result.experience()==3,"break cancellation and XP");
@@ -480,18 +620,36 @@ class BridgeTest implements Host {
             require(broken.isCompletedExceptionally()&&teleports.size()==2,"forward timeout without teleporting");
             var leaving=player.teleportAsync(new Location(world,519,70,0));
             var pendingMove=delayed.remove(0);
+            int beforeRefresh=commandRefreshes;
+            player.updateCommands();
+            require(commandRefreshes==beforeRefresh+1,"active player receives command refresh");
+            require(CompletableFuture.supplyAsync(()->{
+                try { player.updateCommands(); return false; }
+                catch (IllegalStateException expected) { return true; }
+            }).get(2,TimeUnit.SECONDS) && commandRefreshes==beforeRefresh+1,"worker cannot send command tree");
             bridge.quit(user);
+            player.updateCommands();
+            require(commandRefreshes==beforeRefresh+1,"ignore delayed command refresh after quit");
             pendingMove.complete(true);
             require(!leaving.join() && teleports.size()==2,"retired login cannot receive delayed movement");
             require(has("WITNESS quit SoilTester"),"player quit");
             var replacement=Bukkit.getPlayer(user);
             require(replacement!=null && replacement!=player && !player.isOnline(),"separate login wrappers");
+            player.updateCommands();
+            require(commandRefreshes==beforeRefresh+1,"old refresh cannot target the same account's new connection");
+            replacement.updateCommands();
+            require(commandRefreshes==beforeRefresh+2,"new session can refresh its own commands");
+            try { player.closeInventory(); throw new AssertionError("stale menu close"); }
+            catch (IllegalStateException expected) { require(closedMenus==1,"retired player cannot close the new menu"); }
+            replacement.closeInventory();
+            require(closedMenus==2,"the new player may close its own menu");
             var granted=replacement.addAttachment(op,"soil.test.fresh",true);
             require(replacement.isPermissionSet("soil.test.fresh") && replacement.hasPermission("soil.test.fresh"),
                     "new login receives its own attachment");
             require(!player.isPermissionSet("soil.test.fresh") && !player.hasPermission("soil.test.fresh"),
                     "retired wrapper cannot see a new login's permission");
             granted.remove();
+            chestCloses(bridge,replacement);
             bridge.quit(user);
             for (int i=0;i<128;i++) world.getChunkAtAsync(32,i).cancel(false);
             require(delayed.size()==128 && world.getChunkAtAsync(32,128).isCompletedExceptionally(),

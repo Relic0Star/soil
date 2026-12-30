@@ -52,6 +52,16 @@ final class EventRegistrationTest extends Events {
     private static final class Failing extends Shared {
         static HandlerList getHandlerList() { throw new IllegalStateException("accessor failed"); }
     }
+    private static final class Rejecting extends Shared {
+        private static final HandlerList handlers=new HandlerList() {
+            @Override public synchronized void register(RegisteredListener listener) {
+                super.register(listener);
+                throw new IllegalStateException("registration failed");
+            }
+        };
+        static HandlerList getHandlerList() { return handlers; }
+        @Override public HandlerList getHandlers() { return handlers; }
+    }
     private static final class NotAnEvent {
         public static HandlerList getHandlerList() { throw new AssertionError("unrelated class was scanned"); }
     }
@@ -132,12 +142,51 @@ final class EventRegistrationTest extends Events {
         callEvent(event);
         require(seen.equals(List.of(expected)),event.getEventName()+" delivered to "+seen);
     }
+    private void failedBatch() {
+        // SoilLoader visits public methods before private declarations. This
+        // forces the valid type first regardless of reflection's method order.
+        var badAccessor=new Listener() {
+            @EventHandler public void first(Shared e) { seen.add("leaked"); }
+            @EventHandler private void second(Failing e) {}
+        };
+        try {
+            registerEvents(badAccessor,plugin);
+            throw new AssertionError("Accepted failing accessor");
+        } catch (IllegalPluginAccessException expected) {
+            require(expected.getCause() instanceof IllegalStateException,"lost batch accessor failure");
+        }
+        fire(new Shared());
+
+        var rejected=new Listener() {
+            @EventHandler public void first(Shared e) { seen.add("leaked"); }
+            @EventHandler private void second(Rejecting e) { seen.add("rejected"); }
+        };
+        registerEvent(Shared.class,rejected,EventPriority.NORMAL,(l,e)->seen.add("existing"),plugin);
+        try {
+            registerEvents(rejected,plugin);
+            throw new AssertionError("Accepted failing registration");
+        } catch (IllegalStateException expected) {
+            require("registration failed".equals(expected.getMessage()),"lost registration failure");
+        }
+        fire(new Shared(),"existing");
+        fire(new Rejecting());
+        try {
+            registerEvent(Rejecting.class,rejected,EventPriority.NORMAL,(l,e)->seen.add("dynamic leak"),plugin);
+            throw new AssertionError("Accepted failing dynamic registration");
+        } catch (IllegalStateException expected) {
+            require("registration failed".equals(expected.getMessage()),"lost dynamic registration failure");
+        }
+        fire(new Rejecting());
+        fire(new Shared(),"existing");
+        HandlerList.unregisterAll(rejected);
+    }
     private void run() throws Exception {
         var annotated=new Annotated();
         var dynamic=new Listener(){};
         missingOptionalEvent(Shared.class);
         missingOptionalEvent(Child.class);
         invalidRegistrations(dynamic);
+        failedBatch();
         registerEvents(annotated,plugin);
         EventExecutor cancel=(target,event)->{seen.add("cancel");((Child)event).setCancelled(true);};
         registerEvent(Child.class,dynamic,EventPriority.LOW,cancel,plugin);

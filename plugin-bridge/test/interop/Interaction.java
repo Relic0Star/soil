@@ -12,6 +12,7 @@ import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class Interaction extends JavaPlugin implements Listener {
+    private final java.util.concurrent.CountDownLatch preLoginGate=new java.util.concurrent.CountDownLatch(1);
     private Soil.Endpoint endpoint;
     private final Map<UUID,PermissionAttachment> grants=new HashMap<>();
     private static byte[] bytes(String text) { return text.getBytes(StandardCharsets.UTF_8); }
@@ -54,6 +55,16 @@ public final class Interaction extends JavaPlugin implements Listener {
     @EventHandler public void negotiate(AsyncPlayerPreLoginEvent e) {
         if (Bukkit.isPrimaryThread()) throw new AssertionError("Pre-login on server thread");
         getLogger().info("WITNESS pre-login "+e.getName());
+        if (Boolean.getBoolean("soilcheck.safeStop") && e.getName().equals("SoilDeparted")) {
+            try {
+                if (!preLoginGate.await(12,java.util.concurrent.TimeUnit.SECONDS))
+                    throw new AssertionError("Pre-login test was not released");
+            } catch (InterruptedException failure) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(failure);
+            }
+            getLogger().info("WITNESS pre-login released");
+        }
         if (e.getName().equals("SoilRefused")) e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,"Soil refused this login");
     }
     @EventHandler public void login(PlayerLoginEvent e) {
@@ -130,6 +141,8 @@ public final class Interaction extends JavaPlugin implements Listener {
         if (e.getAction()!=org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK
                 || e.getBlockFace()!=org.bukkit.block.BlockFace.UP || hit.getX()!=0.5 || hit.getY()!=1 || hit.getZ()!=0.5)
             throw new AssertionError("Right click context");
+        if (z==3 && y==64 && x==7 && b.getType()==org.bukkit.Material.CHEST &&
+                e.getPlayer().getGameMode()==org.bukkit.GameMode.SPECTATOR) return;
         if (z==2 && y==64 && (x==9 || x==10) && b.getType()==org.bukkit.Material.CHEST) {
             if (e.getPlayer().getGameMode()!=org.bukkit.GameMode.SPECTATOR) throw new AssertionError("Spectator");
             if (x==9) e.setUseInteractedBlock(Event.Result.DENY);
@@ -277,6 +290,11 @@ public final class Interaction extends JavaPlugin implements Listener {
         player.sendMessage("WITNESS native inventory and block preserved");
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args) {
+        if (sender instanceof ConsoleCommandSender && Boolean.getBoolean("soilcheck.safeStop") &&
+                args.length==1 && args[0].equals("releaseLogin")) {
+            preLoginGate.countDown();
+            return true;
+        }
         if (!(sender instanceof Player p)) return true;
         if (args.length==2 && args[0].equals("tags")) { tags(p,args[1]);return true; }
         if (args.length==1 && args[0].equals("native")) { nativeItems(p);return true; }
@@ -291,6 +309,12 @@ public final class Interaction extends JavaPlugin implements Listener {
                 sender.sendMessage("WITNESS region "+text(data));
             });
             sender.sendMessage("WITNESS region request returned");
+            return true;
+        }
+        if (args.length==1 && args[0].equals("close")) {
+            if (!Bukkit.isPrimaryThread()) throw new AssertionError("Close inventory thread");
+            p.closeInventory();
+            getLogger().info("WITNESS click spectator close");
             return true;
         }
         if (args.length>0 && args[0].equals("move")) {

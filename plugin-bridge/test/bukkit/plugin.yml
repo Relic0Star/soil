@@ -5,7 +5,7 @@ version: '1.0'
 commands:
   soilhello:
     description: Check who is online
-    aliases: [shellotest]
+    aliases: [shellotest, soiladmincheck, soilspigot, soilplugins]
     permission: soil.welcome
   soiladmincheck:
     permission: soil.secret

@@ -2,7 +2,9 @@ package dev.soil.runtime;
 
 import dev.soil.contract.Bridge.Level;
 import dev.soil.contract.Bridge.Position;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.*;
 import org.bukkit.*;
 import org.bukkit.block.*;
@@ -92,7 +94,11 @@ final class WorldView {
             }
             case "getBlockAt": {
                 api.owner();
-                if (a[0] instanceof Location pos) return block(pos.getBlockX(),pos.getBlockY(),pos.getBlockZ());
+                if (a[0] instanceof Location pos) {
+                    if (pos.getWorld()!=handle) throw new IllegalArgumentException("Different world");
+                    pos.checkFinite();
+                    return block(pos.getBlockX(),pos.getBlockY(),pos.getBlockZ());
+                }
                 return block((int)a[0],(int)a[1],(int)a[2]);
             }
             case "getChunkAtAsync": {
@@ -148,8 +154,24 @@ final class WorldView {
         });
     }
     private Block block(int x,int y,int z) {
-        var position=at(x,y,z);
-        return PluginAccess.proxy(Block.class,"SoilBlock{"+key+" "+x+","+y+","+z+"}",(target,m,a)->{
+        return (Block)Proxy.newProxyInstance(WorldView.class.getClassLoader(),new Class<?>[]{Block.class},
+                new BlockView(this,at(x,y,z)));
+    }
+    // The record is the immutable key. Comparing handles must never query a live block or load its chunk.
+    private record BlockView(WorldView world,Position position) implements InvocationHandler {
+        private static final Object[] EMPTY={};
+        @Override public Object invoke(Object target,Method m,Object[] a) throws Throwable {
+            int x=(int)position.x(),y=(int)position.y(),z=(int)position.z();
+            if (m.getDeclaringClass()==Object.class) {
+                return switch(m.getName()) {
+                    case "equals" -> a[0] instanceof Block other && Proxy.isProxyClass(other.getClass()) &&
+                            equals(Proxy.getInvocationHandler(other));
+                    case "hashCode" -> hashCode();
+                    default -> "SoilBlock{"+world.key+" "+x+","+y+","+z+"}";
+                };
+            }
+            if (a==null) a=EMPTY;
+            var api=world.api;
             Block b=(Block)target;
             api.owner();
             switch(m.getName()) {
@@ -158,9 +180,9 @@ final class WorldView {
                 case "getX": return x;
                 case "getY": return y;
                 case "getZ": return z;
-                case "getWorld": return handle;
-                case "getLocation": return location(x,y,z,a);
-                case "getChunk": return chunk(x>>4,z>>4);
+                case "getWorld": return world.handle;
+                case "getLocation": return world.location(x,y,z,a);
+                case "getChunk": return world.chunk(x>>4,z>>4);
                 case "getType": return api.material(api.host.block(position));
                 case "getBlockData": return api.blocks.live(api.host.blockState(position));
                 case "setBlockData": {
@@ -171,10 +193,10 @@ final class WorldView {
                 }
                 case "isEmpty": return api.host.air(position);
                 case "isLiquid": return api.host.liquid(position);
-                case "getState": return state(b,api.host.blockState(position));
+                case "getState": return world.state(b,api.host.blockState(position));
                 case "getFace": {
                     Block other=Objects.requireNonNull((Block)a[0]);
-                    if (other.getWorld()!=handle) return null;
+                    if (other.getWorld()!=world.handle) return null;
                     long dx=(long)other.getX()-x,dy=(long)other.getY()-y,dz=(long)other.getZ()-z;
                     for (var face:FACES) if (face.getModX()==dx && face.getModY()==dy && face.getModZ()==dz)
                         return face;
@@ -183,9 +205,9 @@ final class WorldView {
                 case "getRelative": {
                     if (a[0] instanceof BlockFace face) {
                         int n=a.length>1 ? (int)a[1] : 1;
-                        return block(x+n*face.getModX(),y+n*face.getModY(),z+n*face.getModZ());
+                        return world.block(x+n*face.getModX(),y+n*face.getModY(),z+n*face.getModZ());
                     }
-                    return block(x+(int)a[0],y+(int)a[1],z+(int)a[2]);
+                    return world.block(x+(int)a[0],y+(int)a[1],z+(int)a[2]);
                 }
                 case "setType": {
                     Material type=(Material)a[0];
@@ -196,7 +218,7 @@ final class WorldView {
                 }
                 default: return PluginAccess.fallback(target,m,a);
             }
-        });
+        }
     }
     private Location location(int x,int y,int z,Object[] args) {
         if (args.length==0) return new Location(handle,x,y,z);

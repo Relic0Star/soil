@@ -3,10 +3,18 @@ package dev.soil.forge;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.soil.contract.Bridge;
+import dev.soil.contract.QuietShutdown;
 import java.nio.file.Path;
 import java.net.InetSocketAddress;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraftforge.event.entity.player.PlayerNegotiationEvent;
 import java.util.*;
@@ -40,10 +48,38 @@ public final class SoilPlugins {
     private volatile ForgeHost host;
     private volatile Set<String> labels=Set.of();
     private volatile boolean accepting;
-    private ThreadPoolExecutor logins;
+    private final QuietShutdown quiet=new QuietShutdown();
+    private final AtomicLong admissions=new AtomicLong();
+    private long stopTick;
+    private boolean saving;
+    private LoginPool logins;
+    // A client can disconnect while an async pre-login listener is still running.
+    // Account for the actual executor task, even if its future times out in the queue.
+    private static final class LoginPool extends ThreadPoolExecutor {
+        private final AtomicInteger jobs=new AtomicInteger();
+        LoginPool(ThreadFactory factory) {
+            super(2,4,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(128),factory);
+            allowCoreThreadTimeOut(true);
+        }
+        @Override public void execute(Runnable task) {
+            jobs.incrementAndGet();
+            try {
+                super.execute(()->{
+                    try { task.run(); }
+                    finally { jobs.decrementAndGet(); }
+                });
+            } catch (RuntimeException | Error failure) {
+                jobs.decrementAndGet();
+                throw failure;
+            }
+        }
+    }
     private record Click(ServerLevel world,net.minecraft.core.BlockPos pos,net.minecraft.core.BlockPos adjacent,
                          net.minecraft.world.item.ItemStack original,Bridge.StackData stack,boolean offHand) {}
     private final Map<UUID,Click> clicks=new HashMap<>();
+    private record OpenDouble(ChestMenu menu,BlockPos target) {}
+    private final Map<UUID,BlockPos> doubleTargets=new HashMap<>();
+    private final Map<UUID,OpenDouble> doubleMenus=new HashMap<>();
     private final Set<String> unmapped=new HashSet<>();
     public SoilPlugins() {
         if (FMLEnvironment.dist==Dist.DEDICATED_SERVER) MinecraftForge.EVENT_BUS.register(this);
@@ -58,13 +94,12 @@ public final class SoilPlugins {
             runtime=realm.create();
             permissions.start(host,runtime);
             runtime.start(host);
-            logins=new ThreadPoolExecutor(2,4,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(128),r->{
+            logins=new LoginPool(r->{
                 Thread t=new Thread(r,"Soil-Plugin-Login");
                 t.setDaemon(true);
                 t.setContextClassLoader(realm);
                 return t;
             });
-            logins.allowCoreThreadTimeOut(true);
         } catch (Throwable failure) {
             close();
             throw new IllegalStateException("Soil plugin bridge initialization failed",failure);
@@ -88,8 +123,11 @@ public final class SoilPlugins {
     @SubscribeEvent public void stopped(ServerStoppedEvent event) { close(); }
     private void close() {
         accepting=false;
+        quiet.cancel();
         PacketHooks.stop();
         clicks.clear();
+        doubleTargets.clear();
+        doubleMenus.clear();
         unmapped.clear();
         labels=Set.of();
         try {
@@ -119,10 +157,29 @@ public final class SoilPlugins {
     }
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent event) {
         if (accepting && event.getServer()==host.server) {
-            if (event.phase==TickEvent.Phase.END) clicks.clear();
+            if (event.phase==TickEvent.Phase.END) { clicks.clear();doubleTargets.clear(); }
             else host.chunks.tick();
             if (accepting) runtime.tick(event.phase==TickEvent.Phase.START);
         }
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public void chestOpened(net.minecraftforge.event.entity.player.PlayerContainerEvent.Open event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !active(p)) return;
+        var id=p.getUUID();
+        var target=doubleTargets.remove(id);
+        doubleMenus.remove(id);
+        if (target!=null && event.getContainer() instanceof ChestMenu menu && menu.getClass()==ChestMenu.class &&
+                menu.getRowCount()==6) doubleMenus.put(id,new OpenDouble(menu,target));
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public void chestClosed(net.minecraftforge.event.entity.player.PlayerContainerEvent.Close event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !active(p)) return;
+        var open=doubleMenus.get(p.getUUID());
+        if (open!=null && open.menu()==event.getContainer()) doubleMenus.remove(p.getUUID());
+        else open=null;
+        if (!runtime.interestedInChestClose() || runtime.locked(p.getUUID())) return;
+        try { host.fireChestClose(runtime,p,event.getContainer(),open==null ? null : open.target()); }
+        catch (RuntimeException | LinkageError failure) { LOG.warn("Cannot dispatch chest close",failure); }
     }
     private boolean active(ServerPlayer p) {
         var server=host;
@@ -133,6 +190,7 @@ public final class SoilPlugins {
         var instance=host;
         var executor=logins;
         if (!accepting || bridge==null || instance==null || executor==null) return;
+        admissions.incrementAndGet();
         var connection=event.getConnection();
         var profile=event.getProfile();
         if (!(connection.getRemoteAddress() instanceof InetSocketAddress remote)) return;
@@ -154,6 +212,8 @@ public final class SoilPlugins {
     }
     @SubscribeEvent(priority=EventPriority.HIGH) public void join(PlayerEvent.PlayerLoggedInEvent e) {
         if (e.getEntity() instanceof ServerPlayer p && active(p)) {
+            admissions.incrementAndGet();
+            clearInteraction(p.getUUID());
             PacketHooks.enter(p);
             host.login(p.getUUID());
             var remote=p.connection.getRemoteAddress();
@@ -163,22 +223,27 @@ public final class SoilPlugins {
             runtime.joined(p.getUUID());
         }
     }
+    private void clearInteraction(UUID id) {
+        clicks.remove(id);
+        doubleTargets.remove(id);
+        doubleMenus.remove(id);
+    }
     @SubscribeEvent public void quit(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer p && active(p)) {
             if (!PacketHooks.leave(p)) return;
-            clicks.remove(p.getUUID());
+            clearInteraction(p.getUUID());
             try { runtime.quit(p.getUUID()); } finally { host.logout(p.getUUID()); }
         }
     }
     @SubscribeEvent public void dimension(PlayerEvent.PlayerChangedDimensionEvent e) {
         if (e.getEntity() instanceof ServerPlayer p && active(p)) {
-            clicks.remove(p.getUUID());
+            clearInteraction(p.getUUID());
             runtime.changedWorld(p.getUUID(),e.getFrom().location().toString());
         }
     }
     @SubscribeEvent public void respawn(PlayerEvent.PlayerRespawnEvent e) {
         if (e.getEntity() instanceof ServerPlayer p && active(p)) {
-            clicks.remove(p.getUUID());
+            clearInteraction(p.getUUID());
             runtime.respawn(p.getUUID());
         }
     }
@@ -287,6 +352,7 @@ public final class SoilPlugins {
                 || !online(p,level)) return;
         var id=p.getUUID();
         clicks.remove(id);
+        doubleTargets.remove(id);
         if (e.isCanceled()) return;
         if (runtime.interestedInInteract() || runtime.locked(id)) {
             var pos=e.getPos();
@@ -301,6 +367,13 @@ public final class SoilPlugins {
             }
             e.setUseBlock(Event.Result.valueOf(use.block().name()));
             e.setUseItem(Event.Result.valueOf(use.item().name()));
+        }
+        // A CompoundContainer exposes membership, but no public accessor for its halves.
+        // Bind the clicked position to the actual menu in Open and verify both identities in Close.
+        if (runtime.interestedInChestClose() && level.hasChunkAt(e.getPos())) {
+            var state=level.getBlockState(e.getPos());
+            if ((state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)) &&
+                    state.getValue(ChestBlock.TYPE)!=ChestType.SINGLE) doubleTargets.put(id,e.getPos().immutable());
         }
         if (e.getUseItem()==Event.Result.DENY || !runtime.interestedInPlace()) return;
         // Re-read the hand after listeners. Keep only the stack which can now
@@ -389,7 +462,80 @@ public final class SoilPlugins {
         if (!permitted(source,label)) return 0;
         return runtime.command(sender(source),label,args) ? 1 : 0;
     }
+    private boolean localConsole(CommandSourceStack source) {
+        var instance=host;
+        return accepting && instance!=null && instance.primary() && source.getServer()==instance.server &&
+                source.source==instance.server && source.getEntity()==null && source.hasPermission(4) &&
+                !instance.inPluginDispatch();
+    }
+    private boolean empty(net.minecraft.server.MinecraftServer server) {
+        if (!server.isRunning() || server.isStopped() || server.getPlayerCount()!=0 ||
+                logins==null || logins.jobs.get()!=0) return false;
+        var connections=server.getConnection().getConnections();
+        synchronized (connections) {
+            for (var c:connections) if (c.isConnecting() || c.isConnected()) return false;
+        }
+        return true;
+    }
+    private static int reply(CommandSourceStack source,String message,boolean ok) {
+        source.sendSystemMessage(Component.literal("Soil safe stop: "+message));
+        return ok ? 1 : 0;
+    }
+    private int safeStop(CommandSourceStack source,String input,String action) {
+        if (!localConsole(source) || !input.strip().equals("soilsafestop "+action)) return 0;
+        if (action.equals("status"))
+            return reply(source,saving ? "saving" : quiet.waiting() ? "waiting" : "idle",true);
+        if (saving) return reply(source,"rejected busy",false);
+        if (action.equals("cancel")) return reply(source,quiet.cancel() ? "cancelled" : "idle",true);
+        if (quiet.waiting()) return reply(source,"already waiting",false);
+        var server=source.getServer();
+        long generation=admissions.get();
+        if (logins!=null && logins.jobs.get()!=0) return reply(source,"rejected busy (pre-login)",false);
+        if (!empty(server) || !runtime.channelsIdle()) return reply(source,"rejected busy",false);
+        saving=true;
+        try {
+            reply(source,"saving",true);
+            if (!server.saveEverything(false,true,true)) return reply(source,"save failed",false);
+        } catch (RuntimeException failure) {
+            LOG.error("Soil safe stop: save failed",failure);
+            return reply(source,"save failed",false);
+        } finally { saving=false; }
+        if (!localConsole(source) || !empty(server) || admissions.get()!=generation || !runtime.channelsIdle())
+            return reply(source,"cancelled busy",false);
+        quiet.begin(stopTick,System.nanoTime(),generation);
+        return reply(source,"waiting",true);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public void finishQuietStop(TickEvent.ServerTickEvent event) {
+        var server=event.getServer();
+        if (event.phase!=TickEvent.Phase.END || !accepting || host.server!=server) return;
+        stopTick++;
+        if (!quiet.waiting()) return;
+        long generation=admissions.get(),now=System.nanoTime();
+        var result=quiet.step(stopTick,now,generation,empty(server),runtime::tryQuiesce);
+        if (result==QuietShutdown.State.READY) {
+            boolean halted=false;
+            try {
+                // Netty appends to this synchronized list. No waiting or saving while holding its lock.
+                synchronized (server.getConnection().getConnections()) {
+                    if (accepting && generation==admissions.get() && empty(server)) {
+                        server.halt(false);
+                        halted=true;
+                    }
+                }
+            } finally { if (!halted) runtime.resumeChannels(); }
+            if (halted) LOG.info("Soil safe stop: shutdown ticks={} elapsedMs={}",quiet.ticks(stopTick),quiet.elapsedMillis(now));
+            else LOG.info("Soil safe stop: cancelled busy");
+        } else if (result==QuietShutdown.State.CANCELLED) LOG.info("Soil safe stop: cancelled busy");
+        else if (result==QuietShutdown.State.EXPIRED) LOG.info("Soil safe stop: cancelled timeout");
+    }
     private void register(CommandDispatcher<CommandSourceStack> dispatcher,Set<String> names) {
+        if (dispatcher.getRoot().getChild("soilsafestop")==null) {
+            var root=Commands.literal("soilsafestop").requires(this::localConsole);
+            for (var action:List.of("start","status","cancel"))
+                root.then(Commands.literal(action).executes(ctx->safeStop(ctx.getSource(),ctx.getInput(),action)));
+            dispatcher.register(root);
+        }
         for (String name:names) {
             if (dispatcher.getRoot().getChild(name)!=null) continue;
             dispatcher.register(Commands.literal(name)

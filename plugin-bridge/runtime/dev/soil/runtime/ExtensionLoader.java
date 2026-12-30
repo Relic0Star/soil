@@ -25,11 +25,12 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
     private final boolean observePools;
     private final boolean worldEdit;
     private final boolean cmi;
-    private final EssentialsAccess essentials;
+    final EssentialsAccess essentials;
     final LuckPermsDownloads translations;
     private static final String ADAPTER_DIR="/META-INF/soil-adapters/worldedit/";
     final PluginExecutors executors=new PluginExecutors();
     private final Server server;
+    private final Scheduler scheduler;
     private final Logger logger;
     private final List<String> importNames;
     private volatile List<ExtensionLoader> imports=List.of();
@@ -67,6 +68,7 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
         this.description=description;
         this.importNames=description.imports().stream().sorted().toList();
         this.server=game.server;
+        this.scheduler=game.runtime.scheduler;
         this.cmi=CmiAccess.enable(description,game);
         this.essentials=EssentialsAccess.enable(description);
         this.translations=LuckPermsLoader.enable(description,data);
@@ -215,6 +217,7 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
             throw new IllegalStateException("Plugin main initialized twice or outside its loader");
         plugin=value;
         value.init(server,description.meta(),data.toFile(),description.jar().toFile(),this,getConfiguration(),logger);
+        scheduler.loading(value);
     }
     private Class<?> local(String name) throws ClassNotFoundException {
         var main=Class.forName(name,false,this);

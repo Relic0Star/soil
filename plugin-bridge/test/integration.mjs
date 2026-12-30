@@ -400,8 +400,13 @@ async function main() {
     await send('soilinterop revoke');
     await message(mode==='external'?'plugin=true,true,false forge=true,true,false limit=37':
         'plugin=false,true,false forge=false,true,false limit=37');
+    const editedPaper=slot=>'Inventory[{Slot:'+slot+'b,id:"minecraft:paper",Count:4b,tag:{soil_probe:100,CustomModelData:725,HideFlags:9s,Unbreakable:0b,Damage:0,display:{Lore:[]}}}]';
     if (nativeProbe) {
-        if (returning) await nativeStacks('SOIL_NATIVE_RESTORED');
+        if (returning) {
+            await nativeStacks('SOIL_NATIVE_RESTORED');
+            say('execute if data entity SoilTester '+editedPaper(29)+' run say SOIL_META_RESTORED');
+            await until(()=>serverLog.includes('SOIL_META_RESTORED'),'restored item tag types',5000,false);
+        }
         await checkTags();
     }
     say('clear SoilTester');
@@ -419,8 +424,9 @@ async function main() {
         await see('SOIL_NATIVE_READY');
         say('item replace entity SoilTester hotbar.8 with soilcheck:gear{probe:42} 7');
     }
-    say('item replace entity SoilTester hotbar.0 with minecraft:paper{soil_probe:100,display:{Name:\'{"text":"SoilOriginal"}\'}} 3');
-    say('execute if data entity SoilTester Inventory[{Slot:0b,Count:3b,tag:{soil_probe:100}}] run say SOIL_ITEM_SETUP');
+    // Editing the name and model must preserve explicit defaults, empty lore and the short tag type.
+    say('item replace entity SoilTester hotbar.0 with minecraft:paper{soil_probe:100,HideFlags:9s,Unbreakable:0b,Damage:0,display:{Name:\'{"text":"SoilOriginal"}\',Lore:[]}} 3');
+    say('execute if data entity SoilTester Inventory[{Slot:0b,Count:3b,tag:{soil_probe:100,HideFlags:9s,Unbreakable:0b,Damage:0,display:{Lore:[]}}}] run say SOIL_ITEM_SETUP');
     await see('SOIL_ITEM_SETUP');
     if (nativeProbe) {
         await freshReply('soilinterop native','WITNESS native inventory and block preserved');
@@ -428,7 +434,9 @@ async function main() {
     }
     await send('soilinterop items');
     await message('WITNESS inventory SoilEdited diamonds=2');
-    say('execute if data entity SoilTester Inventory[{Slot:0b,id:"minecraft:paper",Count:4b,tag:{soil_probe:100,CustomModelData:725}}] run say SOIL_ITEM_OK');
+    // Later block checks replace the hotbar. Keep a copy in native slot 29 for the disk and restart checks.
+    if (nativeProbe) say('item replace entity SoilTester inventory.20 from entity SoilTester hotbar.0');
+    say('execute if data entity SoilTester '+editedPaper(0)+' run say SOIL_ITEM_OK');
     await see('SOIL_ITEM_OK');
     if (nativeProbe) await nativeStacks('SOIL_NATIVE_OK');
     say('gamemode creative SoilTester');
@@ -506,9 +514,11 @@ async function main() {
             await delay(250);
         }
         mark.push('SOIL_NATIVE_PLACE');
-        const opened=[];
+        const opened=[],closedWindows=[];
         const onWindow=packet=>opened.push(packet.windowId);
+        const onClose=packet=>closedWindows.push(packet.windowId);
         bot.on('open_window',onWindow);
+        bot.on('close_window',onClose);
         const barrier=async marker=>{
             await see(marker);
             // /say uses profileless_chat in 1.20.1. A direct system message
@@ -529,18 +539,57 @@ async function main() {
             // Waiting for a chat packet from a later command also drains earlier window packets.
             say('say SOIL_CLICK_CLOSED');
             await barrier('SOIL_CLICK_CLOSED');
-            clickWindows=[opened.length];
+            clickWindows={denied:opened.length,opened,closed:closedWindows};
             assert.deepEqual(opened,[]);
             useTop(10,2,64);
             await see('WITNESS click spectator allow');
             await until(()=>opened.length>0,'one spectator chest opened');
-            bot.write('close_window',{windowId:opened[0]});
+            assert.deepEqual(closedWindows,[]);
+            const closeStart=serverLog.length;
+            await send('soilinterop close');
+            await until(()=>serverLog.includes('WITNESS click spectator close'),'plugin closed chest',5000,false);
+            const closing=serverLog.slice(closeStart);
+            assert.equal(closing.split('WITNESS native chest close 27').length-1,1);
+            assert.ok(closing.indexOf('WITNESS native chest close 27')<closing.indexOf('WITNESS click spectator close'));
+            await until(()=>closedWindows.length>0,'one spectator chest closed',5000,false);
+            assert.deepEqual(closedWindows,[opened[0]]);
             say('gamemode creative SoilTester');
             say('execute if entity @a[name=SoilTester,gamemode=creative] run say SOIL_CLICK_DONE');
             await barrier('SOIL_CLICK_DONE');
             assert.equal(opened.length,1);
-            clickWindows.push(opened.length);
-        } finally { bot.removeListener('open_window',onWindow); }
+            assert.deepEqual(closedWindows,opened);
+        } finally {
+            bot.removeListener('open_window',onWindow);
+            bot.removeListener('close_window',onClose);
+        }
+        // Use the other close path too. The client closes a real double chest,
+        // with distinct titles and sentinels at opposite ends of the menu.
+        const doubles=[];
+        const onDouble=packet=>doubles.push(packet.windowId);
+        bot.on('open_window',onDouble);
+        try {
+            say('setblock 7 64 3 air');
+            say('setblock 8 64 3 air');
+            say('setblock 7 64 3 chest[facing=north,type=left]');
+            say('setblock 8 64 3 chest[facing=north,type=right]');
+            say('data merge block 7 64 3 {CustomName:\'"Left"\'}');
+            say('data merge block 8 64 3 {CustomName:\'"Right"\'}');
+            say('item replace block 8 64 3 container.0 with diamond 7');
+            say('item replace block 7 64 3 container.26 with apple 3');
+            say('gamemode spectator SoilTester');
+            say('execute if block 7 64 3 chest[type=left] if block 8 64 3 chest[type=right] run say SOIL_DOUBLE_READY');
+            await until(()=>serverLog.includes('SOIL_DOUBLE_READY'),'double chest formed',5000,false);
+            useTop(7,3,64);
+            await until(()=>doubles.length>0,'open native double chest',5000,false);
+            assert.ok(doubles[0]>0 && doubles[0]!==opened[0]);
+            bot.write('close_window',{windowId:doubles[0]});
+            await until(()=>serverLog.includes('WITNESS native chest close 54'),'client closed double chest',5000,false);
+            say('gamemode creative SoilTester');
+            say('execute if entity @a[name=SoilTester,gamemode=creative] run say SOIL_DOUBLE_DONE');
+            await until(()=>serverLog.includes('SOIL_DOUBLE_DONE'),'after client close',5000,false);
+            assert.equal(doubles.length,1);
+            assert.deepEqual([...serverLog.matchAll(/^INFO: WITNESS native chest close (\d+)\r?$/gm)].map(m=>Number(m[1])),[27,54]);
+        } finally { bot.removeListener('open_window',onDouble); }
     }
     await send('soilinterop move');
     await see('WITNESS game mode cancelled',5000);
@@ -894,7 +943,7 @@ if (!closed || !serverLog.includes('Soil plugin runtime closed') || !serverLog.i
     errors.push('missing clean shutdown');
 if (display && !serverLog.includes('Soil placeholders unregistered')) errors.push('expansion still registered');
 try { assert.deepEqual(inventory(),installed); } catch { errors.push('test JARs changed during run'); }
-let nativeItems,editedContainers;
+let nativeItems,editedContainers,savedPaper;
 if (!failure && mode==='worldedit' && closed && code===0) {
     editedContainers=verifyEditedContainers(openTestSave(dir,'world').read('','region',0,0));
     mark.push('saved WorldEdit gear, glass and unopened loot container');
@@ -903,7 +952,11 @@ if (!failure && asyncChunks && closed && code===0) {
     const {read,inventorySlots}=openTestSave(dir,'world');
     if (nativeProbe) {
         verifySealedLoot(read('','region',0,0),13,82,3);
-        nativeItems=storedItems(inventorySlots(testPlayer,[6,7,8]));
+        const slots=inventorySlots(testPlayer,[6,7,8,29]);
+        savedPaper=slots.pop();
+        assert.deepEqual(savedPaper,{Slot:29,id:'minecraft:paper',Count:4,tag:{soil_probe:100,CustomModelData:725,
+            HideFlags:9,Unbreakable:0,Damage:0,display:{Name:'{"text":"SoilEdited"}',Lore:[]}}});
+        nativeItems=storedItems(slots);
         mark.push('saved native slots and capability');
         verifyRegistry({returning,mark,chat,nativeItems},serverLog);
         verifyInteractions({mark,clickWindows,chat},serverLog);
@@ -916,7 +969,7 @@ if (!failure && asyncChunks && closed && code===0) {
     assert.equal(read('','region',53,53),undefined,'no-generate lookup created a region entry');
     mark.push('stored FULL terrain, absent region entry unchanged');
 }
-const result={mode,phase,pacing,quietStop,asyncChunks,viewerTrace,nativeItems,editedContainers,clickWindows,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
+const result={mode,phase,pacing,quietStop,asyncChunks,viewerTrace,nativeItems,editedContainers,savedPaper,clickWindows,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
     errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
 fs.writeFileSync(file(base+'.json'),JSON.stringify(result,null,2)+'\n');
 if (failure) throw failure;

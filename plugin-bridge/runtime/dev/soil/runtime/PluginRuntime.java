@@ -18,6 +18,7 @@ import org.bukkit.event.server.*;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.permissions.Permission;
 import org.bukkit.plugin.*;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -192,10 +193,15 @@ public final class PluginRuntime extends Events implements Bridge {
         PluginAccess.error(e.info.name()+" "+phase,t);
         e.failed=true;
         reject(e.info.name(),phase+" failed: "+PluginAccess.root(t));
-        disable(e);
+        // onEnable can start dependents before it throws, even after server startup.
+        disableCascade(e);
     }
     private void enable(Entry e) {
         if (e.failed || !e.loaded || e.plugin.isEnabled() || e.disabling || closed) return;
+        for (String name:e.info.required()) {
+            var dep=byName.get(name);
+            if (dep!=null && dep.disabling) return;
+        }
         JavaPlugin p=e.plugin;
         try {
             dependencies(e,true);
@@ -216,36 +222,44 @@ public final class PluginRuntime extends Events implements Bridge {
             PluginAccess.LOG.info("Enabled "+p.getDescription().getFullName());
         } catch (Throwable t) { failed(e,"enable",t); }
     }
-    private void cleanup(Plugin p,String phase,Runnable action) {
+    private void cleanup(Entry e,String phase,Runnable action) {
         try { action.run(); }
-        catch(Throwable t) { PluginAccess.error(p.getName()+" cleanup "+phase,t); }
+        catch(Throwable t) { PluginAccess.error(e.info.name()+" cleanup "+phase,t); }
     }
-    private void disable(Entry e) {
-        JavaPlugin p=e.plugin;
-        if (p==null || e.disabling) return;
-        e.disabling=true;
+    private void disable(List<Entry> group) {
+        // A later disable callback must not restart a dependent we already stopped.
+        // Nested requests leave entries owned by the outer cascade alone.
+        var pending=group.stream().filter(e->!e.disabling && (e.plugin!=null || e.failed)).toList();
+        pending.forEach(e->e.disabling=true);
         try {
-            scheduler.disable(p);
-            if (e.loader.translations!=null) cleanup(p,"translation downloads",e.loader.translations::stop);
-            if (p.isEnabled()) {
-                callEvent(new PluginDisableEvent(p));
-                try { PluginAccess.call(p,()->{p.setEnabled(false);return null;}); }
-                catch(Throwable t) { PluginAccess.error(p.getName()+" disable",t); }
-            }
-            cleanup(p,"executor services",e.loader.executors::stop);
-            cleanup(p,"channels",()->bus.disable(p));
-            cleanup(p,"listeners",()->HandlerList.unregisterAll(p));
-            cleanup(p,"commands",()->commands.remove(p));
-            cleanup(p,"help",()->api.help.remove(p));
-            cleanup(p,"services",()->services.unregisterAll(p));
-            cleanup(p,"channels",()->{
-                messenger.unregisterIncomingPluginChannel(p);
-                messenger.unregisterOutgoingPluginChannel(p);
-            });
-            cleanup(p,"attachments",()->api.detach(p));
-            for (var permission:e.permissions) cleanup(p,permission.getName(),()->removePermission(permission));
-            e.permissions.clear();
-        } finally { e.disabling=false; }
+            for (int i=pending.size()-1;i>=0;--i) disableEntry(pending.get(i));
+        } finally { pending.forEach(e->e.disabling=false); }
+    }
+    private void disableEntry(Entry e) {
+        // The loader sees JavaPlugin before its constructor returns. Use a partial
+        // instance only to revoke registrations, never to invoke lifecycle hooks.
+        JavaPlugin p=e.plugin!=null ? e.plugin : e.loader.getPlugin();
+        if (p!=null) scheduler.disable(p);
+        if (e.loader.translations!=null) cleanup(e,"translation downloads",e.loader.translations::stop);
+        if (e.plugin!=null && p.isEnabled()) {
+            callEvent(new PluginDisableEvent(p));
+            try { PluginAccess.call(p,()->{p.setEnabled(false);return null;}); }
+            catch(Throwable t) { PluginAccess.error(p.getName()+" disable",t); }
+        }
+        cleanup(e,"executor services",e.loader.executors::stop);
+        if (p==null) return;
+        cleanup(e,"channels",()->bus.disable(p));
+        cleanup(e,"listeners",()->HandlerList.unregisterAll(p));
+        cleanup(e,"commands",()->commands.remove(p));
+        cleanup(e,"help",()->api.help.remove(p));
+        cleanup(e,"services",()->services.unregisterAll(p));
+        cleanup(e,"channels",()->{
+            messenger.unregisterIncomingPluginChannel(p);
+            messenger.unregisterOutgoingPluginChannel(p);
+        });
+        cleanup(e,"attachments",()->api.detach(p));
+        for (var permission:e.permissions) cleanup(e,permission.getName(),()->removePermission(permission));
+        e.permissions.clear();
     }
     private Entry entry(Plugin p) {
         Entry e=byName.get(Descriptor.key(p.getName()));
@@ -253,10 +267,10 @@ public final class PluginRuntime extends Events implements Bridge {
         return e;
     }
     public void enablePlugin(Plugin p) { owner();enable(entry(p)); }
-    public void disablePlugin(Plugin p) {
-        owner();
+    public void disablePlugin(Plugin p) { owner();disableCascade(entry(p)); }
+    private void disableCascade(Entry target) {
         Set<Entry> affected=new HashSet<>();
-        affected.add(entry(p));
+        affected.add(target);
         boolean changed;
         do {
             changed=false;
@@ -265,11 +279,11 @@ public final class PluginRuntime extends Events implements Bridge {
                 if (e.info.required().stream().map(byName::get).anyMatch(affected::contains)) changed|=affected.add(e);
             }
         } while(changed);
-        for (int i=entries.size()-1;i>=0;--i) if (affected.contains(entries.get(i))) disable(entries.get(i));
+        disable(entries.stream().filter(affected::contains).toList());
     }
     public void disablePlugins() {
         owner();
-        for (int i=entries.size()-1;i>=0;--i) disable(entries.get(i));
+        disable(entries);
     }
     public Plugin getPlugin(String name) {
         var e=byName.get(Descriptor.key(name));
@@ -302,6 +316,9 @@ public final class PluginRuntime extends Events implements Bridge {
         owner();
         if (online && !closed) api.tags.reload();
     }
+    @Override public boolean channelsIdle() { owner();return online && !closed && bus.channelsIdle(); }
+    @Override public boolean tryQuiesce() { owner();return online && !closed && bus.tryQuiesce(); }
+    @Override public void resumeChannels() { owner();if (!closed) bus.resumeChannels(); }
     @Override public void tick(boolean start) {
         owner();
         if (!online || closed) return;
@@ -489,6 +506,21 @@ public final class PluginRuntime extends Events implements Bridge {
         var event=new PlayerGameModeChangeEvent(player,GameMode.valueOf(mode.toUpperCase(Locale.ROOT)));
         callEvent(event);
         return event.isCancelled();
+    }
+    private final Map<Player,ChestView> closingChests=new IdentityHashMap<>();
+    ChestView closingChest(Player player) { owner();return closingChests.get(player); }
+    @Override public boolean interestedInChestClose() {
+        return online && !closed && listening(InventoryCloseEvent.getHandlerList());
+    }
+    @Override public void chestClosed(ClosedChest chest) {
+        owner();
+        if (!interestedInChestClose() || locked(chest.player())) return;
+        var player=api.current(chest.player());
+        if (player==null || closingChests.containsKey(player)) return;
+        var view=new ChestView(api,player,chest);
+        closingChests.put(player,view);
+        try { callEvent(new InventoryCloseEvent(view)); }
+        finally { closingChests.remove(player);view.retire(); }
     }
     private final Set<UUID> handlingClicks=new HashSet<>();
     @Override public boolean interestedInInteract() {

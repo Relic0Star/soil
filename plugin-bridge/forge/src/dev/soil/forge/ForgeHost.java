@@ -25,7 +25,15 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.world.CompoundContainer;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.TrappedChestBlockEntity;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.fml.ModList;
 
@@ -37,6 +45,8 @@ final class ForgeHost implements Bridge.Host {
     private final ForgePermissions permissions;
     private Set<String> itemKeys=Set.of(),blockKeys=Set.of();
     private final Map<UUID,Boolean> priorLogins=new HashMap<>();
+    private final Set<ServerPlayer> closingChests=Collections.newSetFromMap(new IdentityHashMap<>());
+    private int pluginDispatchDepth;
     ForgeHost(MinecraftServer server,Path root,ForgePermissions permissions,Consumer<Set<String>> registration) {
         this.server=server;
         chunks=new PluginChunks(server);
@@ -432,13 +442,84 @@ final class ForgeHost implements Bridge.Host {
         if (p.containerMenu!=p.inventoryMenu) p.containerMenu.broadcastChanges();
     }
     public void inventorySync(UUID id) { player(id).containerMenu.sendAllDataToRemote(); }
+    public void closeInventory(UUID id) {
+        var p=player(id);
+        if (closingChests.contains(p)) return;
+        if (p.containerMenu!=p.inventoryMenu) p.closeContainer();
+    }
+    private static boolean readableChest(ChestBlockEntity tile) {
+        // Reading an unopened container can generate its loot. Reject mod subclasses before accessing them.
+        return (tile.getClass()==ChestBlockEntity.class || tile.getClass()==TrappedChestBlockEntity.class) &&
+                vanillaTile(tile,tile.getBlockState()) && !tile.saveWithFullMetadata().contains("LootTable");
+    }
+    private static ChestBlockEntity loadedChest(ServerLevel level,BlockPos pos) {
+        var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
+        if (chunk==null || !(chunk.getBlockEntities().get(pos) instanceof ChestBlockEntity tile) ||
+                tile.isRemoved() || tile.getLevel()!=level) return null;
+        var state=chunk.getBlockState(pos);
+        if ((!state.is(Blocks.CHEST) && !state.is(Blocks.TRAPPED_CHEST)) || state!=tile.getBlockState()) return null;
+        return tile;
+    }
+    private Bridge.ClosedChest closedChest(ServerPlayer player,AbstractContainerMenu menu,BlockPos target) {
+        owner();
+        if (player.containerMenu!=menu || !(menu instanceof ChestMenu chest) || menu.getClass()!=ChestMenu.class ||
+                find(player.getUUID())!=player) return null;
+        var top=chest.getContainer();
+        int size=chest.getRowCount()*9;
+        var level=player.serverLevel();
+        Position location;
+        Component title;
+        if (size==27 && top instanceof ChestBlockEntity tile) {
+            var pos=tile.getBlockPos();
+            if (loadedChest(level,pos)!=tile || !readableChest(tile) ||
+                    tile.getBlockState().getValue(ChestBlock.TYPE)!=ChestType.SINGLE) return null;
+            location=at(level,pos);
+            title=tile.getDisplayName();
+        } else if (size==54 && top.getClass()==CompoundContainer.class && target!=null) {
+            var pair=(CompoundContainer)top;
+            var a=loadedChest(level,target);
+            if (a==null || !pair.contains(a) || !readableChest(a)) return null;
+            var state=a.getBlockState();
+            var side=state.getValue(ChestBlock.TYPE);
+            if (side==ChestType.SINGLE) return null;
+            var other=target.relative(ChestBlock.getConnectedDirection(state));
+            var b=loadedChest(level,other);
+            if (b==null || b.getClass()!=a.getClass() || !pair.contains(b) || !readableChest(b) ||
+                    b.getBlockState().getBlock()!=state.getBlock() ||
+                    b.getBlockState().getValue(ChestBlock.FACING)!=state.getValue(ChestBlock.FACING) ||
+                    b.getBlockState().getValue(ChestBlock.TYPE)!=side.getOpposite()) return null;
+            var first=side==ChestType.RIGHT ? a : b;
+            var second=first==a ? b : a;
+            title=first.hasCustomName() ? first.getDisplayName() : second.hasCustomName() ? second.getDisplayName() :
+                    Component.translatable("container.chestDouble");
+            location=new Position(key(level),(target.getX()+other.getX())/2d,target.getY(),
+                    (target.getZ()+other.getZ())/2d,0,0);
+        } else return null;
+        if (top.getContainerSize()!=size || menu.slots.size()!=size+36) return null;
+        var items=new ArrayList<StackData>(size);
+        for (int i=0;i<size;i++) {
+            var slot=menu.getSlot(i);
+            if (slot.container!=top || slot.getClass()!=net.minecraft.world.inventory.Slot.class ||
+                    slot.getContainerSlot()!=i) return null;
+            items.add(stackData(slot.getItem()));
+        }
+        return new Bridge.ClosedChest(player.getUUID(),menu.containerId,title.getString(),location,List.copyOf(items));
+    }
+    void fireChestClose(Bridge runtime,ServerPlayer player,AbstractContainerMenu menu,BlockPos target) {
+        owner();
+        if (!closingChests.add(player)) return;
+        try {
+            var chest=closedChest(player,menu,target);
+            if (chest!=null) runtime.chestClosed(chest);
+        } finally { closingChests.remove(player); }
+    }
     private static net.minecraft.nbt.CompoundTag parse(String raw) {
         if (raw.isEmpty()) return new net.minecraft.nbt.CompoundTag();
         try { return net.minecraft.nbt.TagParser.parseTag(raw); }
         catch(com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new IllegalArgumentException(e); }
     }
-    public ItemDetails details(String raw) {
-        var tag=parse(raw);
+    public ItemDetails details(String raw) { return details(parse(raw)); }
+    private static ItemDetails details(CompoundTag tag) {
         var display=tag.getCompound("display");
         var lore=new ArrayList<String>();
         for (var line:display.getList("Lore",8)) lore.add(line.getAsString());
@@ -448,18 +529,37 @@ final class ForgeHost implements Bridge.Host {
     }
     public String applyDetails(String raw,ItemDetails meta) {
         var tag=parse(raw);
-        var display=tag.getCompound("display");
-        if (meta.name()!=null) display.putString("Name",meta.name()); else display.remove("Name");
-        if (!meta.lore().isEmpty()) {
-            var lines=new net.minecraft.nbt.ListTag();
-            for (var line:meta.lore()) lines.add(net.minecraft.nbt.StringTag.valueOf(line));
-            display.put("Lore",lines);
-        } else display.remove("Lore");
-        if (display.isEmpty()) tag.remove("display");else tag.put("display",display);
-        if (meta.model()!=null) tag.putInt("CustomModelData",meta.model());else tag.remove("CustomModelData");
-        if (meta.damage()!=0) tag.putInt("Damage",meta.damage());else tag.remove("Damage");
-        if (meta.unbreakable()) tag.putBoolean("Unbreakable",true);else tag.remove("Unbreakable");
-        if (meta.flags()!=0) tag.putInt("HideFlags",meta.flags());else tag.remove("HideFlags");
+        // ItemDetails loses NBT types and the distinction between absent and explicit defaults.
+        // Only replace fields the plugin actually changed.
+        var before=details(tag);
+        boolean nameChanged=!Objects.equals(before.name(),meta.name());
+        boolean loreChanged=!before.lore().equals(meta.lore());
+        if (nameChanged || loreChanged) {
+            var display=tag.getCompound("display");
+            if (nameChanged) {
+                if (meta.name()!=null) display.putString("Name",meta.name()); else display.remove("Name");
+            }
+            if (loreChanged) {
+                if (!meta.lore().isEmpty()) {
+                    var lines=new net.minecraft.nbt.ListTag();
+                    for (var line:meta.lore()) lines.add(net.minecraft.nbt.StringTag.valueOf(line));
+                    display.put("Lore",lines);
+                } else display.remove("Lore");
+            }
+            if (display.isEmpty()) tag.remove("display");else tag.put("display",display);
+        }
+        if (!Objects.equals(before.model(),meta.model())) {
+            if (meta.model()!=null) tag.putInt("CustomModelData",meta.model());else tag.remove("CustomModelData");
+        }
+        if (before.damage()!=meta.damage()) {
+            if (meta.damage()!=0) tag.putInt("Damage",meta.damage());else tag.remove("Damage");
+        }
+        if (before.unbreakable()!=meta.unbreakable()) {
+            if (meta.unbreakable()) tag.putBoolean("Unbreakable",true);else tag.remove("Unbreakable");
+        }
+        if (before.flags()!=meta.flags()) {
+            if (meta.flags()!=0) tag.putInt("HideFlags",meta.flags());else tag.remove("HideFlags");
+        }
         return tag.isEmpty() ? "" : tag.toString();
     }
     public void experience(UUID id,int value,boolean levels) {
@@ -747,10 +847,13 @@ final class ForgeHost implements Bridge.Host {
         var block=BuiltInRegistries.BLOCK.getOptional(key).orElseThrow(()->new IllegalArgumentException("Unknown block "+key));
         return changeBlock(world,at,block.defaultBlockState(),physics);
     }
+    boolean inPluginDispatch() { return primary() && pluginDispatchDepth>0; }
     public boolean dispatch(UUID id,String command) {
         owner();
         var source=id==null ? server.createCommandSourceStack() : player(id).createCommandSourceStack();
-        return server.getCommands().performPrefixedCommand(source,command)>0;
+        pluginDispatchDepth++;
+        try { return server.getCommands().performPrefixedCommand(source,command)>0; }
+        finally { pluginDispatchDepth--; }
     }
     public void updateCommands(UUID id) { owner();server.getCommands().sendCommands(player(id)); }
     public void commands(Set<String> labels) { owner();registration.accept(labels); }

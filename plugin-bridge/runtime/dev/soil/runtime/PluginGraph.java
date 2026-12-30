@@ -79,8 +79,9 @@ final class PluginGraph {
             }
             for (var name:d.before()) {
                 var other=providers.get(name);
+                // Bukkit loadbefore is always a hint. Only Paper can require a reverse edge.
                 if (other!=null && other.failure==null && other!=node && !(!d.early() && other.info.early()))
-                    (d.required().contains(name) ? other.hard : other.soft).add(node);
+                    (d.paper() && d.required().contains(name) ? other.hard : other.soft).add(node);
             }
         }
         return order(nodes,reject);
@@ -91,7 +92,7 @@ final class PluginGraph {
         final int rank;
         final Map<Node,String> requiredBy=new LinkedHashMap<>();
         final Set<Node> hard=new HashSet<>(),soft=new HashSet<>(),users=new LinkedHashSet<>();
-        int component,pending;
+        int component;
         boolean ordered;
         String failure;
         Node(Descriptor info,int rank) { this.info=info;this.rank=rank; }
@@ -113,20 +114,17 @@ final class PluginGraph {
         nodes.removeIf(node->node.failure!=null);
     }
 
-    // A hard cycle may itself point back to healthy optional consumers. Remove
-    // it first so that it cannot turn their valid ordering into a soft cycle.
+    // An ordering edge can point from a Paper client to its provider. Only
+    // cycle members failed here. Propagate via requiredBy, not load order.
     private static void discardHardCycles(List<Node> nodes,BiConsumer<String,String> reject) {
-        var queue=new ArrayDeque<Node>();
-        for (var node:nodes) {
-            for (var dep:node.hard) dep.users.add(node);
-            node.pending=node.hard.size();
-            if (node.pending==0) queue.add(node);
+        for (var node:nodes) for (var dep:node.hard) dep.users.add(node);
+        components(nodes,false);
+        for (var node:nodes) for (var dep:node.hard) {
+            if (dep.component==node.component) {
+                node.failure="Dependency cycle";
+                break;
+            }
         }
-        while (!queue.isEmpty()) {
-            for (var user:queue.remove().users) if (--user.pending==0) queue.add(user);
-        }
-        for (var node:nodes) if (node.pending!=0)
-            node.failure="Dependency cycle or blocked by a dependency cycle";
         discardFailures(nodes,reject);
         for (var node:nodes) {
             node.users.removeIf(dep->dep.failure!=null);
@@ -138,16 +136,17 @@ final class PluginGraph {
     private static List<Descriptor> order(List<Node> nodes,BiConsumer<String,String> reject) {
         discardHardCycles(nodes,reject);
         for (var node:nodes) for (var dep:node.soft) dep.users.add(node);
-        // Keep normal ready nodes in the original phase/name order. Only when
-        // stalled, break an optional edge in a prerequisite component first.
+        // Break a soft cycle in the current phase before advancing to POSTWORLD.
+        var phase=Comparator.comparing((Node n)->!n.info.early());
         var rank=Comparator.comparingInt((Node n)->n.rank);
         var ready=new TreeSet<>(rank);
-        var optional=new TreeSet<>(Comparator.comparingInt((Node n)->n.component).thenComparing(rank));
-        components(nodes);
+        var optional=new TreeSet<>(phase.thenComparingInt(n->n.component).thenComparing(rank));
+        components(nodes,true);
         for (var node:nodes) if (node.hard.isEmpty()) (node.soft.isEmpty()?ready:optional).add(node);
         var sorted=new ArrayList<Descriptor>();
         while (!ready.isEmpty() || !optional.isEmpty()) {
-            var next=ready.isEmpty()?optional.pollFirst():ready.pollFirst();
+            boolean stalled=ready.isEmpty() || (!optional.isEmpty() && phase.compare(optional.first(),ready.first())<0);
+            var next=stalled?optional.pollFirst():ready.pollFirst();
             if (!next.soft.isEmpty()) PluginAccess.LOG.warning("Ignoring soft dependency cycle at "+next.info.name());
             sorted.add(next.info);
             next.ordered=true;
@@ -168,8 +167,9 @@ final class PluginGraph {
     // Iterative Kosaraju. Dependents are linked in stable phase/name order.
     // A consumer outside a cycle must never win the tie just because its name
     // sorts before the mutually dependent providers. Visit each edge twice.
-    private static void components(List<Node> nodes) {
+    private static void components(List<Node> nodes,boolean includeSoft) {
         record Visit(Node node,Iterator<Node> users) {}
+        for (var node:nodes) node.component=0;
         var seen=new HashSet<Node>();
         var finish=new ArrayDeque<Node>();
         var path=new ArrayDeque<Visit>();
@@ -194,7 +194,8 @@ final class PluginGraph {
             work.add(root);
             while (!work.isEmpty()) {
                 var node=work.remove();
-                for (var edges:List.of(node.hard,node.soft)) for (var dep:edges) {
+                var groups=includeSoft ? List.of(node.hard,node.soft) : List.of(node.hard);
+                for (var edges:groups) for (var dep:edges) {
                     if (dep.component!=0) continue;
                     dep.component=id;
                     work.add(dep);

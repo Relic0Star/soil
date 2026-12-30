@@ -1,12 +1,17 @@
 package dev.soil.runtime;
 
 import java.io.*;
+import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.jar.*;
 import org.bukkit.Bukkit;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.plugin.Plugin;
 
 /** Failures in one descriptor, dependency or executor must not poison the next plugin. */
 final class LifecycleTest {
@@ -40,6 +45,23 @@ final class LifecycleTest {
         h.require(order.equals(PluginGraph.resolve(dir,errors::put).stream().map(Descriptor::name).toList()),
                 "stable order around optional cycle");
 
+        var phases=Files.createDirectory(root.resolve("phase-order"));
+        jar(phases,"first",false,descriptor("EarlyA","load: STARTUP\nsoftdepend: [EarlyB]\nprovides: [EarlyApi]\n"));
+        jar(phases,"second",false,descriptor("EarlyB","load: STARTUP\nsoftdepend: [EarlyApi]\n"));
+        jar(phases,"consumer",false,descriptor("AConsumer","load: STARTUP\ndepend: [EarlyB]\n"));
+        jar(phases,"late",false,descriptor("Late",""));
+        var phaseOrder=PluginGraph.resolve(phases,errors::put).stream().map(Descriptor::name).toList();
+        h.require(errors.isEmpty() && phaseOrder.equals(List.of("EarlyA","EarlyB","AConsumer","Late")),
+                "STARTUP soft cycle and its consumer precede ready POSTWORLD plugins "+phaseOrder);
+
+        var hints=Files.createDirectory(root.resolve("loadbefore-hints"));
+        jar(hints,"base",false,descriptor("Base","provides: [BaseApi]\n"));
+        jar(hints,"direct",false,descriptor("Direct","depend: [Base]\nloadbefore: [Base]\n"));
+        jar(hints,"alias",false,descriptor("Alias","depend: [Base]\nloadbefore: [BaseApi]\n"));
+        var hintOrder=PluginGraph.resolve(hints,errors::put).stream().map(Descriptor::name).toList();
+        h.require(errors.isEmpty() && hintOrder.equals(List.of("Base","Alias","Direct")),
+                "required provider precedes contradictory loadbefore by name or alias "+hintOrder+" "+errors);
+
         var blocked=Files.createDirectory(root.resolve("blocked-order"));
         jar(blocked,"loop1",false,descriptor("LoopA","depend: [LoopB]\nprovides: [Unavailable]\nsoftdepend: [AConsumer]\n"));
         jar(blocked,"loop2",false,descriptor("LoopB","depend: [LoopA]\n"));
@@ -51,6 +73,64 @@ final class LifecycleTest {
         h.require(kept.equals(List.of("Provider","AConsumer")),"optional provider survives a hard cycle in dependency order");
         h.require(errors.keySet().equals(Set.of("LoopA","LoopB","Required","PaperClient")),
                 "hard cycle rejects transitive and reverse-order Paper requirements");
+
+        // The Paper client asks to start before a provider. Its own failure
+        // must not prevent that independent provider and its users from loading.
+        errors.clear();
+        var reverse=Files.createDirectory(root.resolve("reverse-cycle"));
+        jar(reverse,"provider",false,descriptor("Provider","provides: [Api]\n"));
+        jar(reverse,"consumer",false,descriptor("Consumer","depend: [Api]\n"));
+        jar(reverse,"paper",true,descriptor("LoopA","dependencies:\n  server:\n    LoopB:\n      load: BEFORE\n    Api:\n      load: AFTER\n"));
+        jar(reverse,"b",false,descriptor("LoopB","depend: [LoopA]\n"));
+        jar(reverse,"blocked",false,descriptor("RequiresLoop","depend: [LoopB]\n"));
+        var unaffected=PluginGraph.resolve(reverse,errors::put).stream().map(Descriptor::name).toList();
+        h.require(unaffected.equals(List.of("Provider","Consumer")),"healthy provider ordered after rejected Paper cycle "+errors);
+        h.require(errors.keySet().equals(Set.of("LoopA","LoopB","RequiresLoop")) &&
+                errors.get("RequiresLoop").contains("loopb"),"propagate failure only across real dependencies");
+    }
+    private static void failedLoads(BridgeTest h,PluginRuntime runtime,Path plugins) throws Exception {
+        for (String phase:List.of("Constructor","Bootstrap")) {
+            var path=Files.copy(plugins.resolve("bootstrap.jar"),plugins.resolve("Failed"+phase+".jar"));
+            String extra=phase.equals("Bootstrap") ? "bootstrapper: check.boot.FailingLoad$Bootstrap\n" : "";
+            try (var jar=FileSystems.newFileSystem(path)) {
+                Files.writeString(jar.getPath("/paper-plugin.yml"),
+                        descriptor("Failed"+phase,extra).replace("example.Entry","check.boot.FailingLoad"));
+            }
+        }
+        var workers=new HashMap<String,ExecutorService>();
+        var observer=new java.util.logging.Handler() {
+            boolean disabled;
+            public void publish(java.util.logging.LogRecord record) {
+                if ("failure fixture disabled".equals(record.getMessage())) disabled=true;
+                if (record.getMessage().startsWith("failure fixture ") && record.getParameters()!=null &&
+                        record.getParameters()[0] instanceof ExecutorService worker) workers.put(record.getMessage(),worker);
+            }
+            public void flush() {}
+            public void close() {}
+        };
+        PluginAccess.LOG.addHandler(observer);
+        try { runtime.start(h); }
+        finally { PluginAccess.LOG.removeHandler(observer); }
+        h.require(workers.keySet().equals(Set.of("failure fixture constructor","failure fixture bootstrap")),
+                "constructor and bootstrap both reached the failure point");
+        h.require(workers.values().stream().allMatch(ExecutorService::isShutdown),"failed load pools stopped before ready");
+        h.require(Bukkit.getServicesManager().load(Runnable.class)==null,"failed constructor service removed");
+        h.require(!observer.disabled && runtime.getPlugin("FailedConstructor")==null && runtime.getPlugin("FailedBootstrap")==null,
+                "partial plugin never published or disabled");
+    }
+    private static void disableCascade(BridgeTest h,PluginRuntime runtime,Plugin provider,Plugin dependent,boolean global) {
+        var attempts=new ArrayList<Boolean>();
+        runtime.registerEvent(PluginDisableEvent.class,new Listener(){},EventPriority.NORMAL,(listener,event)->{
+            if (((PluginDisableEvent)event).getPlugin()!=provider) return;
+            runtime.enablePlugin(dependent);
+            attempts.add(dependent.isEnabled());
+        },provider);
+        if (global) runtime.disablePlugins(); else runtime.disablePlugin(provider);
+        h.require(attempts.equals(List.of(false)) && !dependent.isEnabled() && !provider.isEnabled(),
+                "reentrant enable blocked during "+(global ? "global" : "dependency")+" disable");
+        h.require(!runtime.labels().contains("soilspigot") &&
+                Bukkit.getScheduler().getPendingTasks().stream().noneMatch(task->task.getOwner()==dependent),
+                "disabled dependent has no commands or tasks");
     }
     private static boolean hidden(ClassLoader loader,String name) {
         try { loader.loadClass(name);return false; }
@@ -68,7 +148,7 @@ final class LifecycleTest {
         }
     }
     @SuppressWarnings("unchecked")
-    private static void checkUpdateShutdown(BridgeTest h,org.bukkit.plugin.Plugin owner) throws Exception {
+    private static void checkUpdateShutdown(BridgeTest h,org.bukkit.plugin.Plugin owner,org.bukkit.plugin.Plugin other) throws Exception {
         var constructor=EssentialsAccess.class.getDeclaredConstructor(boolean.class);
         constructor.setAccessible(true);
         byte[] bytes;
@@ -79,6 +159,7 @@ final class LifecycleTest {
             Class<?> rewritten() { return defineClass(null,bytes,0,bytes.length); }
         }.rewritten();
         var lookup=(java.util.function.BiFunction<CompletableFuture<String>,Boolean,String>)type.getConstructor().newInstance();
+        checkUpdateCapacity(h,owner,other);
         h.require("current".equals(lookup.apply(CompletableFuture.completedFuture("current"),false)),"update response preserved");
         var cause=new IOException("network error");
         try {
@@ -117,9 +198,184 @@ final class LifecycleTest {
             scheduler.close();
         }
     }
+    private static void checkUpdateCapacity(BridgeTest h,Plugin owner,Plugin other) throws Exception {
+        try (var scheduler=new Scheduler()) {
+            scheduler.enable(owner);
+            scheduler.enable(other);
+            var field=Scheduler.class.getDeclaredField("workers");
+            field.setAccessible(true);
+            var pool=(ScheduledThreadPoolExecutor)field.get(scheduler);
+            int base=pool.getCorePoolSize();
+            var occupied=new CountDownLatch(base-1);
+            var release=new CountDownLatch(1);
+            var unrelated=new CountDownLatch(1);
+            class SlowReply extends CompletableFuture<String> {
+                final CountDownLatch waiting=new CountDownLatch(1),done=new CountDownLatch(1);
+                @Override public CompletableFuture<String> copy() {
+                    return new CompletableFuture<>() {
+                        { SlowReply.this.whenComplete((value,error)->{
+                            if (error==null) complete(value); else completeExceptionally(error);
+                        }); }
+                        @Override public String get() throws InterruptedException,ExecutionException {
+                            waiting.countDown();
+                            return super.get();
+                        }
+                    };
+                }
+                void start() {
+                    scheduler.runTaskAsynchronously(owner,()->{
+                        try { Scheduler.awaitUpdate(this); }
+                        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                        catch (ExecutionException e) { throw new AssertionError(e); }
+                        finally { done.countDown(); }
+                    });
+                    scheduler.heartbeat();
+                }
+            }
+            var first=new SlowReply();
+            var second=new SlowReply();
+            try {
+                for (int i=1;i<base;i++) scheduler.runTaskAsynchronously(owner,()->{
+                    occupied.countDown();
+                    try { release.await(); }
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                });
+                first.start();
+                h.require(occupied.await(5,TimeUnit.SECONDS) && first.waiting.await(5,TimeUnit.SECONDS),"slow update occupies pool");
+                scheduler.runTaskAsynchronously(other,unrelated::countDown);
+                scheduler.heartbeat();
+                h.require(unrelated.await(2,TimeUnit.SECONDS) && !first.isDone(),"unrelated plugin runs before update returns");
+                second.start();
+                h.require(second.waiting.await(5,TimeUnit.SECONDS) && pool.getCorePoolSize()==base+1 &&
+                        pool.getMaximumPoolSize()==base+1,"overlapping waits share one spare");
+                first.complete("latest");
+                h.require(first.done.await(5,TimeUnit.SECONDS) && pool.getCorePoolSize()==base+1,"remaining lookup keeps spare");
+                second.complete("latest");
+                h.require(second.done.await(5,TimeUnit.SECONDS) && pool.getCorePoolSize()==base,"last reply restores pool size");
+                var error=new IOException("unavailable");
+                var failed=new SlowReply();
+                var observed=new CompletableFuture<Throwable>();
+                scheduler.runTaskAsynchronously(owner,()->{
+                    try { Scheduler.awaitUpdate(failed); }
+                    catch (ExecutionException e) { observed.complete(e.getCause()); }
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                });
+                scheduler.heartbeat();
+                h.require(failed.waiting.await(5,TimeUnit.SECONDS),"pending dev update");
+                failed.completeExceptionally(error);
+                h.require(observed.get(5,TimeUnit.SECONDS)==error && pool.getCorePoolSize()==base,
+                        "failed lookup preserves the cause and restores capacity");
+                var abandoned=new SlowReply();
+                abandoned.start();
+                h.require(abandoned.waiting.await(5,TimeUnit.SECONDS),"update waiter ready before disable");
+                scheduler.disable(owner);
+                h.require(abandoned.done.await(2,TimeUnit.SECONDS) && !abandoned.isDone() && pool.getMaximumPoolSize()==base,
+                        "disable releases only the waiting copy and restores the worker limit");
+                long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
+                while (pool.getPoolSize()>base && System.nanoTime()<until) Thread.sleep(10);
+                h.require(pool.getPoolSize()<=base,"the excess worker retires without waiting for pool shutdown");
+            } finally {
+                release.countDown();
+                first.complete("latest");
+                second.complete("latest");
+            }
+        }
+    }
+    private static final String ITEM_BASE="https://raw.githubusercontent.com/Zrips/CMILib/master/Translations/Items/";
+    private enum Reply { TIMEOUT, PARTIAL, SHORT, INTERRUPTED, EMPTY, OVERSIZE, UNBOUNDED, COMPLETE, UNKNOWN_LENGTH }
+    /** Per-URL transport, with no global handler, DNS lookup or wall-clock waits. */
+    private static final class ItemDownload extends URLStreamHandler {
+        final Reply reply;
+        final byte[] bytes;
+        final InputStream body=new InputStream() {
+            public int read() throws IOException {
+                if (reply==Reply.INTERRUPTED && offset>=5) throw new IOException("connection reset mid-body");
+                return offset==bytes.length ? -1 : bytes[offset++] & 255;
+            }
+            public void close() { closed=true; }
+        };
+        HttpURLConnection connection;
+        int offset;
+        boolean attempted,acquired,closed;
+        ItemDownload(Reply reply) {
+            this.reply=reply;
+            bytes=switch(reply) {
+                case EMPTY -> new byte[0];
+                case OVERSIZE,UNBOUNDED -> new byte[2*1024*1024+1];
+                default -> "STONE: 石头\nDIRT: 泥土\n".getBytes(StandardCharsets.UTF_8);
+            };
+        }
+        URL url(String address) throws MalformedURLException { return new URL(null,address,this); }
+        protected URLConnection openConnection(URL url) {
+            return connection=new HttpURLConnection(url) {
+                public void connect() throws IOException {
+                    attempted=true;
+                    if (reply==Reply.TIMEOUT) throw new SocketTimeoutException("connect timed out");
+                    connected=true;
+                }
+                public int getResponseCode() throws IOException {
+                    connect();
+                    return reply==Reply.PARTIAL ? HTTP_PARTIAL : HTTP_OK;
+                }
+                public int getContentLength() {
+                    return reply==Reply.UNKNOWN_LENGTH || reply==Reply.UNBOUNDED ? -1 : bytes.length+(reply==Reply.SHORT ? 1 : 0);
+                }
+                public long getContentLengthLong() { return getContentLength(); }
+                public InputStream getInputStream() throws IOException { connect();acquired=true;return body; }
+                public void disconnect() { connected=false; }
+                public boolean usingProxy() { return false; }
+            };
+        }
+    }
+    private static void checkItemDownloads(BridgeTest h,Path root) throws Exception {
+        byte[] previous="STONE: 原有翻译\n".getBytes(StandardCharsets.UTF_8);
+        for (var reply:Reply.values()) {
+            var dir=Files.createDirectory(root.resolve("item-download-"+reply));
+            String language=switch(reply) {
+                case COMPLETE -> "RU";
+                case UNKNOWN_LENGTH -> "ES";
+                default -> "CN";
+            };
+            var target=dir.resolve("items_"+language+".yml");
+            Files.write(target,previous);
+            var source=new ItemDownload(reply);
+            boolean success=reply==Reply.COMPLETE || reply==Reply.UNKNOWN_LENGTH;
+            boolean opened=false;
+            // CMILib opens its truncating destination only after obtaining the input stream.
+            try (var in=CmiAccess.openDownload(source.url(ITEM_BASE+target.getFileName()))) {
+                opened=true;
+                try (var out=Files.newOutputStream(target)) { in.transferTo(out); }
+                if (!success) throw new AssertionError("accepted failed item download "+reply);
+            } catch (IOException failure) {
+                if (success || opened) throw failure;
+            }
+            int expected=switch(reply) {
+                case TIMEOUT,PARTIAL,OVERSIZE -> 0;
+                case INTERRUPTED -> 5;
+                default -> source.bytes.length;
+            };
+            h.require(source.attempted && source.connection.getConnectTimeout()==1000 &&
+                    source.connection.getReadTimeout()==1500 && source.offset==expected &&
+                    (!source.acquired || source.closed),"bounded CMILib download and stream cleanup "+reply);
+            try (var entries=Files.list(dir)) {
+                h.require(entries.toList().equals(List.of(target)) &&
+                        Arrays.equals(Files.readAllBytes(target),success ? source.bytes : previous),
+                        "CMILib item translation changes only on complete response "+reply);
+            }
+        }
+        for (String other:List.of(ITEM_BASE+"items_CN.yml?source=other",ITEM_BASE+"other.yml",
+                ITEM_BASE.replace("raw.githubusercontent.com","example.invalid")+"items_CN.yml")) {
+            var source=new ItemDownload(Reply.COMPLETE);
+            try (var in=CmiAccess.openDownload(source.url(other))) {
+                h.require(in==source.body && source.offset==0 && source.connection.getConnectTimeout()==0 &&
+                        source.connection.getReadTimeout()==0,"unrelated URL retains original stream "+other);
+            }
+        }
+    }
     public static void main(String[] args) throws Exception {
         Path out=Path.of(args[0]),root=Files.createTempDirectory(out,"lifecycle-");
         var h=new BridgeTest(root);
+        checkItemDownloads(h,root);
         h.require("<Nick> 100% & ok".equals(ChatEvents.format("<%1$s> 100%% %2$s","Nick","& ok")),"chat format");
         h.require(ChatEvents.format("%999999999s %s","Nick","body")==null,"reject width");
         h.require(EssentialsAccess.legacyMail(List.of("old","second")),"migrate text mail");
@@ -189,7 +445,7 @@ final class LifecycleTest {
             Files.copy(out.resolve("test-"+kind+".jar"),plugins.resolve(kind+".jar"));
         var b=new PluginRuntime();
         try {
-            b.start(h);
+            failedLoads(h,b,plugins);
             var boot=b.getPlugin("SoilBootstrap");
             h.require(boot!=null && !boot.isEnabled(),"post-world plugin waits for ready");
             b.ready();
@@ -197,7 +453,7 @@ final class LifecycleTest {
             var spigot=b.getPlugin("SoilSpigot");
             var paper=b.getPlugin("SoilPaper");
             h.require(boot.isEnabled() && welcome.isEnabled() && spigot.isEnabled() && paper.isEnabled(),"successfully bootstrapped");
-            checkUpdateShutdown(h,welcome);
+            checkUpdateShutdown(h,welcome,spigot);
             var worker=(ExecutorService)boot.getClass().getMethod("worker").invoke(boot);
             h.require(!worker.isShutdown(),"executor alive");
             var noImports=boot.getClass().getClassLoader();
@@ -227,11 +483,27 @@ final class LifecycleTest {
             h.require(player.getDisplayName().equals("AsyncName"),"published chat display name");
             b.quit(h.user);
             h.require(!player.hasMetadata("example") && !Bukkit.getPlayer(h.user).hasMetadata("example"),"no metadata after reconnect");
-            b.disablePlugin(welcome);
+            disableCascade(h,b,welcome,spigot,false);
             h.require(!world.hasMetadata("example") && !block.hasMetadata("example"),"metadata retired on disable");
             h.require(!boot.isEnabled() && !spigot.isEnabled() && !paper.isEnabled() && !welcome.isEnabled(),"disable required dependents");
             h.require(worker.awaitTermination(3,TimeUnit.SECONDS),"plugin-owned pool reclaimed");
             h.require(!b.labels().contains("soilhello") && !b.labels().contains("soilspigot"),"commands detached");
+            b.enablePlugin(welcome);
+            b.enablePlugin(spigot);
+            h.require(welcome.isEnabled() && spigot.isEnabled(),"explicit enable works after dependency shutdown");
+            disableCascade(h,b,welcome,spigot,true);
+            var nestedEnable=new java.util.concurrent.atomic.AtomicBoolean();
+            welcome.getClass().getField("enableHook").set(welcome,(Runnable)()->{
+                b.enablePlugin(spigot);
+                nestedEnable.set(spigot.isEnabled() && b.labels().contains("soilspigot"));
+                throw new IllegalStateException("intentional provider failure after nested enable");
+            });
+            b.enablePlugin(welcome);
+            h.require(nestedEnable.get() && !welcome.isEnabled() && b.getPlugin("SoilWelcome")==null,
+                    "provider failed after enabling its dependent");
+            h.require(!spigot.isEnabled() && !b.labels().contains("soilspigot") &&
+                    Bukkit.getScheduler().getPendingTasks().stream().noneMatch(task->task.getOwner()==spigot),
+                    "provider failure rolls back nested dependent, commands and tasks");
         } finally { b.close(); }
         System.out.println("PASS "+h.checks+" descriptor, bootstrap and lifecycle checks");
     }

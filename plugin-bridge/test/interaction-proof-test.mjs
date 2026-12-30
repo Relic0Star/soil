@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {verifyInteractions,interactionStages,interactionChecks,expectedInteractions} from './interaction-proof.mjs';
 
-const row={mark:[...interactionStages],clickWindows:[0,1],
+const row={mark:[...interactionStages],clickWindows:{denied:0,opened:[7],closed:[7]},
     chat:['SPECTATOR','CLOSED','DONE'].map(x=>({text:'window check SOIL_CLICK_'+x,overlay:false}))};
 const prefix='[04:02:01] [Server thread/INFO] ';
 const journal=entry=>entry.startsWith('WITNESS ')?'INFO: '+entry:
     prefix+(/^SOIL_CLICK_(FORGE|MOD)_/.test(entry)?'[SoilCheck/]: ':'[minecraft/MinecraftServer]: [Not Secure] [Server] ')+entry;
-const lines=row.mark.filter(s=>s!=='one spectator chest opened').map(journal);
+const lines=row.mark.filter(s=>!s.startsWith('one spectator chest ')).map(journal);
+lines.splice(-1,0,journal('WITNESS click spectator close'));
 const log=lines.join('\r\n');
 assert.equal(interactionChecks,25);
 assert.deepEqual(verifyInteractions(row,log),expectedInteractions);
@@ -18,7 +19,10 @@ function reject(change,trace=log) {
     assert.throws(()=>verifyInteractions({...row,...change},trace),assert.AssertionError);
     negative++;
 }
-for(const clickWindows of [undefined,[],[0],[1,1],[0,0],[0,2],[0,1,1],['0',1]]) reject({clickWindows});
+for(const clickWindows of [undefined,[],[0,1],{}]) reject({clickWindows});
+for(const change of [{denied:1},{denied:'0'},{opened:[]},{opened:[7,7]},{closed:[]},{closed:[7,7]},{closed:[8]}])
+    reject({clickWindows:{...row.clickWindows,...change}});
+for(const id of [0,-1,1.5,'7',null]) reject({clickWindows:{denied:0,opened:[id],closed:[id]}});
 reject({chat:row.chat.slice(1)});
 reject({chat:row.chat.slice().reverse()});
 reject({chat:row.chat.map(p=>({...p,overlay:true}))});

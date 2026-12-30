@@ -21,18 +21,18 @@ npm ci --prefix test/integration --ignore-scripts
 
 只生成安装器时可以直接构建桥接模块。若存在 `build/regionforge-1.20.1-0.5.9-dev.jar`，构建时会额外生成区域往返测试模组。`-Target fixtures` 只编译插件材料，`-Target test` 再执行 JVM 测试，默认 `build` 还生成重映射后的运行文件和安装器。每次完整构建都要检查退出码与日志末尾的安装器摘要。构建缓存目录为 `plugin-bridge/downloads/`，输出位于 `plugin-bridge/build/`。
 
-兼容层 0.1.5 的八组离线 Java 测试共 **631 项通过**。可用 `.\plugin-bridge\build.ps1 -Forge $forge -Target test` 复跑这些检查和示例测试。首次构建需先准备依赖。
+已发布的兼容层 0.1.5 有 631 项离线 Java 检查。本地实验分支的八组检查共 **792 项**。可用 `.\plugin-bridge\build.ps1 -Forge $forge -Target test` 复跑这些检查和示例测试。首次构建需先准备依赖。
 
-- `BridgeTest`（132 项）使用真实 Bukkit、Spigot 和 Paper API 类，检查插件回滚、聊天筛选与渲染、标签刷新、原生物品槽位、批量写入和方块状态等行为。Forge 侧的真实能力与存档另用实服核对。
-- `ScheduleTest`（22 项）检查服务端线程、任务顺序、取消、玩家重新登录、异步回调和停用后的行为。
-- `LifecycleTest`（62 项）检查依赖冲突、软依赖环、直接与传递依赖、私有库隔离、Paper bootstrap、线程池和元数据清理。
-- `InterconnectTest`（82 项）检查通信、超时、撤权与端点失效。使用可替换的 Bukkit 委托和模拟 Forge 处理器验证附件清理、同名原生节点、异步查询时机、旧连接失效和权限源退订后再注册。
+- `BridgeTest`（180 项）使用真实 Bukkit、Spigot 和 Paper API 类，检查插件回滚、同名命令与别名恢复、聊天、标签、物品槽位、方块状态、关窗时的玩家会话和离线或重连后的延迟命令刷新。额外核对单箱与双箱视图、槽位映射、按 `countSlots()` 遍历、递归关闭、旧视图和跨线程访问。Forge 侧的真实能力与存档另用实服核对。
+- `ScheduleTest`（48 项）检查服务端线程、任务顺序、取消、玩家重新登录、异步回调、停用期间的拒绝和执行器失效。停服状态机覆盖双重时间门槛、撤销、超时、计数回绕和最后一次队列检查。取消已经开始的同步任务不能中断服务端线程。
+- `LifecycleTest`（108 项）检查分阶段依赖排序、循环依赖隔离、私有库、构造器和 Paper bootstrap 失败清理、停用回调中的重新启用请求，更新查询占满工作池时其他插件的调度，以及 CMILib 物品语言文件的下载失败处理。
+- `InterconnectTest`（97 项）检查通信、超时、撤权与端点失效。覆盖回调内注销并重新注册同一通道、停用期间的权限查询、类加载器上下文恢复、停服前拒绝新请求以及取消后恢复收发。
 - `TranslationTest`（45 项）在本机模拟就绪前排队、停止时取消、重新启用、写入失败、完整更新和旧缓存保护。它不连接上游，也不依赖第三方插件。
-- `EventRegistrationTest`（31 项）检查监听器注册与注销、继承和共享的事件列表、错误参数及缺少可选事件类时的隔离。
-- `InteractionTest`（173 项）检查手、方块面、命中点、取消与单项拒绝、模组点击规则、重入及停用后的行为。
+- `EventRegistrationTest`（39 项）检查监听器注册与注销、继承、共享事件列表、错误参数、缺少可选事件类及注册中途失败后的回滚。
+- `InteractionTest`（191 项）检查手、方块面、命中点、取消与单项拒绝、模组点击规则、重入、方块集合键、跨世界位置拒绝及停用后的行为。
 - `ChunkRequestsTest`（84 项）模拟共享请求、取消、超时、存储读取失败和迟到回调，检查容量与票据回收。
 
-另有两组示例测试通过，安装器单独检查。上述 631 项不包含真实 Minecraft 服务端、第三方权限插件热重载或多人负载。
+另有两组示例测试通过，安装器单独检查。上述 792 项不包含真实 Minecraft 服务端、第三方权限插件热重载或多人负载。
 
 - `RulesTest`（36 项）验证 SoilPlaceholders 的配置边界、按玩家隔离的实时查询、失效清理与异步拒绝。兼容层测试和构建需要锁定的 PlaceholderAPI 2.11.6，只在编译示例时添加到类路径。
 - `QuietPeriodTest`（189 项）验证 SoilQuietStop 的两个等待条件、撤销、重复操作和停用清理。
@@ -53,6 +53,10 @@ npm ci --prefix test/integration --ignore-scripts
 聊天用例先让发送者单独在线，分别清空并重建 Bukkit 收件人集合、显式筛选但保留所有玩家，检查控制台未收到副本。再加入旁观者，核对公开与定向消息、逐人渲染、取消和异常恢复。暂停一次定向渲染，让旁观者离开再以同一 UUID 重连，核对旧玩家的权限已失效、新连接未收到旧消息，随后公开消息只到达一次。还要核对超长内容和多余的系统消息副本。EssentialsXChat 的昵称、颜色和前缀另用 `essentials-chat` 等组合复测。
 
 ## 方块和物品回归
+
+本地实验分支的 `bridge` 用例在第一次启动时用插件改写纸的显示名与模型，检查 `HideFlags` 的短整数类型、显式零值和空描述列表。脚本将修改后的物品复制到 29 号槽，停服后读取玩家存档，并在第二次登录后、清空背包前再次核对标签类型。
+
+两轮分别核对两条原生关窗路径。旁观者先被拒绝打开指定单箱，再打开允许的单箱。插件调用 `closeInventory()`，客户端仅收到一次匹配窗口编号的关闭包，监听器在命令返回前完成。随后客户端打开并主动关闭另一个双箱，核对两端物品、标题优先级和两半中心位置。两次回调内部再次调用关窗，日志必须依次出现且仅出现一次 `WITNESS native chest close 27` 和 `WITNESS native chest close 54`。原有发布摘要的检查点计数保持不变，新增证据见本次运行产生的 `savedPaper`、`clickWindows` 和服务端日志。
 
 先运行 `node plugin-bridge/test/registry-proof-test.mjs`。这项 Node.js 离线检查使用模拟记录，要求判定脚本能拒绝缺失或乱序的步骤、错误的能力值、槽位或数量，以及被改成字符串或空值的非有限数值。实服回归另用两个新目录。
 
@@ -101,6 +105,44 @@ node plugin-bridge/test/common.mjs .work/check-full full-stack
 
 最后两行中的测试仅在准备时换用表内指定的名称。其余组合的准备和运行使用相同测试名。每次都需要新目录。不要复制任何现实账号、口令、数据库或世界。
 
+### 控制台安全停服与认证诊断（本地实验分支）
+
+先按本页开头构建并准备锁定缓存。以下两个目录须为独立的新测试副本，运行前需在各自副本确认 Minecraft EULA。测试只监听回环地址，临时设置离线协议，结束时还原 `server.properties`。不要在正式存档上运行。
+
+```powershell
+node plugin-bridge/test/prepare.mjs $forge .work/safe-bridge bridge plugin-bridge/downloads
+node plugin-bridge/test/prepare.mjs $forge .work/safe-forge forgeperms plugin-bridge/downloads
+# 分别确认两个测试副本的 EULA 后再继续
+node plugin-bridge/test/safe-stop.mjs .work/safe-bridge
+node plugin-bridge/test/safe-stop.mjs .work/safe-forge forgeperms
+node plugin-bridge/test/auth-diagnostics-test.mjs
+```
+
+`safe-stop.mjs` 的成功路径只使用内置 `soilsafestop`。脚本验证玩家、OP、`execute` 和插件控制台代发均被拒绝，覆盖有人时拒绝启动、重复启动、手动撤销、被拒绝的登录、未握手连接与正常进服。另一个测试让异步预登录监听器暂时等待，客户端先断开，确认服务端在监听器返回前仍拒绝启动停服。每次接受启动前都会修改测试规则，进入等待后立即从 `level.dat` 读取新值，不用额外的保存命令。最后一次要求等待至少 60 刻和 3 秒，原生停服只发生一次，进程正常退出。第二组还校验 Forge 版 LuckPerms 5.4.102 的文件哈希、权限处理器及玩家退出前的授权与撤权。结果写入各自的 `test-results/safe-stop.json`。这项功能测试不能证明所有第三方工作线程都会正常退出。
+
+普通单人及双人认证测试失败时，`common.mjs` 只在认证阶段写入首次失败的 `test-results/auth-failure.json`。检查 `flow`、`stage`、`client`、`restart`、总耗时和阶段耗时，结合注册与登录成功提示是否出现、会话状态及消息、位置和槽位计数区分故障位置。诊断不包含口令、指令、聊天正文、玩家名称、地址或异常原文。文件已存在时不覆盖，其他写入错误仅尝试输出相同的脱敏字段。测试不会重试认证指令、延长超时或放宽通过条件。缓存可见性对照只能说明一种可能的执行顺序，不能单独确定真实超时的原因。
+
+### 对照保存后立即停服和空服等待
+
+`common.mjs` 默认在确认空服和保存成功后直接执行 `stop`。若要排查工作线程退出超时，用相同版本的模组和插件另建一份隔离服，在第二份使用 `--settle-before-stop`。这个选项只适用于上表的 12 组普通功能测试，拒绝与启动失败试验和多人负载组合使用。
+
+```powershell
+node plugin-bridge/test/prepare.mjs $forge .work/lp-direct full-forge
+node plugin-bridge/test/prepare.mjs $forge .work/lp-settled full-forge
+# 阅读并同意 EULA 后，分别在两份隔离服中确认。两次运行独立保留退出码和日志。
+node plugin-bridge/test/common.mjs .work/lp-direct full-forge
+$direct = $LASTEXITCODE
+$direct | Set-Content -LiteralPath .work/lp-direct.exitcode
+node plugin-bridge/test/common.mjs .work/lp-settled full-forge --settle-before-stop
+$settled = $LASTEXITCODE
+$settled | Set-Content -LiteralPath .work/lp-settled.exitcode
+if ($direct -ne 0 -or $settled -ne 0) { throw "direct=$direct settled=$settled" }
+```
+
+对照组在首次启动和重启后都执行 `save-all flush`，等待游戏时间前进至少 60 刻且实际经过至少 3 秒，再检查 `list` 和 `soilplugins channels`。在线人数、待处理请求、延迟回复和排队字节数都必须为零。时钟不前进、查询超时或发现停服错误均判失败。测试失败时仍会尝试关闭隔离服。
+
+对照成功时，`test-results/common.json` 另带 `settled` 数组，分别记录两轮的刻数、耗时及空服和队列检查。该记录不参与默认发行验收。直接停服失败时保留原始失败结果，不能用对照组的成功覆盖。此参数只影响测试进程，不改变服务端的关服命令，也不能保证第三方工作线程已全部退出。
+
 ### 工具包与离线邮件
 
 `essentials-play` 用两名非 OP 测试玩家，核对初次加入时的工具、无权限领取、授权领取、冷却和重启后的真实物品数量。测试还从服务端读取 `playerGameType` 与 `abilities.walkSpeed`，并用第二名玩家检查禁言和解除禁言时的实际消息投递。
@@ -113,6 +155,12 @@ node plugin-bridge/test/common.mjs .work/check-full full-stack
 
 控制台执行 `cmil help` 和 `cmil reload`，分别检查中文子命令说明与重载回执。正常保存并重启，改用已注册账号登录，重复普通指令、登出与重新登录测试。此项使用 CMILib 动态下载的语言文件，单独记录，不纳入固定摘要或主矩阵。
 
+### CMILib 物品语言文件
+
+在 1.5.9.6 和 1.6.1.6 的已锁定原件上，即使配置了 `LanguageDownload: false`，仍可能出现独立的物品翻译请求。适配器只处理上游的 `items_CN.yml`、`items_ES.yml`、`items_RU.yml` 三个固定地址。连接超时为 1 秒，单次读取超时为 1.5 秒，响应上限为 2 MiB。只有收到完整的非空 HTTP 200 响应后才把输入流交回下载器。请求缓慢时可能无法取得翻译，上述时间并非整次请求的总时限。
+
+`LifecycleTest` 使用本地模拟连接复测超时、部分响应、中途断流、空内容、长度不符、已知和未知长度超限及正常返回。检查响应失败时已有文件未被截断，目录没有多余文件，其他地址仍使用原始流。实服分别运行 `cmilib`、`cmilib-1596` 和 `full-stack`，检查首启、重启及工作池退出。外网不可用时不得把下载错误当成翻译已安装。磁盘写入失败、上游提供的语义错误和无长度响应在正常结束前已缺少数据的情况无法由此检查保证。
+
 ### 翻译刷新中断和恢复
 
 用 LuckPerms Bukkit 5.5.103 原件，保留 `auto-install-translations` 默认值。删除测试数据前先备份，优先使用新建目录。等服务端就绪且 `plugins/LuckPerms/translations/repository/` 中出现 `.soil-translations-*.part`，执行 `save-all flush`，收到确认后执行 `stop`。检查进程退出、旧缓存和时间戳，并确认没有遗留的临时文件。重新启动同一份存档，等自动更新完成，核对语言文件和状态文件，再启动一次确认缓存命中。可用 `-Dsoil.plugins.disableLuckPermsTranslationsAdapter=true` 做上游行为对照。该选项只停用适配，不关闭翻译。
@@ -122,6 +170,8 @@ node plugin-bridge/test/common.mjs .work/check-full full-stack
 EssentialsX 的[版本检查](https://github.com/EssentialsX/Essentials/blob/2.21.2/Essentials/src/main/java/com/earth2me/essentials/updatecheck/UpdateChecker.java)会等待另一个异步任务返回。如果服务端在这个任务执行前关闭，调度器会撤销排队任务。原来的等待不会响应中断，导致工作池退出超时。两个锁定版本现在保留上游查询、结果与异常，在工作池关闭时允许中断等待。
 
 `LifecycleTest` 让一个永远没有返回值的请求占用真实调度器，检查停用与关闭后没有残留工作线程、伪造结果或超时日志。另测正常结果和失败原因。常用插件及基础回归都将异步任务关服超时列为失败条件。
+
+本地实验分支还模拟了更新等待与网络读取同时占满异步工作池的情形。只有在 Soil 插件工作线程执行已适配的等待时，调度器才将该池的核心线程数临时增加 1。重叠等待共享这一个额外名额，最后一次等待结束或失败时还原。测试要求另一个插件的任务在更新结果返回前完成，并检查重叠等待、结果、异常及容量恢复。它不依赖外网，也不能保证其他慢请求不会占满线程池。
 
 复测快速关服时，在本地构建的 `--plugins` 开发包中按 [COMMON.md](COMMON.md) 安装 `--common`。保留正版验证和插件默认配置。可给该副本临时添加 `-Dluckperms.auto-install-translations=false`，单独排除首次翻译下载的影响。启动后在确认八插件启用并出现版本查询提示时执行 `stop`，检查插件工作池、世界保存和进程正常退出，复核 `plugins/Essentials/config.yml` 中 `update-check` 仍为 `true`。移除 JVM 参数，再用默认设置复测。
 

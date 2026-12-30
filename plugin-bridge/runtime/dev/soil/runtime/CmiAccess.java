@@ -3,6 +3,8 @@ package dev.soil.runtime;
 import java.io.*;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.bukkit.Material;
@@ -19,6 +21,9 @@ public final class CmiAccess {
             "1.6.1.6","2d052a075d7d432cebcf80d9969a546f4418cf94d8b1a9e652cccebc0d84fefb");
     private static final String BRIDGE="dev/soil/runtime/CmiAccess", NATIVE="dev/soil/runtime/CmiNative";
     private static final String REFLECTIONS="net/Zrips/CMILib/Reflections";
+    private static final String ITEMS="https://raw.githubusercontent.com/Zrips/CMILib/master/Translations/Items/items_";
+    private static final Set<String> ITEM_DOWNLOADS=Set.of(ITEMS+"CN.yml",ITEMS+"ES.yml",ITEMS+"RU.yml");
+    private static final int MAX_TRANSLATION_BYTES=2*1024*1024;
     private static final String PLAYER="Lorg/bukkit/entity/Player;", ITEM="Lorg/bukkit/inventory/ItemStack;";
     private static final String OBJ="Ljava/lang/Object;", STR="Ljava/lang/String;", CLS="Ljava/lang/Class;";
     private static volatile GameApi api;
@@ -143,6 +148,29 @@ public final class CmiAccess {
     }
     public static Material[] materials() { return Modern.VALUES.clone(); }
 
+    // The pinned downloader opens its truncating output stream immediately
+    // after openStream returns. Finish the network read before that point.
+    public static InputStream openDownload(URL url) throws IOException {
+        if (!ITEM_DOWNLOADS.contains(url.toExternalForm())) return url.openStream();
+        var connection=(HttpURLConnection)url.openConnection();
+        try {
+            connection.setConnectTimeout(1000);
+            connection.setReadTimeout(1500);
+            if (connection.getResponseCode()!=HttpURLConnection.HTTP_OK)
+                throw new IOException("Unexpected item translation response");
+            long expected=connection.getContentLengthLong();
+            if (expected>MAX_TRANSLATION_BYTES) throw new IOException("Oversized item translation");
+            try (var in=connection.getInputStream()) {
+                byte[] data=in.readNBytes(MAX_TRANSLATION_BYTES+1);
+                if (data.length==0 || data.length>MAX_TRANSLATION_BYTES || (expected>=0 && data.length!=expected))
+                    throw new IOException("Invalid item translation length");
+                return new ByteArrayInputStream(data);
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
     static byte[] adapt(byte[] bytes) {
         var reader=new ClassReader(bytes);
         if (!reader.getClassName().startsWith("net/Zrips/CMILib/")) return bytes;
@@ -151,6 +179,8 @@ public final class CmiAccess {
             boolean changed;
             @Override public MethodVisitor visitMethod(int access,String name,String descriptor,String signature,String[] ex) {
                 var sink=super.visitMethod(access,name,descriptor,signature,ex);
+                boolean download=reader.getClassName().equals("net/Zrips/CMILib/FileDownloader") &&
+                        name.equals("lambda$downloadUsingStream$0") && descriptor.equals("("+STR+STR+"Z)V");
                 // Bridge at the API entry point so a plugin depending on CMILib
                 // sees exactly the same conversion as CMILib's own callers.
                 if (reader.getClassName().equals(REFLECTIONS) && (access&Opcodes.ACC_STATIC)==0) {
@@ -176,6 +206,11 @@ public final class CmiAccess {
                         super.visitMethodInsn(Opcodes.INVOKESTATIC,owner,name,desc,false);
                     }
                     @Override public void visitMethodInsn(int opcode,String owner,String method,String desc,boolean itf) {
+                        if (download && opcode==Opcodes.INVOKEVIRTUAL && owner.equals("java/net/URL") &&
+                                method.equals("openStream") && desc.equals("()Ljava/io/InputStream;")) {
+                            redirect(BRIDGE,"openDownload","(Ljava/net/URL;)Ljava/io/InputStream;");
+                            return;
+                        }
                         if (owner.equals("java/lang/Class")) {
                             if (method.equals("forName") && desc.equals("("+STR+")"+CLS)) {
                                 super.visitLdcInsn(Type.getObjectType(reader.getClassName()));
