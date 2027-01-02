@@ -67,13 +67,15 @@ public final class FlushGroup implements AutoCloseable {
             lane.addAll(file);
         }
         var failures=new Throwable[writes.size()];
+        // A saturated ForkJoin mailbox can reject a compensating worker in
+        // CompletableFuture.join(). Claimed writes must still reach every reply.
+        var finished=new CountDownLatch(lanes.size());
         // Prepare every lane before removing anything from the mailbox.
         // A failed worker launch may leave a task enqueued. The mailbox and
         // the worker must never both write the same file.
         class Lane implements Runnable {
             final List<Integer> batch;
             final AtomicBoolean started=new AtomicBoolean();
-            final CompletableFuture<Void> finished=new CompletableFuture<>();
             Lane(List<Integer> batch) { this.batch=batch; }
             @Override public void run() {
                 if (!started.compareAndSet(false,true)) return;
@@ -86,7 +88,7 @@ public final class FlushGroup implements AutoCloseable {
                     }
                 } finally {
                     active.decrementAndGet();
-                    finished.complete(null);
+                    finished.countDown();
                 }
             }
         }
@@ -116,7 +118,12 @@ public final class FlushGroup implements AutoCloseable {
             }
             task.run();
         }
-        for (var task:tasks) task.finished.join();
+        boolean interrupted=false;
+        for (;;) {
+            try { finished.await(); break; }
+            catch (InterruptedException e) { interrupted=true; }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
         RuntimeException problem=null;
         for (int i=0;i<failures.length;i++) {
             var error=failures[i];

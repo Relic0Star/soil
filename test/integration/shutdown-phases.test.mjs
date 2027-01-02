@@ -39,6 +39,12 @@ test('rejects a repeated Saved the game after stop',()=>{
     assert.throws(()=>shutdownPhases(log.replace(stop,stop+game)));
 });
 
+test('allows flush save markers but rejects shutdown before the stop command',()=>{
+    const saving=chunks('21:47:07','minecraft:overworld')+saved.replace('21:50:22','21:47:07');
+    assert.equal(shutdownPhases(log.replace(game,saving+game)).stopToSavedSeconds,194);
+    assert.throws(()=>shutdownPhases(log.replace(stop,start+stop)),/Shutdown before stop command/);
+});
+
 test('reports whole-second marker gaps even for a slow shutdown, without a verdict',()=>{
     const prior=saved+line('21:47:07','Saved the game');
     const workers='[21:47:08] [Server thread/INFO] [de.re.RegionForge/]: [RegionForge] All worker threads stopped\n';
@@ -75,6 +81,7 @@ test('rejects missing, repeated, stale, mixed-world and incomplete markers',()=>
 });
 
 test('requires exact transcript lines and valid, nondecreasing server timestamps',()=>{
+    assert.throws(()=>shutdownPhases(log.replace(world,world+chunks('24:00:00','mod:moon'))),/Invalid server timestamp/);
     for(const marker of [stop,start,world,saved]){
         for(const fake of ['[Server] '+marker,'chat\r'+marker,'chat\u2028'+marker,marker.trimEnd()+' extra\n'])
             assert.throws(()=>shutdownPhases(log.replace(marker,fake)),fake);

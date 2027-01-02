@@ -948,8 +948,31 @@ public final class Engine implements AutoCloseable {
     private static double quantile(long[] sorted, int percentile) {
         return sorted[(sorted.length * percentile + 99) / 100 - 1] / 1e6;
     }
-    @Override public void close() {
-        if (!closed.compareAndSet(false, true)) return;
+    /** Only the original server owner may request a durable flush after ticks stop. */
+    public record FinalWrites(MinecraftServer server,java.nio.file.Path world,FlushGroup pool) {
+        public boolean accepts(net.minecraft.world.level.chunk.storage.RegionFileStorage storage) {
+            return Thread.currentThread()==server.getRunningThread() && pool.healthy()
+                    && ChunkFlush.matches(storage,world);
+        }
+    }
+    @Override public void close() { stopWorkers(false); }
+    public FinalWrites stopForSave() {
+        return stopWorkers(Thread.currentThread()==server.getRunningThread() && parallelFlush());
+    }
+    private FinalWrites stopWorkers(boolean retain) {
+        if (!closed.compareAndSet(false,true)) return null;
+        boolean handedOff=false;
+        try {
+            closeSimulation();
+            if (!retain || !clocks.terminated() || !writers.healthy()) return null;
+            var result=new FinalWrites(server,worldPath,writers);
+            handedOff=true;
+            return result;
+        } finally {
+            if (!handedOff) writers.close();
+        }
+    }
+    private void closeSimulation() {
         handoffs.stop();
         handoffs.clear();
         destinations.close();
@@ -969,7 +992,6 @@ public final class Engine implements AutoCloseable {
         campfires.invalidate();
         clocks.close();
         if (!clocks.terminated()) RegionForge.LOG.warn("A detached mod task ignored shutdown. All of its commits were cancelled.");
-        writers.close();
         decoders.close();
         dimensions.close();
         regions.close();

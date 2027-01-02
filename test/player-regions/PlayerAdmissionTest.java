@@ -31,7 +31,7 @@ public final class PlayerAdmissionTest {
             "after-route-closed", "simulate-route-closed", "after-route-removed", "simulate-route-removed",
             "alarm-valid", "listener-position", "delivery-stop", "respawn-rebind", "login-rebind",
             "moved-admission", "moved-delivery", "moved-tail", "listener-tail", "login-tail", "position-tail", "route-end", "world-tail",
-            "disconnect-closed", "disconnect-login", "disconnect-listener", "attach-refused"
+            "disconnect-closed", "disconnect-login", "disconnect-listener", "disconnect-dead", "attach-refused"
     };
 
     private static void check(boolean ok, String message) {
@@ -88,8 +88,9 @@ public final class PlayerAdmissionTest {
                 if (name.equals("route")) source.onLookup = () -> source.onLookup = e::cycle;
                 // The first isAlive after lookup can still be inside the maintenance route.
                 if (name.equals("valid")) source.onLookup = () -> p.onAlive = e::cycle;
-                // Skip that recheck and reenter while validating the pending alarm.
-                if (name.equals("alarm-valid")) source.onLookup = () -> p.onAlive = () -> p.onAlive = e::cycle;
+                // Arm after both maintenance alive checks, during the player list lookup.
+                if (name.equals("alarm-valid"))
+                    source.onLookup = () -> p.onDisconnectCheck = () -> p.onUUID = () -> p.onAlive = e::cycle;
                 e.players.tick();
             }
             case "acquire", "after" -> {
@@ -416,8 +417,10 @@ public final class PlayerAdmissionTest {
         var level = e.server.level;
         level.registered = old;
         var step = completedStep(e, old, 11, 1);
-        var next = new ServerPlayer(e.server, level);
+        boolean death = name.equals("disconnect-dead");
+        var next = death ? old : new ServerPlayer(e.server, level);
         Runnable change = switch (name) {
+            case "disconnect-dead" -> () -> old.dead = true;
             case "disconnect-closed" -> () -> listener.accepting = false;
             case "disconnect-login" -> () -> {
                 e.server.player = next;
@@ -427,13 +430,13 @@ public final class PlayerAdmissionTest {
             default -> throw new IllegalArgumentException(name);
         };
         // Skip maintenance and arm only the delivery route's hasDisconnected call.
-        // All three mutations leave its return value false and the old entity alive.
+        // The hook leaves hasDisconnected() false even if the player just died.
         var source = level.getChunkSource();
         source.onLookup = () -> source.onLookup = () -> old.onDisconnectCheck = change;
         e.players.tick();
         boolean login = name.equals("disconnect-login");
         var listed = login ? next : old;
-        check(old.onDisconnectCheck == null && !old.hasDisconnected() && old.isAlive() && !old.isRemoved()
+        check(old.onDisconnectCheck == null && !old.hasDisconnected() && old.isAlive() == !death && !old.isRemoved()
                         && old.getUUID().equals(next.getUUID()) && listener.player == old && old.connection.player == old
                         && (old.connection != listener) == name.equals("disconnect-listener")
                         && listener.isAcceptingMessages() == !name.equals("disconnect-closed")
@@ -441,7 +444,10 @@ public final class PlayerAdmissionTest {
                 "wrong disconnect hook state " + name);
         check(now(step) == Outcome.STALE, "stale delivery after " + name + ": " + now(step));
         rebindState(e, 0, 0, 1, 0);
-        if (!login) {
+        if (death) {
+            old.dead = false;
+            check(e.players.describe(old).equals("playerClock=unbound"), "revival reused a retired clock");
+        } else if (!login) {
             e.server.player = next;
             level.registered = next;
         }
@@ -449,17 +455,17 @@ public final class PlayerAdmissionTest {
     }
 
     private static void verifyReconnect(Engine e, ServerPlayer old, ServerPlayer next) throws InterruptedException {
-        // A fresh poll must bind only the replacement and deliver its own timer and simulation once.
+        // A fresh poll must bind only the current session and deliver its own pair once.
         e.players.tick();
         rebindState(e, 1, 0, 1, 0);
-        check(e.players.describe(old).equals("playerClock=unbound")
+        check((old == next || e.players.describe(old).equals("playerClock=unbound"))
                         && e.players.describe(next).startsWith("playerClock=active "),
-                "replacement did not own its clock");
+                "current session did not own its clock");
         var timer = rebindTimer(e, next);
         var fresh = completedStep(e, next, 41, 1);
         rebindState(e, 1, 1, 1, 0);
         e.players.tick();
-        check(now(timer) == Outcome.COMMITTED && now(fresh) == Outcome.COMMITTED, "replacement pair lost");
+        check(now(timer) == Outcome.COMMITTED && now(fresh) == Outcome.COMMITTED, "fresh pair lost");
         rebindState(e, 1, 0, 1, 2);
         e.players.tick();
         rebindState(e, 1, 0, 1, 2);

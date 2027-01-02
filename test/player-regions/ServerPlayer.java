@@ -18,7 +18,7 @@ public final class ServerPlayer implements dev.regionforge.mixin.EntityStateAcce
         this.host = host;
         this.level = level;
     }
-    public boolean removed;
+    public boolean removed, dead;
     public boolean isRemoved() { return removed; }
     public boolean hasDisconnected() {
         var callback = onDisconnectCheck;
@@ -53,7 +53,7 @@ public final class ServerPlayer implements dev.regionforge.mixin.EntityStateAcce
         var callback = onAlive;
         onAlive = null;
         if (callback != null) callback.run();
-        return true;
+        return !dead;
     }
 
     public MinecraftServer getServer() {

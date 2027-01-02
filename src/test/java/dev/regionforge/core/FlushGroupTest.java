@@ -74,6 +74,7 @@ final class FlushGroupTest {
             check(count.get()==4);
         }
         closeDuringFailure(group);
+        saturatedMailbox(group);
         // Different dimension mailboxes may begin a durable synchronization
         // concurrently. A busy group cannot claim a second native queue.
         try (var pool=new FlushGroup(2,group)) {
@@ -146,6 +147,38 @@ final class FlushGroupTest {
         launchFailure(false,true);
         for (boolean fatal:new boolean[]{false,true}) checkedNotifications(group,fatal);
         return checks;
+    }
+    private void saturatedMailbox(ThreadGroup group) throws Exception {
+        // A single mailbox worker cannot start a compensating ForkJoin thread.
+        var mailbox=new ForkJoinPool(1,ForkJoinPool.defaultForkJoinWorkerThreadFactory,null,
+                false,1,1,1,null,1,TimeUnit.SECONDS);
+        try (var pool=new FlushGroup(2,group)) {
+            var result=mailbox.submit(()->{
+                var owner=Thread.currentThread();
+                var finished=new AtomicBoolean();
+                var replies=new ArrayList<Integer>();
+                var first=new FlushGroup.Write(1,owner::interrupt,error->{
+                    check(error==null && finished.get() && Thread.currentThread()==owner);
+                    check(owner.isInterrupted());
+                    replies.add(1);
+                });
+                var other=new FlushGroup.Write(2,()->{
+                    long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(4);
+                    while (owner.getState()!=Thread.State.WAITING) {
+                        if (System.nanoTime()-deadline>=0) throw new AssertionError("mailbox did not wait");
+                        Thread.sleep(1);
+                    }
+                    finished.set(true);
+                },error->{
+                    check(error==null && Thread.currentThread()==owner);
+                    replies.add(2);
+                });
+                try { return pool.run(List.of(first,other),()->{}) && replies.equals(List.of(1,2)); }
+                finally { Thread.interrupted(); }
+            });
+            check(result.get(6,TimeUnit.SECONDS));
+            check(pool.available());
+        } finally { mailbox.shutdownNow(); }
     }
     private void closeDuringFailure(ThreadGroup group) throws Exception {
         var owner=Thread.currentThread();

@@ -82,8 +82,9 @@ public final class PlayerRegions {
         return alive(p, s) && connected(p, s);
     }
     private boolean connected(ServerPlayer p, Session s) {
+        // A modded hasDisconnected() can kill the player without removing it.
         if (server.getLevel(p.level().dimension()) != p.level() || p.connection != s.listener
-                || p.hasDisconnected() || p.isRemoved() || server.getPlayerList().getPlayer(s.id) != p
+                || p.hasDisconnected() || !p.isAlive() || p.isRemoved() || server.getPlayerList().getPlayer(s.id) != p
                 || p.connection != s.listener || !s.listener.isAcceptingMessages()
                 || s.listener.connection.getPacketListener() != s.listener) return false;
         if (s.listener.player == p) {

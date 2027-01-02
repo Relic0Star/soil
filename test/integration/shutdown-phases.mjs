@@ -22,9 +22,12 @@ export function shutdownPhases(text){
             continue;
         }
         assert.ok(!line.startsWith('>>> '),'Unexpected command after final flush');
-        const entry=/^\[([01]\d|2[0-3]):([0-5]\d):([0-5]\d)\] \[Server thread\/INFO\] \[minecraft\/MinecraftServer\]: (.*)$/.exec(line);
+        const entry=/^\[([^\]]*)\] \[Server thread\/INFO\] \[minecraft\/MinecraftServer\]: (.*)$/.exec(line);
         if(!entry)continue;
-        const [,hour,minute,second,message]=entry;
+        const [,clock,message]=entry;
+        const stamp=/^([01]\d|2[0-3]):([0-5]\d):([0-5]\d)$/.exec(clock);
+        assert.ok(stamp,'Invalid server timestamp');
+        const [,hour,minute,second]=stamp;
         const time=hour*3600+minute*60+Number(second);
         assert.ok(time>=previous,'Server clock moved backwards');
         previous=time;
@@ -36,7 +39,10 @@ export function shutdownPhases(text){
             assert.ok(i<stop&&flushed&&!acknowledged&&reply==='[Server] '+batch[1],'Unexpected final batch reply');
             acknowledged=true;
         }
-        if(i<stop)continue;
+        if(i<stop){
+            assert.notEqual(message,'Stopping server','Shutdown before stop command');
+            continue;
+        }
         if(message==='Stopping server'){
             assert.equal(start,undefined,'Repeated shutdown');
             start=time;

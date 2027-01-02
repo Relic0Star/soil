@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 public final class RegionForge {
     public static final Logger LOG = LogUtils.getLogger();
     private static volatile Engine current;
+    private static volatile Engine.FinalWrites finalWrites;
     private volatile LoginPacer logins;
 
     public RegionForge() {
@@ -36,11 +37,13 @@ public final class RegionForge {
         }
         MinecraftForge.EVENT_BUS.addListener(this::start);
         MinecraftForge.EVENT_BUS.addListener(this::stop);
+        MinecraftForge.EVENT_BUS.addListener(this::stopped);
         MinecraftForge.EVENT_BUS.addListener(this::commands);
         MinecraftForge.EVENT_BUS.addListener(this::beforeTick);
         MinecraftForge.EVENT_BUS.addListener(this::negotiate);
     }
     public static Engine engine() { return current; }
+    public static Engine.FinalWrites finalWrites() { return finalWrites; }
 
     private void start(ServerStartedEvent event) {
         if (!event.getServer().isDedicatedServer()) return;
@@ -51,6 +54,7 @@ public final class RegionForge {
             settings = Settings.disabled();
         }
         releaseLogins();
+        finishWrites();
         if (current != null) current.close();
         current = new Engine(event.getServer(), settings);
         logins = new LoginPacer(settings.enabled() ? settings.loginBudget() : 0);
@@ -83,14 +87,37 @@ public final class RegionForge {
     }
 
     private void stop(ServerStoppingEvent event) {
-        releaseLogins();
         Engine e = current;
+        if (e == null || !e.belongsTo(event.getServer())) return;
         current = null;
-        if (e != null) {
+        releaseLogins();
+        finalWrites = e.stopForSave();
+        if (finalWrites != null) LOG.info("[RegionForge] Final save begin {}", e.writers.status());
+        else reportStopped(e);
+    }
+    private void stopped(ServerStoppedEvent event) {
+        var writes = finalWrites;
+        if (writes != null && writes.server() == event.getServer()) finishWrites();
+        // The exceptional Forge shutdown path can skip ServerStoppingEvent.
+        Engine e = current;
+        if (e != null && e.belongsTo(event.getServer())) {
+            current = null;
+            releaseLogins();
             e.close();
-            if (e.clocks.terminated()) LOG.info("[RegionForge] All worker threads stopped");
-            else LOG.warn("[RegionForge] Detached clock worker still running, world access disabled");
+            reportStopped(e);
         }
+    }
+    private static void finishWrites() {
+        var writes = finalWrites;
+        if (writes == null) return;
+        finalWrites = null;
+        writes.pool().close();
+        LOG.info("[RegionForge] Final save end {}", writes.pool().status());
+        LOG.info("[RegionForge] All worker threads stopped");
+    }
+    private static void reportStopped(Engine e) {
+        if (e.clocks.terminated()) LOG.info("[RegionForge] All worker threads stopped");
+        else LOG.warn("[RegionForge] Detached clock worker still running, world access disabled");
     }
     private void commands(RegisterCommandsEvent event) {
         var root = Commands.literal("regionforge").requires(source -> source.hasPermission(2))
