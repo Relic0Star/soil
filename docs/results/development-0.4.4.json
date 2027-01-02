@@ -1,0 +1,128 @@
+{
+  "version": "0.4.4",
+  "forge": "47.4.32",
+  "partial": true,
+  "fullSuiteSize": 120,
+  "modSha256": "012808805a929a2fa5ef6059a9e705424fb61c695196ec8fe75337897450444c",
+  "fixtureSha256": "1287b64236b9e3e84227cc4eac329432e8a6bb4e0449d92831e1881017a06358",
+  "cases": [
+    {
+      "id": "palette",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r44initial-palette",
+        "auto"
+      ],
+      "summarySha256": "87466818b6df9262d90e0e5a58aadd674619c42ac30f5f726fa3249f7e868be0",
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64,
+      "airMaps": 3458,
+      "checked": 128,
+      "used": 491,
+      "peak": 4,
+      "errors": 0
+    },
+    {
+      "id": "palette-off",
+      "mode": "disabled",
+      "fixture": "v2-nocount",
+      "args": [
+        "r44initial-palette-off",
+        "disabled"
+      ],
+      "summarySha256": "08c233a7c656bccb6f1121c3ae3df0e399a81e1405b2dcefe29f9084d68f4ac5",
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64,
+      "airMaps": 3458,
+      "checked": 0,
+      "used": 0,
+      "peak": 0,
+      "errors": 0
+    },
+    {
+      "id": "heightmaps-off",
+      "mode": "auto",
+      "fixture": "v2-noheights",
+      "args": [
+        "r44initial-heightmaps-off",
+        "auto",
+        "--vanilla-heights"
+      ],
+      "summarySha256": "05bb7333872a0adc0b492f6c34ade93062d9ced7bccf9c364d88e67042c4c971",
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64,
+      "airMaps": 3458,
+      "checked": 128,
+      "used": 491,
+      "peak": 3,
+      "errors": 0
+    },
+    {
+      "id": "prepared-off",
+      "mode": "auto",
+      "fixture": "v2-noprepare",
+      "args": [
+        "r44initial-prepared-off",
+        "auto",
+        "--no-prepare"
+      ],
+      "summarySha256": "debe087523e0934d7a079bc505f2860237547b97dfbf18b7f4cbc870fe71308f",
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64,
+      "airMaps": 3458,
+      "checked": 0,
+      "used": 0,
+      "peak": 0,
+      "errors": 0
+    },
+    {
+      "id": "prepared-direct",
+      "mode": "auto",
+      "fixture": "v2-directread",
+      "args": [
+        "r44initial-prepared-direct",
+        "auto",
+        "--direct-read"
+      ],
+      "summarySha256": "080f57d1b298722df53d2453d49ecda0251aac0d03e081ab513ab60dfec6df8d",
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64,
+      "airMaps": 3458,
+      "checked": 0,
+      "used": 0,
+      "peak": 0,
+      "errors": 0
+    },
+    {
+      "id": "palette-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r44initial-palette-guard",
+        "guard"
+      ],
+      "summarySha256": "ed257f0f7b7daf553ddbf718a39097c8e6be8ffc110e454c78abd1610fba93c2",
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64,
+      "airMaps": 3458,
+      "checked": 0,
+      "used": 0,
+      "peak": 0,
+      "errors": 0
+    },
+    {
+      "id": "palette-base",
+      "mode": "baseline",
+      "fixture": "clean",
+      "args": [
+        "r44initial-palette-base",
+        "baseline"
+      ],
+      "summarySha256": "44d4514e58687300a510c76099d9ecd2abff73025080d1065464807718bf8cfa",
+      "heightDigest": "810cb7275893d5a2e9b01511bbe3e9bbb1247c3ad4deb970f5c1f21fd72fd6b0",
+      "heightMaps": 64,
+      "airMaps": 3458
+    }
+  ]
+}

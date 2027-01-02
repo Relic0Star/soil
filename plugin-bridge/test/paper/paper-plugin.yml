@@ -1,0 +1,10 @@
+name: SoilPaper
+main: check.paper.PaperCheck
+api-version: '1.20'
+version: '1.0'
+dependencies:
+  server:
+    SoilWelcome:
+      required: true
+      load: BEFORE
+      join-classpath: true

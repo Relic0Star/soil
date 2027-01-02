@@ -1,0 +1,29 @@
+{
+  "mode": "baseline",
+  "world": "rf-sweep-r58-sweep-base",
+  "profile": "r58-sweep-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "pens": 4,
+      "counts": {
+        "east": 16,
+        "west": 16,
+        "south": 16,
+        "north": 16,
+        "seam": 4,
+        "slab": 4,
+        "fence": 4,
+        "trapdoor": 4
+      },
+      "rounds": [
+        {
+          "policy": "auto",
+          "contacts": 80,
+          "repeat": 80
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "dev.regionforgeprobe.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "server": ["MergeProbeMixin", "HopperOwnerProbeMixin", "FurnacePulseMixin", "FurnaceEffectMixin", "CampfirePulseMixin", "QueueReplacementMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

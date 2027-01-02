@@ -1,7 +1,7 @@
 // Test either entity dispatch or block reads. Keep the other feature off
 // throughout the same-process, counterbalanced windows.
 import fs from 'node:fs';
-import path from 'node:path';
+import {replaceTestPolicy,restoreTestPolicy} from './test-policy.mjs';
 import assert from 'node:assert/strict';
 import {lab,nums} from './lab.mjs';
 import {dispatchTrial} from './dispatch.mjs';
@@ -16,16 +16,13 @@ assert.ok(mode==='auto'||timing&&['disabled','guard'].includes(mode));
 assert.ok([2,4].includes(workers));
 const root=fs.realpathSync(dir);
 const {session,save,results}=lab(root,profile,mode,pages?'page-cost':'crossover');
-assert.deepEqual(results.mods,['regionforge-1.20.1-0.3.9.jar',...(mode==='guard'?['regionforgeprobe.jar']:[])]);
-const config=path.join(root,'config','regionforge.properties');
-assert.ok(!fs.existsSync(config)||fs.lstatSync(config).isFile());
-const original=fs.existsSync(config)?fs.readFileSync(config):null;
+assert.deepEqual(results.mods,['regionforge-1.20.1-0.5.9.jar',...(mode==='guard'?['regionforgeprobe.jar']:[])]);
 const policy=['workers='+workers,'parallel-dimensions=off','independent-tasks=false',
     'scheduled-ticks=false','parallel-chunk-reads=false','machine-ticks=false',
     'parallel-scheduled-callbacks=false','parallel-random-ticks=false','entity-ticks='+!pages,
     'fast-tracking=false','tracking-window=false','entity-data-index=false','goal-player-filter=false',
     'small-section-queries=false','center-first-transfers=false','fast-packet-compression=false','block-page-cache='+pages,'owner-batching='+batched,
-    'spawn-player-filter=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false'];
+    'spawn-player-filter=false','local-mob-cap-scan=false','reuse-spawn-tables=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false','movement-block-search=false','dry-section-filter=false','section-palette-counts=false','skip-stored-heightmaps=false','prepare-section-counts=false'];
 if(timing)policy.push('adaptive-entity-batches='+(mode!=='disabled'));
 const sizes=128, total=4*sizes;
 const pens=[[-384,-384],[384,-384],[-384,384],[384,384]];
@@ -59,7 +56,7 @@ async function run({n,batch,until,delay}){
     assert.match(settings,/dimensions=off regions=false/);
     assert.ok(settings.includes('entities='+!pages+' '));
     assert.ok(settings.includes('blockPages='+pages+' '));
-    for(const key of ['entityDataIndex','goalPlayerFilter','smallSectionQueries','fastPacketCompression','centerFirst','spawnFilter','walkNeighbours','fluidFinish','supportLookup','watchDelta'])
+    for(const key of ['entityDataIndex','goalPlayerFilter','smallSectionQueries','fastPacketCompression','centerFirst','spawnFilter','walkNeighbours','fluidFinish','supportLookup','watchDelta','movementLookup','drySections','paletteCounts','storedHeights','preparedCounts'])
         assert.ok(settings.includes(key+'=false'),key+' active during isolation');
     assert.equal(nums(settings).workers,workers);
     assert.ok(settings.includes('ownerBatching='+batched+' '));
@@ -107,14 +104,13 @@ async function run({n,batch,until,delay}){
     for(const flag of order)samples.push(await window(Boolean(flag),false));
     return {workers,batched,animals:total,warmup,samples};
 }
+replaceTestPolicy(root,policy);
 try {
     results.policy=policy;
-    fs.writeFileSync(config,policy.join('\n')+'\n');
     await session(run);
     await session(run);
     assert.equal(results.runs[1].census,true);
     save();
 } finally {
-    if(original!==null)fs.writeFileSync(config,original);
-    else if(fs.existsSync(config)&&fs.readFileSync(config,'utf8')===policy.join('\n')+'\n')fs.unlinkSync(config);
+    restoreTestPolicy(root);
 }

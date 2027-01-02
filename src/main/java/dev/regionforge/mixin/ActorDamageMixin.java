@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -15,6 +16,6 @@ abstract class ActorDamageMixin {
         if (scope == null) return;
         var entity = (LivingEntity) (Object) this;
         scope.check(entity.level());
-        cir.setReturnValue(scope.call(() -> entity.hurt(cause, damage)));
+        cir.setReturnValue(scope.call(ENTITY_DAMAGE, () -> entity.hurt(cause, damage)));
     }
 }

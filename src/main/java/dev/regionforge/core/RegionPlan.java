@@ -10,77 +10,122 @@ import java.util.*;
 public final class RegionPlan<T> {
     public record Group<T>(int cellX, int cellZ, List<T> items, long weight) {}
     private final int cellChunks;
-    private final Map<Long, Cell> cells = new LinkedHashMap<>();
-    private final List<Entry<T>> input = new ArrayList<>();
+    // Linear probing without boxing. The full signed pair remains the key.
+    private Cell<?>[] cells=new Cell<?>[16];
+    private int used;
+    private final ArrayList<Cell<T>> owners=new ArrayList<>();
+    private final ArrayList<T> values=new ArrayList<>();
+    private Cell<T> previous;
     private boolean sealed;
 
-    private static final class Cell {
-        final int x, z;
-        Cell parent = this;
-        int size = 1;
-        Cell(int x, int z) { this.x = x; this.z = z; }
-        Cell root() {
-            Cell node = this;
-            while (node != node.parent) {
-                node.parent = node.parent.parent;
-                node = node.parent;
+    private static final class Cell<T> {
+        final int x,z;
+        Cell<T> parent=this;
+        int size=1, count;
+        long weight;
+        ArrayList<T> items;
+
+        Cell(int x,int z) { this.x=x;this.z=z; }
+        Cell<T> root() {
+            Cell<T> node=this;
+            while(node!=node.parent){
+                node.parent=node.parent.parent;
+                node=node.parent;
             }
             return node;
         }
-        void join(Cell other) {
-            Cell a = root(), b = other.root();
-            if (a == b) return;
-            if (a.size < b.size) { Cell tmp = a; a = b; b = tmp; }
-            b.parent = a;
-            a.size += b.size;
+        void join(Cell<T> other) {
+            Cell<T> a=root(),b=other.root();
+            if(a==b)return;
+            // Preserve the original root selection, including ties. The
+            // representative feeds the deterministic random seed for a lane.
+            if(a.size<b.size){Cell<T> tmp=a;a=b;b=tmp;}
+            b.parent=a;
+            a.size+=b.size;
+            a.weight+=b.weight;
+            a.count+=b.count;
         }
-    }
-    private record Entry<T>(Cell cell, T value, int weight) {}
-    private static final class Bucket<T> {
-        final List<T> items = new ArrayList<>();
-        long weight;
     }
 
     public RegionPlan(int cellChunks) {
-        if (cellChunks < 1 || cellChunks > 1024) throw new IllegalArgumentException("cellChunks must be 1..1024");
-        this.cellChunks = cellChunks;
+        if(cellChunks<1 || cellChunks>1024)throw new IllegalArgumentException("cellChunks must be 1..1024");
+        this.cellChunks=cellChunks;
     }
 
-    public static long pack(int x, int z) { return (x & 0xffffffffL) | ((long) z << 32); }
+    public static long pack(int x,int z) { return (x & 0xffffffffL) | ((long)z << 32); }
 
-    public void add(int chunkX, int chunkZ, int weight, T item) {
-        if (sealed) throw new IllegalStateException("Region plan already sealed");
-        if (weight <= 0) throw new IllegalArgumentException("Non-positive weight");
-        Objects.requireNonNull(item);
-        int x = Math.floorDiv(chunkX, cellChunks), z = Math.floorDiv(chunkZ, cellChunks);
-        long key = pack(x, z);
-        Cell cell = cells.get(key);
-        if (cell == null) {
-            cell = new Cell(x, z);
-            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) continue;
-                long nx = (long) x + dx, nz = (long) z + dz;
-                if ((int) nx != nx || (int) nz != nz) continue;
-                Cell neighbor = cells.get(pack((int) nx, (int) nz));
-                if (neighbor != null) cell.join(neighbor);
+    private static int slot(Cell<?>[] cells,int x,int z) {
+        int h=x*0x9e3779b9+z*0x85ebca6b;
+        int mask=cells.length-1;
+        int i=(h ^ (h>>>16)) & mask;
+        for(;;i=(i+1)&mask){
+            var cell=cells[i];
+            if(cell==null || cell.x==x && cell.z==z)return i;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Cell<T> lookup(int x,int z) {
+        return (Cell<T>)cells[slot(cells,x,z)];
+    }
+
+    private void insert(Cell<T> value) {
+        if(used>=cells.length/2){
+            if(cells.length==(1<<30))throw new IllegalStateException("Too many cells in one plan");
+            var grown=new Cell<?>[cells.length*2];
+            for(var c:cells)if(c!=null)grown[slot(grown,c.x,c.z)]=c;
+            cells=grown;
+        }
+        cells[slot(cells,value.x,value.z)]=value;
+        used++;
+    }
+
+    private Cell<T> cell(int x,int z) {
+        Cell<T> last=previous;
+        if(last!=null && last.x==x && last.z==z)return last;
+        Cell<T> cell=lookup(x,z);
+        if(cell==null){
+            cell=new Cell<>(x,z);
+            for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){
+                if(dx==0 && dz==0)continue;
+                long nx=(long)x+dx,nz=(long)z+dz;
+                if((int)nx!=nx || (int)nz!=nz)continue;
+                Cell<T> neighbour=lookup((int)nx,(int)nz);
+                if(neighbour!=null)cell.join(neighbour);
             }
-            cells.put(key, cell);
+            insert(cell);
         }
-        input.add(new Entry<>(cell, item, weight));
+        previous=cell;
+        return cell;
     }
 
-    /** Stable in-group order. Larger groups go first to avoid a long tail. */
+    public void add(int chunkX,int chunkZ,int weight,T item) {
+        if(sealed)throw new IllegalStateException("Region plan already sealed");
+        if(weight<=0)throw new IllegalArgumentException("Non-positive weight");
+        Objects.requireNonNull(item);
+        var owner=cell(Math.floorDiv(chunkX,cellChunks),Math.floorDiv(chunkZ,cellChunks)).root();
+        owner.count++;
+        owner.weight+=weight;
+        owners.add(owner);
+        values.add(item);
+    }
+
+    /** A late bridge may have merged two previous owners. Resolve their
+     * final root when filling each exact-size list in original input order. */
     public List<Group<T>> seal() {
-        if (sealed) throw new IllegalStateException("Region plan already sealed");
-        sealed = true;
-        var buckets = new LinkedHashMap<Cell, Bucket<T>>();
-        for (var entry : input) {
-            var b = buckets.computeIfAbsent(entry.cell.root(), ignored -> new Bucket<>());
-            b.items.add(entry.value);
-            b.weight += entry.weight;
+        if(sealed)throw new IllegalStateException("Region plan already sealed");
+        sealed=true;
+        var groups=new ArrayList<Group<T>>();
+        // The only mutable reference to each payload stays in its private
+        // cell. Nothing can append again after this plan has been sealed.
+        for(int i=0;i<owners.size();i++){
+            var root=owners.get(i).root();
+            if(root.items==null){
+                root.items=new ArrayList<>(root.count);
+                groups.add(new Group<>(root.x,root.z,Collections.unmodifiableList(root.items),root.weight));
+            }
+            root.items.add(values.get(i));
         }
-        List<Group<T>> groups = new ArrayList<>(buckets.size());
-        buckets.forEach((cell, b) -> groups.add(new Group<>(cell.x, cell.z, List.copyOf(b.items), b.weight)));
         groups.sort(Comparator.<Group<T>>comparingLong(Group::weight).reversed());
         return List.copyOf(groups);
     }

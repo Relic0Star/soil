@@ -1,0 +1,114 @@
+{
+  "mode": "disabled",
+  "world": "rf-arrivals-r59t-arrivals-off",
+  "profile": "r59t-arrivals-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "runs": [
+    {
+      "first": {
+        "candidates": 0,
+        "held": 0,
+        "limit": 16,
+        "holdTicks": 60,
+        "bursts": 0,
+        "accepted": 0,
+        "released": 0,
+        "failed": 0,
+        "releaseErrors": 0
+      },
+      "safe": {
+        "candidates": 0,
+        "held": 0,
+        "limit": 16,
+        "holdTicks": 60,
+        "bursts": 0,
+        "accepted": 0,
+        "released": 0,
+        "failed": 0,
+        "releaseErrors": 0
+      },
+      "prepared": {
+        "candidates": 0,
+        "held": 0,
+        "limit": 16,
+        "holdTicks": 60,
+        "bursts": 0,
+        "accepted": 0,
+        "released": 0,
+        "failed": 0,
+        "releaseErrors": 0
+      },
+      "next": {
+        "candidates": 0,
+        "held": 0,
+        "limit": 16,
+        "holdTicks": 60,
+        "bursts": 0,
+        "accepted": 0,
+        "released": 0,
+        "failed": 0,
+        "releaseErrors": 0
+      },
+      "end": {
+        "candidates": 0,
+        "held": 0,
+        "limit": 16,
+        "holdTicks": 60,
+        "bursts": 0,
+        "accepted": 0,
+        "released": 0,
+        "failed": 0,
+        "releaseErrors": 0
+      },
+      "off": {
+        "candidates": 0,
+        "held": 0,
+        "limit": 16,
+        "holdTicks": 60,
+        "bursts": 0,
+        "accepted": 0,
+        "released": 0,
+        "failed": 0,
+        "releaseErrors": 0
+      },
+      "stopping": {
+        "candidates": 0,
+        "held": 0,
+        "limit": 16,
+        "holdTicks": 60,
+        "bursts": 0,
+        "accepted": 0,
+        "released": 0,
+        "failed": 0,
+        "releaseErrors": 0
+      }
+    },
+    {
+      "fresh": {
+        "candidates": 0,
+        "held": 0,
+        "limit": 16,
+        "holdTicks": 60,
+        "bursts": 0,
+        "accepted": 0,
+        "released": 0,
+        "failed": 0,
+        "releaseErrors": 0
+      }
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "arrival-holds=false",
+    "uniform-section-writes=false",
+    "mixed-section-writes=false",
+    "parallel-region-flush=false",
+    "paced-autosave=false",
+    "random-tick-index=false"
+  ]
+}

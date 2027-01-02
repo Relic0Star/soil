@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="MIT"
+[[mods]]
+modId="soilcheck"
+displayName="Soil interop test only"
+version="1.0"
+displayTest="IGNORE_SERVER_VERSION"
+[[dependencies.soilcheck]]
+modId="soilplugins"
+mandatory=true
+versionRange="[0.1,)"
+ordering="AFTER"
+side="SERVER"

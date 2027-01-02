@@ -1,0 +1,418 @@
+{
+  "version": "0.4.8",
+  "forge": "47.4.32",
+  "partial": true,
+  "fullSuiteSize": 126,
+  "modSha256": "8c0eee0eb1a5f9dcb762ee4a47bec90b5b2c324167704316c77aabec5f327a16",
+  "fixtureSha256": "5a796393f0107ba187f58d7b6ef898a99530f9e18c8051899b1eaf1f99f9154c",
+  "cases": [
+    {
+      "id": "live",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r48ae-live",
+        "probe"
+      ],
+      "summarySha256": "9c7b9df580dd39c1232ac60da1b7e66b36af42566dd8d2c5567eed8a4ae5f472",
+      "saveAuditSha256": "497d3edb2abbd39c83d6d65b3b2d36404f96912bb34588f7a73b6fd3797c602c",
+      "evidence": {
+        "rounds": [
+          {
+            "animals": 96,
+            "ticks": 83,
+            "overlap": 4,
+            "events": 7968,
+            "duplicates": 0,
+            "gaps": 0,
+            "wrongOwner": 0,
+            "localCollisions": 0
+          },
+          {
+            "animals": 96,
+            "ticks": 27,
+            "overlap": 4,
+            "events": 2592,
+            "duplicates": 0,
+            "gaps": 0,
+            "wrongOwner": 0,
+            "localCollisions": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "residents",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r48ae-residents",
+        "probe"
+      ],
+      "summarySha256": "d5c007e13abb2d939303b0998bb8d2e1b7b1d29adcc87a3a72583d753a8b1e38",
+      "evidence": {
+        "simulationSteps": 58,
+        "commits": 4,
+        "confirmedSwaps": 6,
+        "callbackErrors": 1,
+        "reopened": [
+          114,
+          125
+        ]
+      }
+    },
+    {
+      "id": "moving",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r48ae-moving",
+        "probe"
+      ],
+      "summarySha256": "69a96f8fca9dbf0e2118f57c7b07d450a232b0538f58249433af1217abd8906a",
+      "evidence": {
+        "errors": 3,
+        "committed": 7,
+        "retired": 516,
+        "rejected": 1,
+        "afterFailure": "COMMITTED"
+      }
+    },
+    {
+      "id": "blockjobs",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r48ae-blockjobs",
+        "guard"
+      ],
+      "summarySha256": "796f4366b6127f41e9fdf474a04ca97a089975e8326e8746a6b921b1382475c5",
+      "evidence": {
+        "expectedErrors": 2,
+        "committed": 6,
+        "reopened": true,
+        "replayed": 0
+      }
+    },
+    {
+      "id": "dispatch-4",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r48ae-dispatch-4",
+        "auto",
+        "4",
+        "--dispatch"
+      ],
+      "summarySha256": "d0f955c444f90e2509f8e871413a30582609b6bf61f01f5f0724dce069a261d7",
+      "saveAuditSha256": "09feab46e4103caffb988f7b50c0e06977fa73b5b5ff08eb707d3135a1dd4b27",
+      "evidence": {
+        "workers": 4,
+        "afterRestart": 512,
+        "phases": [
+          {
+            "policy": "auto",
+            "matched": 512,
+            "elapsed": 97,
+            "serialSamples": 16,
+            "parallelSamples": 16,
+            "serialChoices": 0,
+            "parallelChoices": 1,
+            "serialRuns": 0,
+            "parallelRuns": 65,
+            "animalTicks": 41472,
+            "entityBatches": 81,
+            "entityGroups": 324
+          },
+          {
+            "policy": "safe",
+            "matched": 512,
+            "elapsed": 23,
+            "serialSamples": 0,
+            "parallelSamples": 0,
+            "serialChoices": 0,
+            "parallelChoices": 0,
+            "serialRuns": 0,
+            "parallelRuns": 0,
+            "animalTicks": 0,
+            "entityBatches": 0,
+            "entityGroups": 0
+          },
+          {
+            "policy": "off",
+            "matched": 512,
+            "elapsed": 23,
+            "serialSamples": 0,
+            "parallelSamples": 0,
+            "serialChoices": 0,
+            "parallelChoices": 0,
+            "serialRuns": 0,
+            "parallelRuns": 0,
+            "animalTicks": 0,
+            "entityBatches": 0,
+            "entityGroups": 0
+          },
+          {
+            "policy": "auto",
+            "matched": 512,
+            "elapsed": 86,
+            "serialSamples": 16,
+            "parallelSamples": 16,
+            "serialChoices": 0,
+            "parallelChoices": 1,
+            "serialRuns": 0,
+            "parallelRuns": 54,
+            "animalTicks": 35840,
+            "entityBatches": 70,
+            "entityGroups": 280
+          }
+        ]
+      }
+    },
+    {
+      "id": "dispatch-2",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r48ae-dispatch-2",
+        "auto",
+        "2",
+        "--dispatch"
+      ],
+      "summarySha256": "843f6c3d334e2a6bcf48e9c8a7f6ea5d8f5b0dc0c592dbddabd3c9b39839dd16",
+      "saveAuditSha256": "8bdef1d3701084fa740afe9dbf9e2b1abc3adac9e3eed263bc6180ec9b6ab062",
+      "evidence": {
+        "workers": 2,
+        "afterRestart": 512,
+        "phases": [
+          {
+            "policy": "auto",
+            "matched": 512,
+            "elapsed": 93,
+            "serialSamples": 16,
+            "parallelSamples": 16,
+            "serialChoices": 1,
+            "parallelChoices": 0,
+            "serialRuns": 61,
+            "parallelRuns": 0,
+            "animalTicks": 8192,
+            "entityBatches": 16,
+            "entityGroups": 64
+          },
+          {
+            "policy": "safe",
+            "matched": 512,
+            "elapsed": 23,
+            "serialSamples": 0,
+            "parallelSamples": 0,
+            "serialChoices": 0,
+            "parallelChoices": 0,
+            "serialRuns": 0,
+            "parallelRuns": 0,
+            "animalTicks": 0,
+            "entityBatches": 0,
+            "entityGroups": 0
+          },
+          {
+            "policy": "off",
+            "matched": 512,
+            "elapsed": 23,
+            "serialSamples": 0,
+            "parallelSamples": 0,
+            "serialChoices": 0,
+            "parallelChoices": 0,
+            "serialRuns": 0,
+            "parallelRuns": 0,
+            "animalTicks": 0,
+            "entityBatches": 0,
+            "entityGroups": 0
+          },
+          {
+            "policy": "auto",
+            "matched": 512,
+            "elapsed": 86,
+            "serialSamples": 16,
+            "parallelSamples": 16,
+            "serialChoices": 0,
+            "parallelChoices": 1,
+            "serialRuns": 0,
+            "parallelRuns": 54,
+            "animalTicks": 35840,
+            "entityBatches": 70,
+            "entityGroups": 280
+          }
+        ]
+      }
+    },
+    {
+      "id": "dispatch-off",
+      "mode": "disabled",
+      "fixture": "v2-main",
+      "args": [
+        "r48ae-dispatch-off",
+        "disabled",
+        "4",
+        "--dispatch"
+      ],
+      "summarySha256": "dc2e391275111c7a71f4a218c87693939d2434d8aed3ba3ac5edc25df04404cb",
+      "saveAuditSha256": "ab4cae9a59b4eeabaf3ca110537224ecf1260a737985405318d109918e01e685",
+      "evidence": {
+        "workers": 4,
+        "afterRestart": 512,
+        "phases": [
+          {
+            "policy": "auto",
+            "matched": 512,
+            "elapsed": 91,
+            "serialSamples": 0,
+            "parallelSamples": 0,
+            "serialChoices": 0,
+            "parallelChoices": 0,
+            "serialRuns": 0,
+            "parallelRuns": 0,
+            "animalTicks": 46592,
+            "entityBatches": 91,
+            "entityGroups": 364
+          }
+        ]
+      }
+    },
+    {
+      "id": "dispatch-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r48ae-dispatch-guard",
+        "guard",
+        "4",
+        "--dispatch"
+      ],
+      "summarySha256": "7347f92760abc80b220168c70f307395f78aa4d3f0d501fa0e461af18c0be0e7",
+      "saveAuditSha256": "46f1137a0f43a2dc987fa7c348722076b2ef63e7c26b3bb5c6dc99dbe30328dc",
+      "evidence": {
+        "workers": 4,
+        "afterRestart": 512,
+        "phases": [
+          {
+            "policy": "auto",
+            "matched": 512,
+            "elapsed": 94,
+            "serialSamples": 0,
+            "parallelSamples": 0,
+            "serialChoices": 0,
+            "parallelChoices": 0,
+            "serialRuns": 0,
+            "parallelRuns": 0,
+            "animalTicks": 0,
+            "entityBatches": 0,
+            "entityGroups": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "hoppers",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r48ae-hoppers",
+        "probe"
+      ],
+      "summarySha256": "cf674e0df135200a193b7ef4a952339ca26ecf88edc5f8418b4f508ed43d3310",
+      "evidence": {
+        "stages": 8,
+        "locked": 144,
+        "outputAfterRestart": 1296,
+        "hopperTransfers": 1584,
+        "overlap": 4
+      }
+    },
+    {
+      "id": "isolate",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r48ae-isolate"
+      ],
+      "summarySha256": "9b81b1d50881c5ec01c3b354ec2ac819dcadaf22691300bf998f5c13cc80d573",
+      "saveAuditSha256": "25e2059a6df6c22f593af4e40c5182374d690244bc0c94cf6aefc58c06da47b2",
+      "evidence": {
+        "expectedClockErrors": 3,
+        "expectedMailboxErrors": 3,
+        "pending": 0,
+        "followUpCommitted": true,
+        "applesAfterRestart": 64
+      }
+    },
+    {
+      "id": "api",
+      "mode": "api",
+      "fixture": "v2-api",
+      "args": [
+        "api",
+        "r48ae-api",
+        "--chunks"
+      ],
+      "summarySha256": "148d0a701c3f40212c9851d59c3c1c00b959cec5cf2f4bf82ee59b76fe61f23e",
+      "saveAuditSha256": "4c9c843e416e8d1351df5c11d9b9d9cfb623d1929e0085f780185aca6633c748",
+      "evidence": [
+        {
+          "modCommitted": 15,
+          "expectedModErrors": 3,
+          "clockErrors": 0,
+          "errors": 0,
+          "decodeErrors": 0
+        },
+        {
+          "modCommitted": 15,
+          "expectedModErrors": 3,
+          "clockErrors": 0,
+          "errors": 0,
+          "decodeErrors": 0
+        }
+      ]
+    },
+    {
+      "id": "topology",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r48ae-topology",
+        "probe"
+      ],
+      "summarySha256": "8f8eeb74970264d2bc78ba720273cdb34bed726684e6c0d9b3b81fabc3082d22",
+      "saveAuditSha256": "2e190dd4cea047ca79fa172e910d82921b9179822870e8e3e36f8ed8fdfd5761",
+      "evidence": {
+        "afterRestart": 33,
+        "rounds": [
+          {
+            "switches": 24,
+            "overlap": [
+              2,
+              1,
+              2
+            ],
+            "events": 2442,
+            "duplicates": 0,
+            "gaps": 0,
+            "wrongOwner": 0,
+            "localCollisions": 0
+          },
+          {
+            "switches": 8,
+            "overlap": [
+              2,
+              1,
+              2
+            ],
+            "events": 858,
+            "duplicates": 0,
+            "gaps": 0,
+            "wrongOwner": 0,
+            "localCollisions": 0
+          }
+        ]
+      }
+    }
+  ]
+}

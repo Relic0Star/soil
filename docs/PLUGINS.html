@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Soil 0.5.9 · Forge 与插件兼容层 0.1.5 实测</title>
+<style>
+:root{--ink:#192c2a;--dim:#526864;--accent:#016d58;--alert:#913921;--paper:#fff;--ground:#f6f6f1;--line:#d6ded7;--m-state:140ms;--m-ease:ease-out}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.65 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1110px;margin:auto;padding:30px 38px 54px}.brand,nav,.stats,.lead{display:flex;justify-content:space-between;align-items:baseline;gap:12px 24px;flex-wrap:wrap}
+.brand{padding-bottom:17px;border-bottom:1px solid var(--ink);letter-spacing:.01em;font-size:14px;color:var(--dim)}
+.brand b{color:var(--accent);font:800 25px/1.15 Georgia,serif;letter-spacing:-.03em}
+nav{justify-content:start;font-size:14px}a{color:var(--accent);text-underline-offset:4px}
+h1,h2,h3,p,figure,fieldset{margin:0}h1{font-size:clamp(28px,4vw,45px);line-height:1.26;font-weight:720;letter-spacing:-.025em}
+h2,figcaption{font-size:clamp(21px,2.55vw,28px);line-height:1.45;font-weight:650;letter-spacing:-.012em}
+.lead{margin-top:28px}.lede{font-size:17px;margin:10px 0 20px;max-width:51em}
+.stats{border-block:1px solid var(--line);padding:19px 0;align-items:start;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.stats p{font-size:14px;color:var(--dim)}.stats strong{display:block;font-size:clamp(24px,3.2vw,36px);font-weight:650;color:var(--ink);line-height:1.3}
+.stats p:first-child strong{color:var(--accent)}
+.caution{border-left:3px solid #b2553c;padding:1px 0 1px 14px;color:var(--alert);font-size:15px;margin-top:20px}
+section{padding-top:32px}section>p{margin-top:8px}section+section{margin-top:32px;border-top:1px solid var(--line)}
+.caption,footer,.axes,details p{color:var(--dim);font-size:14px;line-height:1.7}.caption{margin-top:7px}
+fieldset{min-width:0;padding:23px 26px 20px;background:var(--paper);border:1px solid var(--line);margin-top:16px}
+legend{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+input[type=radio]{margin:0 6px 0 0;accent-color:var(--accent);width:16px;height:16px;vertical-align:middle}
+label{font-size:15px;padding-bottom:3px;color:var(--dim);cursor:pointer;vertical-align:middle;transition:color var(--m-state) var(--m-ease)}
+label+input[type=radio]{margin-left:20px}input:checked+label{font-weight:700;color:var(--accent);border-bottom:2px solid currentColor}
+:focus-visible{outline:3px solid #007560;outline-offset:4px}figure{display:none;padding-top:22px}
+#auth:checked~.auth,#cmd:checked~.cmd{display:block}
+figcaption strong{color:var(--accent);white-space:nowrap}.bars{--name:118px;--end:80px;margin:23px 0 17px}
+.bar{display:grid;position:relative;grid-template-columns:var(--name) minmax(0,1fr);align-items:center;min-height:46px;padding-right:var(--end)}
+.name{font-weight:550;font-size:15px}.track{height:100%;position:relative;border-left:1px solid #829991;background:linear-gradient(90deg,transparent calc(100% - 1px),#dee5df 0) repeat-x;background-size:25% 100%}
+.fill,.value{position:absolute;top:50%;transform:translateY(-50%)}.fill{height:15px;background:#819990}.value{font-size:15px;font-weight:650;white-space:nowrap;padding-left:8px}
+.peak .fill{background:var(--accent);height:21px}.peak .name,.peak .value{color:var(--accent);font-weight:750}
+.axis{display:flex;justify-content:space-between;margin:4px var(--end) 0 var(--name);font-size:12px;color:var(--dim)}.axis span{width:0;display:flex;justify-content:center}
+details{margin:0;border-bottom:1px solid var(--line)}.sample:first-of-type{margin-top:16px;border-top:1px solid var(--line)}
+summary{padding:14px 3px;cursor:pointer;color:var(--accent);font-weight:650}summary span{color:var(--dim);font-size:14px;font-weight:400;float:right}
+details p{margin:4px 0 12px}table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.5;margin:16px 0 12px}
+td,th{text-align:right;padding:9px 10px;border-bottom:1px solid var(--line);font-weight:450}th:first-child{text-align:left;padding-left:0;overflow-wrap:anywhere}td:last-child,th:last-child{padding-right:0}
+thead th{font-size:14px;color:var(--dim);font-weight:650;border-bottom:1px solid #a2b4ad}
+.ticks{table-layout:fixed}.ticks th:first-child{width:9%}.ticks th:nth-child(2){width:13%}
+li{margin:8px 0}ul{padding-left:22px}footer{margin-top:30px;padding-top:16px;border-top:1px solid var(--line)}
+footer code{overflow-wrap:anywhere;font-size:12px}code{font: .94em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.comparison{table-layout:fixed}.comparison th:first-child{width:33%}
+.comparison tr:nth-child(odd) th,.comparison tr:nth-child(odd) td{border-top:1px solid #9eafa5}
+.comparison .delayed{color:var(--alert);font-weight:700}.activity:first-of-type{border-top:1px solid var(--line);margin-top:16px}
+@media(max-width:700px){
+ main{padding:19px 17px 28px}.brand{gap:10px;font-size:13px}.lead{margin-top:23px;gap:8px}nav{gap:16px}
+ .lede{font-size:15px}.stats{grid-template-columns:1fr 1fr;gap:13px}.stats p:first-child{grid-column:1/-1}
+ .stats p:first-child strong{font-size:33px}.stats p{font-size:13px}.stats strong{font-size:23px}
+ section{padding-top:23px}section+section{margin-top:26px}fieldset{padding:17px 12px}
+ .bars{--name:0px;--end:68px;margin:14px 0 20px}.bar{display:block;padding-top:4px}
+ .track{height:30px}.fill{height:12px}.peak .fill{height:17px}.value{font-size:14px;padding-left:6px}
+ .name{font-size:14px}.axis{padding-left:2px;font-size:11px}
+ .caption,details p,.caution{font-size:14px}summary span{display:block;float:none;font-size:13px;padding-left:18px}
+ table{font-size:13px}td,th{padding:9px 4px}thead th{font-size:12px}
+ .comparison td,.comparison th{padding:8px 2px;font-size:clamp(10px,3vw,13px)}
+ .comparison th:first-child{width:31%}.comparison th:nth-child(2){width:14%}
+ .comparison thead th{font-size:11px}.activity p{font-size:14px}
+ .matrix{table-layout:fixed}.matrix th:first-child{width:49%}.ticks td,.ticks th{font-size:12px;padding:7px 1px}
+ .ticks td{font-size:clamp(10px,3.15vw,13px)}.ticks th:first-child{width:11%}.ticks th:nth-child(2){width:15%}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{body{background:white}main{padding:0}figure{display:block;break-inside:avoid}nav,input,label{display:none}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><b>Soil 0.5.9</b><span>Minecraft 1.20.1 · Forge 47.4.32 · Java 17 · 兼容层 0.1.5</span></div>
+<div class="lead"><h1>Forge 与常用插件实服验证</h1><nav aria-label="页内导航"><a href="#load">认证负载</a><a href="#activity">多人活动</a><a href="#registry">模组互通</a><a href="#checks">版本与功能</a><a href="#limits">开服须知</a></nav></div>
+<p class="lede">在两个独立测试服中同时启用 EssentialsX、Spawn、Chat、AuthMe、CMILib、LuckPerms、Vault 和 PlaceholderAPI。首组数据来自八插件组合。另在六个独立副本中核对两种权限后端的 24 人和 40 人表现。</p>
+<div class="stats">
+<p><strong>20.00 TPS</strong>24 个 100 tick 窗口的最低值</p>
+<p><strong>24 个客户端</strong>分批进入后同时在线</p>
+<p><strong>7.95 ms</strong>tick 工作耗时 p95 峰值</p>
+</div>
+<p class="caution">本机超平坦短测，视距与模拟距离均为 4。未模拟公网、持续生成区块或大型机器。CMI 本体尚未测试。</p>
+</header>
+<section id="load">
+<h2>注册、登录和命令响应</h2>
+<p>两组独立测试分别记为 A、B。每组分六批，每批 4 人同时注册。48 次注册和 48 次重启登录均完成，另记录了 1,728 次日常命令响应。此处未加载下方混装场景中的四个 Forge 模组。</p>
+<fieldset><legend>选择要比较的响应耗时</legend>
+<input type="radio" name="metric" id="auth" checked><label for="auth">注册与登录</label>
+<input type="radio" name="metric" id="cmd"><label for="cmd">日常命令</label>
+<figure data-picture class="chart auth" aria-labelledby="heading-auth" data-limit="200">
+<figcaption id="heading-auth">注册与登录的 p95 为 <strong>98–154 ms</strong></figcaption>
+<p class="caption">从发送注册或登录指令到客户端收到成功提示。每轮 24 个样本，不含建立连接和等待上一批玩家的时间。</p>
+<div class="bars"><div class="bar peak"><div class="name">A · 首次注册</div>
+<div class="track"><div class="fill" style="width:77.00000%" aria-hidden="true"></div>
+<span class="value" style="left:77.00000%">154 ms</span></div></div>
+<div class="bar"><div class="name">A · 重启登录</div>
+<div class="track"><div class="fill" style="width:49.00000%" aria-hidden="true"></div>
+<span class="value" style="left:49.00000%">98 ms</span></div></div>
+<div class="bar"><div class="name">B · 首次注册</div>
+<div class="track"><div class="fill" style="width:64.00000%" aria-hidden="true"></div>
+<span class="value" style="left:64.00000%">128 ms</span></div></div>
+<div class="bar"><div class="name">B · 重启登录</div>
+<div class="track"><div class="fill" style="width:56.00000%" aria-hidden="true"></div>
+<span class="value" style="left:56.00000%">112 ms</span></div></div><div class="axis" aria-hidden="true"><span>0</span><span>50</span><span>100</span><span>150</span><span>200</span></div></div>
+<p class="caption">横轴从 0 开始，单位为毫秒。深色标出最高的 p95，数值相同的轮次一并标出。每轮的 p95 取排序后第 ⌈95% × 样本数⌉ 个值。</p>
+</figure>
+<figure data-picture class="chart cmd" aria-labelledby="heading-cmd" data-limit="15">
+<figcaption id="heading-cmd">日常命令的 p95 为 <strong>5–13 ms</strong></figcaption>
+<p class="caption">从发送指令到收到对应回复。每轮 432 个样本，包含 288 次 ping 和 144 次余额查询。</p>
+<div class="bars"><div class="bar"><div class="name">A · 首次注册</div>
+<div class="track"><div class="fill" style="width:33.33333%" aria-hidden="true"></div>
+<span class="value" style="left:33.33333%">5 ms</span></div></div>
+<div class="bar"><div class="name">A · 重启登录</div>
+<div class="track"><div class="fill" style="width:53.33333%" aria-hidden="true"></div>
+<span class="value" style="left:53.33333%">8 ms</span></div></div>
+<div class="bar"><div class="name">B · 首次注册</div>
+<div class="track"><div class="fill" style="width:73.33333%" aria-hidden="true"></div>
+<span class="value" style="left:73.33333%">11 ms</span></div></div>
+<div class="bar peak"><div class="name">B · 重启登录</div>
+<div class="track"><div class="fill" style="width:86.66667%" aria-hidden="true"></div>
+<span class="value" style="left:86.66667%">13 ms</span></div></div><div class="axis" aria-hidden="true"><span>0</span><span>3.75</span><span>7.5</span><span>11.25</span><span>15</span></div></div>
+<p class="caption">横轴从 0 开始，单位为毫秒。深色标出最高的 p95，数值相同的轮次一并标出。每轮的 p95 取排序后第 ⌈95% × 样本数⌉ 个值。</p>
+</figure>
+</fieldset>
+<h3 style="margin-top:25px">每轮的 tick 和延迟明细</h3>
+<p class="caption">每次采样至少间隔 105 tick，取最近 100 tick。工作耗时表示服务器执行任务的时间，tick 间隔还包含等待。20 TPS 对应每 tick 约 50 ms。</p>
+<details class="sample"><summary>A · 首次注册 <span>最低 20.00 TPS · 工作耗时 p95 最高 5.02 ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 51.67 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>3.98</td><td>5.02</td><td>12.78</td><td>51.69</td></tr><tr><th scope="row">2</th><td>20.00</td><td>3.73</td><td>4.70</td><td>7.24</td><td>51.84</td></tr><tr><th scope="row">3</th><td>20.00</td><td>3.55</td><td>4.77</td><td>8.78</td><td>51.87</td></tr><tr><th scope="row">4</th><td>20.00</td><td>3.56</td><td>4.49</td><td>6.42</td><td>51.78</td></tr><tr><th scope="row">5</th><td>20.00</td><td>3.55</td><td>4.53</td><td>9.08</td><td>51.65</td></tr><tr><th scope="row">6</th><td>20.00</td><td>3.43</td><td>3.99</td><td>8.70</td><td>51.72</td></tr></tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 133 / 154 / 154 ms。命令响应为 3 / 5 / 7 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
+</details>
+<details class="sample"><summary>A · 重启登录 <span>最低 20.00 TPS · 工作耗时 p95 最高 5.56 ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 50.89 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>3.82</td><td>5.56</td><td>18.65</td><td>55.02</td></tr><tr><th scope="row">2</th><td>20.00</td><td>3.75</td><td>5.39</td><td>6.68</td><td>50.72</td></tr><tr><th scope="row">3</th><td>20.00</td><td>3.52</td><td>5.27</td><td>5.89</td><td>50.76</td></tr><tr><th scope="row">4</th><td>20.00</td><td>3.77</td><td>5.49</td><td>11.69</td><td>50.80</td></tr><tr><th scope="row">5</th><td>20.00</td><td>3.58</td><td>5.29</td><td>6.05</td><td>50.82</td></tr><tr><th scope="row">6</th><td>20.00</td><td>3.66</td><td>5.29</td><td>9.04</td><td>50.71</td></tr></tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 61 / 98 / 98 ms。命令响应为 3 / 8 / 10 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
+</details>
+<details class="sample"><summary>B · 首次注册 <span>最低 20.00 TPS · 工作耗时 p95 最高 7.95 ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 50.75 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>3.36</td><td>3.63</td><td>11.63</td><td>50.81</td></tr><tr><th scope="row">2</th><td>20.00</td><td>3.51</td><td>4.94</td><td>6.22</td><td>50.68</td></tr><tr><th scope="row">3</th><td>20.00</td><td>3.89</td><td>6.54</td><td>9.13</td><td>50.75</td></tr><tr><th scope="row">4</th><td>20.00</td><td>5.90</td><td>7.61</td><td>12.78</td><td>50.63</td></tr><tr><th scope="row">5</th><td>20.00</td><td>5.37</td><td>7.95</td><td>11.09</td><td>50.39</td></tr><tr><th scope="row">6</th><td>20.00</td><td>5.06</td><td>5.78</td><td>14.49</td><td>54.06</td></tr></tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 114 / 128 / 128 ms。命令响应为 4 / 11 / 12 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
+</details>
+<details class="sample"><summary>B · 重启登录 <span>最低 20.00 TPS · 工作耗时 p95 最高 7.13 ms</span></summary>
+<p>最后一批登录完成时，最近 100 tick 为 20.00 TPS，最长 tick 间隔 70.28 ms。下表为所有客户端在线后的六个窗口，耗时和间隔单位均为毫秒。</p>
+<table class="ticks"><thead><tr><th>窗口</th><th>TPS</th><th>工作均值</th><th>工作 p95</th><th>工作峰值</th><th>间隔峰值</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>5.37</td><td>6.72</td><td>18.53</td><td>50.56</td></tr><tr><th scope="row">2</th><td>20.00</td><td>5.53</td><td>6.97</td><td>11.87</td><td>55.69</td></tr><tr><th scope="row">3</th><td>20.00</td><td>5.88</td><td>7.13</td><td>18.40</td><td>50.79</td></tr><tr><th scope="row">4</th><td>20.00</td><td>5.50</td><td>6.95</td><td>11.14</td><td>54.71</td></tr><tr><th scope="row">5</th><td>20.00</td><td>5.06</td><td>5.88</td><td>10.02</td><td>50.92</td></tr><tr><th scope="row">6</th><td>20.00</td><td>5.31</td><td>6.79</td><td>9.49</td><td>50.51</td></tr></tbody></table>
+<p>认证响应 p50 / p95 / 最大值为 81 / 112 / 112 ms。命令响应为 5 / 13 / 15 ms。24 个余额、144 次移动和 144 份聊天投递均已核对。</p>
+</details>
+<p class="caption">4 个 JVM 可见处理器，最大堆 1850 MiB。本机协议客户端在回环地址使用临时离线连接。每轮都验证 24 个客户端仍能接收区块、保活与聊天消息。重启复用账号和余额。测试副本关闭 AuthMe 地理位置查询及语言包自动下载。两份 24 人副本均采用 SQLite，关闭了 AuthMe 的 DataSource.caching。</p>
+</section>
+<section id="activity">
+<h2>两种权限后端的 24 人和 40 人短测</h2>
+<p>单独部署 LuckPerms 的 Forge 版或 Bukkit 版，使用测试插件和模组交叉检查授权、撤权、重连与区域查询。每组独立开服。此处没有安装上方的整套八插件。</p>
+<table class="comparison" aria-label="多人负载按权限后端对照"><thead><tr><th>场景与权限后端</th><th>最低<br>TPS</th><th>工作 p95<br>峰值 ms</th><th>最长间隔<br>ms</th><th>超过 100 ms<br>次数</th></tr></thead><tbody><tr><th scope="row">24 人常规指令 · Forge</th><td>20.00</td><td>5.26</td><td>52.79</td><td>0</td></tr><tr><th scope="row">24 人常规指令 · Bukkit</th><td>20.00</td><td>5.21</td><td>51.73</td><td>0</td></tr><tr><th scope="row">40 人跨区移动 · Forge</th><td>19.99</td><td>6.21</td><td>51.99</td><td>0</td></tr><tr><th scope="row">40 人跨区移动 · Bukkit</th><td>19.99</td><td>6.96</td><td>58.96</td><td>0</td></tr><tr><th scope="row">40 人移动与农场 · Forge</th><td>19.99</td><td>9.21</td><td>54.60</td><td>0</td></tr><tr><th scope="row">40 人移动与农场 · Bukkit</th><td>20.00</td><td>10.30</td><td>54.24</td><td>0</td></tr></tbody></table>
+<p class="caption">每个窗口取最近 100 个完整刻间隔。低 TPS 与长间隔反映不同的卡顿情况。超时次数只统计采样窗口，点开各行可查看明细。指令耗时按一整批的最后一条回复计算。</p>
+<details class="activity"><summary>24 人常规指令 · Forge<span>6 个窗口 · 指令批次最慢 86 ms</span></summary>
+<p>收到 852 条指令回复，异步权限检查返回 192 次。</p>
+<table class="ticks" aria-label="24 人常规指令 · Forge的逐窗口数据"><thead><tr><th>窗口</th><th>TPS</th><th>工作 p95<br>ms</th><th>最长间隔<br>ms</th><th>超过 100 ms<br>次数</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>5.26</td><td>51.33</td><td>0</td></tr><tr><th scope="row">2</th><td>20.00</td><td>4.34</td><td>50.77</td><td>0</td></tr><tr><th scope="row">3</th><td>20.00</td><td>4.21</td><td>50.88</td><td>0</td></tr><tr><th scope="row">4</th><td>20.00</td><td>3.28</td><td>50.73</td><td>0</td></tr><tr><th scope="row">5</th><td>20.00</td><td>4.01</td><td>52.16</td><td>0</td></tr><tr><th scope="row">6</th><td>20.00</td><td>4.87</td><td>52.79</td><td>0</td></tr></tbody></table></details>
+<details class="activity"><summary>24 人常规指令 · Bukkit<span>6 个窗口 · 指令批次最慢 148 ms</span></summary>
+<p>收到 852 条指令回复，异步权限检查返回 192 次。</p>
+<table class="ticks" aria-label="24 人常规指令 · Bukkit的逐窗口数据"><thead><tr><th>窗口</th><th>TPS</th><th>工作 p95<br>ms</th><th>最长间隔<br>ms</th><th>超过 100 ms<br>次数</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>5.21</td><td>51.73</td><td>0</td></tr><tr><th scope="row">2</th><td>20.00</td><td>5.09</td><td>51.13</td><td>0</td></tr><tr><th scope="row">3</th><td>20.00</td><td>3.96</td><td>50.77</td><td>0</td></tr><tr><th scope="row">4</th><td>20.00</td><td>3.23</td><td>50.84</td><td>0</td></tr><tr><th scope="row">5</th><td>20.00</td><td>4.11</td><td>50.78</td><td>0</td></tr><tr><th scope="row">6</th><td>20.00</td><td>4.61</td><td>50.77</td><td>0</td></tr></tbody></table></details>
+<details class="activity"><summary>40 人跨区移动 · Forge<span>12 个窗口 · 指令批次最慢 123 ms</span></summary>
+<p>收到 2,380 条指令回复，异步权限检查返回 560 次。每个客户端移动 192 格，服务端确认 480 次跨界，位置纠正 0 次。</p>
+<table class="ticks" aria-label="40 人跨区移动 · Forge的逐窗口数据"><thead><tr><th>窗口</th><th>TPS</th><th>工作 p95<br>ms</th><th>最长间隔<br>ms</th><th>超过 100 ms<br>次数</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>6.21</td><td>51.67</td><td>0</td></tr><tr><th scope="row">2</th><td>20.00</td><td>4.58</td><td>51.86</td><td>0</td></tr><tr><th scope="row">3</th><td>20.00</td><td>4.41</td><td>51.78</td><td>0</td></tr><tr><th scope="row">4</th><td>20.00</td><td>4.89</td><td>51.59</td><td>0</td></tr><tr><th scope="row">5</th><td>19.99</td><td>4.54</td><td>51.81</td><td>0</td></tr><tr><th scope="row">6</th><td>20.00</td><td>4.40</td><td>51.94</td><td>0</td></tr><tr><th scope="row">7</th><td>20.00</td><td>4.58</td><td>51.89</td><td>0</td></tr><tr><th scope="row">8</th><td>20.00</td><td>4.67</td><td>51.73</td><td>0</td></tr><tr><th scope="row">9</th><td>20.00</td><td>4.43</td><td>51.57</td><td>0</td></tr><tr><th scope="row">10</th><td>20.00</td><td>4.48</td><td>51.99</td><td>0</td></tr><tr><th scope="row">11</th><td>20.00</td><td>4.38</td><td>51.91</td><td>0</td></tr><tr><th scope="row">12</th><td>20.00</td><td>4.38</td><td>51.60</td><td>0</td></tr></tbody></table></details>
+<details class="activity"><summary>40 人跨区移动 · Bukkit<span>12 个窗口 · 指令批次最慢 102 ms</span></summary>
+<p>收到 2,380 条指令回复，异步权限检查返回 560 次。每个客户端移动 192 格，服务端确认 480 次跨界，位置纠正 0 次。</p>
+<table class="ticks" aria-label="40 人跨区移动 · Bukkit的逐窗口数据"><thead><tr><th>窗口</th><th>TPS</th><th>工作 p95<br>ms</th><th>最长间隔<br>ms</th><th>超过 100 ms<br>次数</th></tr></thead><tbody><tr><th scope="row">1</th><td>19.99</td><td>6.96</td><td>51.83</td><td>0</td></tr><tr><th scope="row">2</th><td>20.00</td><td>5.55</td><td>58.96</td><td>0</td></tr><tr><th scope="row">3</th><td>20.00</td><td>5.64</td><td>51.75</td><td>0</td></tr><tr><th scope="row">4</th><td>20.00</td><td>5.62</td><td>52.30</td><td>0</td></tr><tr><th scope="row">5</th><td>20.00</td><td>5.13</td><td>51.72</td><td>0</td></tr><tr><th scope="row">6</th><td>20.00</td><td>4.55</td><td>51.83</td><td>0</td></tr><tr><th scope="row">7</th><td>20.00</td><td>4.71</td><td>51.92</td><td>0</td></tr><tr><th scope="row">8</th><td>20.00</td><td>4.64</td><td>52.57</td><td>0</td></tr><tr><th scope="row">9</th><td>20.00</td><td>4.52</td><td>56.72</td><td>0</td></tr><tr><th scope="row">10</th><td>20.00</td><td>4.53</td><td>51.88</td><td>0</td></tr><tr><th scope="row">11</th><td>20.00</td><td>4.49</td><td>51.84</td><td>0</td></tr><tr><th scope="row">12</th><td>20.00</td><td>4.59</td><td>51.79</td><td>0</td></tr></tbody></table></details>
+<details class="activity"><summary>40 人移动与农场 · Forge<span>12 个窗口 · 指令批次最慢 82 ms</span></summary>
+<p>收到 2,380 条指令回复，异步权限检查返回 560 次。每个客户端移动 192 格，服务端确认 480 次跨界，位置纠正 0 次。另加载 240 头牛和 40 个漏斗，结束时核对 12,800 件物品，累计转移 7,240 件。</p>
+<table class="ticks" aria-label="40 人移动与农场 · Forge的逐窗口数据"><thead><tr><th>窗口</th><th>TPS</th><th>工作 p95<br>ms</th><th>最长间隔<br>ms</th><th>超过 100 ms<br>次数</th></tr></thead><tbody><tr><th scope="row">1</th><td>19.99</td><td>9.21</td><td>51.59</td><td>0</td></tr><tr><th scope="row">2</th><td>20.00</td><td>8.17</td><td>51.63</td><td>0</td></tr><tr><th scope="row">3</th><td>20.00</td><td>7.93</td><td>51.58</td><td>0</td></tr><tr><th scope="row">4</th><td>20.00</td><td>7.99</td><td>51.56</td><td>0</td></tr><tr><th scope="row">5</th><td>20.00</td><td>7.81</td><td>51.51</td><td>0</td></tr><tr><th scope="row">6</th><td>20.00</td><td>7.60</td><td>51.89</td><td>0</td></tr><tr><th scope="row">7</th><td>20.00</td><td>7.97</td><td>51.70</td><td>0</td></tr><tr><th scope="row">8</th><td>20.00</td><td>7.81</td><td>54.60</td><td>0</td></tr><tr><th scope="row">9</th><td>20.00</td><td>8.06</td><td>51.48</td><td>0</td></tr><tr><th scope="row">10</th><td>20.00</td><td>8.19</td><td>51.68</td><td>0</td></tr><tr><th scope="row">11</th><td>19.99</td><td>7.64</td><td>51.88</td><td>0</td></tr><tr><th scope="row">12</th><td>20.00</td><td>7.50</td><td>51.60</td><td>0</td></tr></tbody></table></details>
+<details class="activity"><summary>40 人移动与农场 · Bukkit<span>12 个窗口 · 指令批次最慢 65 ms</span></summary>
+<p>收到 2,380 条指令回复，异步权限检查返回 560 次。每个客户端移动 192 格，服务端确认 480 次跨界，位置纠正 0 次。另加载 240 头牛和 40 个漏斗，结束时核对 12,800 件物品，累计转移 7,240 件。</p>
+<table class="ticks" aria-label="40 人移动与农场 · Bukkit的逐窗口数据"><thead><tr><th>窗口</th><th>TPS</th><th>工作 p95<br>ms</th><th>最长间隔<br>ms</th><th>超过 100 ms<br>次数</th></tr></thead><tbody><tr><th scope="row">1</th><td>20.00</td><td>8.96</td><td>51.33</td><td>0</td></tr><tr><th scope="row">2</th><td>20.00</td><td>8.31</td><td>51.53</td><td>0</td></tr><tr><th scope="row">3</th><td>20.00</td><td>7.68</td><td>51.52</td><td>0</td></tr><tr><th scope="row">4</th><td>20.00</td><td>7.46</td><td>52.28</td><td>0</td></tr><tr><th scope="row">5</th><td>20.00</td><td>7.44</td><td>51.65</td><td>0</td></tr><tr><th scope="row">6</th><td>20.00</td><td>7.93</td><td>51.47</td><td>0</td></tr><tr><th scope="row">7</th><td>20.00</td><td>7.46</td><td>51.67</td><td>0</td></tr><tr><th scope="row">8</th><td>20.00</td><td>7.26</td><td>51.53</td><td>0</td></tr><tr><th scope="row">9</th><td>20.00</td><td>7.89</td><td>51.71</td><td>0</td></tr><tr><th scope="row">10</th><td>20.00</td><td>7.40</td><td>51.66</td><td>0</td></tr><tr><th scope="row">11</th><td>20.00</td><td>7.38</td><td>54.24</td><td>0</td></tr><tr><th scope="row">12</th><td>20.00</td><td>10.30</td><td>51.55</td><td>0</td></tr></tbody></table></details>
+<p class="caution">这些本机回环客户端只执行预设动作。JVM 可见 6 个处理器，最大堆 2,800 MiB，视距和模拟距离均为 4。短测结果不能推算整合包的长期在线人数。</p>
+</section>
+<section id="registry">
+<h2>模组物品、方块交互和标签重载</h2>
+<p>基础回归中的插件桥测试使用一个专用 Forge 模组和一个调用 Bukkit 接口的测试插件。首次启动完成 109 项检查，重启完成 110 项。这两次启动同时覆盖聊天、权限与区块请求。</p>
+<ul>
+<li>测试插件保留同一个方块标签引用。首次重载后，Bukkit 可识别的成员从 <code>stone</code> 变为 <code>dirt</code>。重启后从 <code>dirt</code> 变回 <code>stone</code>。重载前取得的成员集合保持不变。</li>
+<li>方块快照保留完整的 <code>soilcheck:probe_block</code> 标识。该方块没有对应的 Bukkit 材质，不会被当成空气或液体。</li>
+<li>三层测试插件通过已声明的间接依赖取得同一个类。每次启动都验证 4 次 Bukkit 左键和 10 次右键事件。测试检查主副手、命中点、取消挖掘、分开控制方块与物品、换手与换方块后的实际结果。旁观者尝试打开两个箱子，客户端只收到获准的那一个窗口。</li>
+<li>Forge 已拒绝的物品操作保持拒绝。模组通过 Soil 接口拦截自定义方块点击，插件分别放行和拦截带 Forge 附加数据的花岗岩，两次均核对落地方块。</li>
+<li>两次停服后均核对玩家存档。模组齿轮有 7 个，NBT 标记值为 42。另外 6 个砖块的 Forge 附加数据值为 913。重启后，服务端在重新设置物品前再次核对原槽位和方块。</li>
+</ul>
+<p class="caution">这里验证了普通物品编辑、拒绝覆盖受保护槽位和数据保留。没有验证任意插件直接编辑模组物品或自定义背包界面的能力。</p>
+</section>
+<section id="checks">
+<h2>12 种组合完成首次启动和重启</h2>
+<p>共 24 次启动，记录 357 个检查步骤。各组合有重复步骤，最后一列为两次启动的上游混合平台警告合计。此表单独统计常用插件组合，不计并发负载、基础回归和故障测试。</p>
+<table class="matrix"><thead><tr><th>组合</th><th>首次</th><th>重启</th><th>警告</th></tr></thead><tbody><tr><th scope="row">EssentialsX 与 Spawn</th><td>14</td><td>10</td><td>2</td></tr><tr><th scope="row">EssentialsXChat 与记分板</th><td>15</td><td>12</td><td>2</td></tr><tr><th scope="row">工具包、禁言与离线邮件</th><td>10</td><td>7</td><td>2</td></tr><tr><th scope="row">EssentialsX 与 Forge 权限</th><td>14</td><td>10</td><td>2</td></tr><tr><th scope="row">AuthMe 5.7.0</th><td>21</td><td>13</td><td>2</td></tr><tr><th scope="row">AuthMe 6.1.0 Spigot Legacy</th><td>21</td><td>13</td><td>2</td></tr><tr><th scope="row">CMILib 1.6.1.6</th><td>6</td><td>6</td><td>0</td></tr><tr><th scope="row">CMILib 1.5.9.6</th><td>6</td><td>6</td><td>0</td></tr><tr><th scope="row">七插件组合</th><td>22</td><td>14</td><td>2</td></tr><tr><th scope="row">八插件预设</th><td>23</td><td>15</td><td>2</td></tr><tr><th scope="row">Forge 权限与双人认证隔离</th><td>28</td><td>20</td><td>2</td></tr><tr><th scope="row">八插件与四个 Forge 模组</th><td>30</td><td>21</td><td>2</td></tr></tbody></table>
+<p class="caption">EssentialsX、Spawn 和 Chat 使用 2.21.2，预设中的 AuthMe 为 5.7.0，CMILib 为 1.6.1.6。6.1.0 Spigot Legacy 仅作实验。</p>
+<ul>
+<li>双人测试核对未登录玩家的移动、聊天、物品与命令限制，登录后再测飞行权限隔离、转账、传送和私信。</li>
+<li>仅发送者在线时，插件用两种方式限定收件人。两次启动共 4 条消息只送达本人，控制台未收到副本。另拦截 6 条超长的 Bukkit 或 Paper 消息改写，随后发送的正常消息均已送达。</li>
+<li>Paper 聊天在首次启动和重启后各测一次。收件人断线重连时，旧私聊没有送到新连接。新连接共收到 2 条后续公开消息，控制台也按接收范围显示内容。渲染器抛出异常、返回空值或输出过长时，整条消息被丢弃。</li>
+<li>八插件与 Clumps、FerriteCore、Jade、ModernFix 同服运行时，核心仍对未经审核的模组保留维度并行限制。此组合单独做功能测试。</li>
+<li>认证故障测试中，缺少或重复插件、缺少或改动依赖、额外依赖这 5 种情况都在服务端就绪前停止启动。</li>
+<li>WorldEdit 混合选区中的普通方块改为玻璃。停服后核对朝北箱子内的 8 个模组齿轮、槽位及自定义数据，旁边桶的战利品表和种子也保持原样。</li>
+<li>15 次基础回归中有 14 次严格通过，包含上方的两次插件桥验证。两种权限后端的独立示例组合也完成撤权、占位符查询和等待关服。</li>
+</ul>
+<p class="caution"><b>旧组合的严格检查仍失败。</b> WorldEdit 与 EssentialsX 2.20.1 合装完成 70 项检查并正常退出，日志保留一条 EssentialsX 的混合平台警告。2.21.2 也会发出同类警告，功能测试按原文单独计数。</p>
+</section>
+<section id="limits">
+<h2>准备开服</h2>
+<p>公开发行包只提供空服务端。默认不加载兼容层，<code>plugins/</code> 为空。需要插件时请停服备份，自行提供原件，再用 <code>start.bat</code> 或 <code>sh start.sh</code> 启动。源码中的 <code>plugin-bridge/COMMON.md</code> 说明各版本的范围和限制。</p>
+<ul>
+<li>原缓存设置的一次 24 人首启中，注册后有一名客户端登录超时。上表使用关闭缓存后的全新副本，每批四人，仍保留 30 秒超时。空服启动器仅为尚无数据目录的受测 AuthMe 初始化这一项，不改动已有配置。</li>
+<li>AuthMe 5.7.0 缺少 ProtocolLib，6.1.0 Spigot Legacy 缺少 PacketEvents。两组日志均确认 <code>protectInventory</code> 自动停用。Soil 单独处理原版背包数据包，模组自定义界面与协议仍需逐个验证。</li>
+<li>测试期间关闭了 LuckPerms 自动翻译下载，开服时的网络和依赖下载可能影响启动及停服耗时。</li>
+<li>两个权限后端分开验证。八插件测试使用 Bukkit 版 LuckPerms。请勿同时安装 Forge 版和 Bukkit 版。</li>
+<li>请在存档副本中用非 OP 账号测试授权与撤权。不要直接迁移测试服上的认证或网络设置。</li>
+</ul>
+</section>
+<footer>原始摘要见源码中的 <code>plugin-bridge/common-results.json</code> 及 <code>docs/results/v0.5.9/clients.json</code>。可运行 <code>node tools/PluginReport.mjs --check</code> 重新核对本页。<br>
+区域核心 SHA-256　<code>fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563</code><br>
+插件桥 SHA-256　<code>15ca4a84d81437bc6b7c2a24b44d0312e3a55c72e415ff37b37f2b878b036759</code><br>
+兼容运行库 SHA-256　<code>e57a1dd4dea485e3270bb1743b3154015e7e4de49b9b92c1d132d20bdd75121a</code><br>
+发行包启动器 SHA-256　<code>b245045bbeb7807aa04270437651147e8f6a1b267f332b2e98eb7435fc0abd09</code><br>本地测试安装器 SHA-256　<code>eea507831568c6f23909e1e8b47d51c0cc31423a5535b979c006f08549a9acfc</code></footer>
+</main>
+</body>
+</html>

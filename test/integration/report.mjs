@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {cases} from './cases.mjs';
 const html=fs.readFileSync('docs/BENCHMARK.html','utf8');
 assert.doesNotMatch(html,/<script[^>]+src=|<iframe|<img|\/\*DATA\*\/|fetch\s*\(|XMLHttpRequest/i);
 const source=html.match(/<script>([\s\S]+?)<\/script>/)[1];
@@ -24,20 +25,47 @@ const ui=Object.fromEntries(ids.map(id=>[id,new Element()]));
 const document={getElementById:id=>ui[id],createElement:()=>new Element()};
 vm.runInNewContext(source,{document},{timeout:3000});
 assert.equal(ui.options.children.length,8);
-assert.equal(ui.tests.children.length,data.tests.length);
-assert.equal(ui.proofs.children.length,30);
-assert.equal(data.tests.filter(t=>t.group==='视野区块更新').length,4);
-assert.equal(data.tests.filter(t=>t.group==='脚下支撑方块').length,4);
-assert.equal(data.tests.filter(t=>t.group==='模式切换').length,2);
-assert.equal(data.tests.filter(t=>t.group==='实体与流体').length,4);
-assert.equal(data.tests.filter(t=>t.group==='步行寻路').length,4);
-assert.equal(data.tests.filter(t=>t.group==='实体调度采样').length,4);
-assert.equal(data.tests.filter(t=>t.group==='刷怪玩家筛选').length,3);
-assert.equal(data.tests.filter(t=>t.group==='逻辑核占用').length,2);
-assert.equal(data.tests.filter(t=>t.group==='跨区实体可见性').length,4);
-assert.equal(data.tests.filter(t=>t.group==='脚步声与游戏事件').length,3);
-assert.ok(data.tests.every(t=>t.group));
-assert.equal(data.tests.filter(t=>t.group==='方块状态缓存').length,4);
+// Results.mjs also reads the saved furnaces for every benchmark during collection.
+const plan=cases().map(t=>t.script==='benchmark'?{...t,audit:'machines'}:t);
+assert.equal(ui.tests.children.length,plan.length);
+assert.equal(data.tests.length,plan.length);
+assert.equal(ui.caseCount.textContent,plan.length);
+assert.equal(ui.audits.textContent,plan.filter(t=>t.audit).length+' 组另查存档文件');
+const labels=new Map(Object.entries({
+    packing:'区块段写入',arrivals:'批量传送','tick-index':'随机刻索引',autosave:'分批存盘',
+    palette:'区块段计数',drybox:'无流体区块段',borders:'区块交界处的碰撞',sweep:'移动碰撞',watch:'视野区块更新',
+    support:'脚下支撑方块',modes:'模式切换',fluids:'实体与流体',walkers:'步行寻路',spawning:'刷怪玩家筛选',
+    cpu:'逻辑核占用',viewers:'跨区实体可见性',steps:'脚步声与游戏事件',pages:'方块状态缓存',dispatch:'实体调度采样'
+}));
+for(const [i,t] of plan.entries()){
+    const row=data.tests[i];
+    assert.equal(row.id,t.id);
+    assert.equal(row.mode,t.mode);
+    assert.equal(row.audit,Boolean(t.audit));
+    assert.ok(row.group);
+    const expected=labels.get(t.id.startsWith('dispatch-')?'dispatch':t.script);
+    if(expected)assert.equal(row.group,expected);
+    assert.deepEqual(ui.tests.children[i].children.slice(0,4).map(cell=>cell.textContent),
+        [row.id,row.group,row.mode,row.audit?'已核对':'—']);
+}
+assert.equal(data.proof.length,39);
+const firstRun=id=>JSON.parse(fs.readFileSync('docs/results/v'+data.version+'/'+id+'.json','utf8')).runs[0];
+const live=firstRun('live').first,steps=firstRun('steps').cases[0];
+const [,dropCount,dropDetails]=data.proof.find(([name])=>name==='掉落物与 Forge');
+assert.equal(dropCount,live.regionalDropTicks.toLocaleString('en-US')+' 次区域线程更新');
+for(const [n,label] of [[live.modItemTicks,'模组物品回调'],[live.frictionCalls,'摩擦回调'],
+    [live.fluidCalls,'流体移动回调'],[live.expires,'过期事件']])
+    assert.match(dropDetails,new RegExp('(?:^|[^0-9])'+n+' 次'+label));
+const [,stepCount]=data.proof.find(([name])=>name==='脚步声与游戏事件');
+assert.equal(stepCount,'16 只牛，'+steps.handoffs+' 次总交接，脚步与环境声 '+steps.stepAndAmbient+' 次');
+for(const script of ['packing','arrivals','tick-index','autosave']){
+    const label=labels.get(script);
+    assert.equal(data.tests.filter(t=>t.group===label).length,script==='packing'?6:3);
+    assert.equal(data.proof.filter(([title])=>title===label).length,1);
+}
+assert.equal(new Set(data.proof.map(p=>p[0])).size,data.proof.length);
+assert.ok(data.proof.some(([title])=>title==='实体调度采样'));
+assert.deepEqual(ui.proofs.children.map(card=>card.children.map(field=>field.textContent)),data.proof);
 assert.equal(ui.alternating.children.length,32);
 assert.deepEqual(data.crossover.map(x=>[x.workers,x.batched]),[[2,true],[4,true],[4,false],[2,false]]);
 assert.equal(ui.hash.textContent,data.sha);

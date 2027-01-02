@@ -1,0 +1,43 @@
+{
+  "mode": "disabled",
+  "world": "rf-walkers-r56an-walkers-off",
+  "profile": "r56an-walkers-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.6.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.6.jar": "148ed68e385e9242bae9df60f779a10433eff36e6d3775a1b48d724741a82bff"
+  },
+  "runs": [
+    {
+      "players": 4,
+      "rounds": [
+        {
+          "policy": "auto",
+          "edge": false,
+          "arrivals": 4,
+          "walkVerified": 0,
+          "walkFast": 0,
+          "walkRegional": 0,
+          "walkFallback": 0,
+          "animalTicks": 1056
+        },
+        {
+          "policy": "auto",
+          "edge": true,
+          "arrivals": 4,
+          "walkVerified": 0,
+          "walkFast": 0,
+          "walkRegional": 0,
+          "walkFallback": 0,
+          "animalTicks": 800
+        }
+      ],
+      "errors": 0
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "walk-neighbour-filter=false"
+  ]
+}

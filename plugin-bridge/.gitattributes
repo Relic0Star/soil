@@ -1,0 +1,6 @@
+* text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# A JAR manifest ends its main section with an empty line (JAR File Specification).
+forge/resources/META-INF/MANIFEST.MF whitespace=-blank-at-eof

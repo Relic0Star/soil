@@ -11,6 +11,7 @@ import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -20,6 +21,11 @@ import org.spongepowered.asm.mixin.injection.*;
 /** Only a neutral result can bypass the original neighbor visitor. */
 @Mixin(value=WalkNodeEvaluator.class,remap=false)
 abstract class WalkNeighbourMixin {
+    @Unique private static WalkSection.Read<BlockState> regionforge$reader(LevelChunkSection section) {
+        // LevelChunk normalizes all-air sections to AIR regardless of palette contents.
+        return section.hasOnlyAir() ? (x,y,z)->Blocks.AIR.defaultBlockState() : section::getBlockState;
+    }
+
     @Unique private static boolean regionforge$neutral(BlockState state, BlockGetter world, BlockPos pos) {
         // Only stock blocks with position-independent adjacent path checks.
         // Recheck tag-dependent fire and water rules for every new scan.
@@ -43,7 +49,7 @@ abstract class WalkNeighbourMixin {
                 || level.getClass()!=PathNavigationRegion.class)
             return WalkNodeEvaluator.checkNeighbourBlocks(level,cursor,type);
         int x=cursor.getX(),y=cursor.getY(),z=cursor.getZ();
-        if (!WalkSection.interior(x,y,z) || level.isOutsideBuildHeight(y)
+        if (!WalkSection.inColumn(x,z) || level.isOutsideBuildHeight(y-1) || level.isOutsideBuildHeight(y+1)
                 || !(((PathNavigationRegion)level).getChunkForCollisions(x>>4,z>>4) instanceof LevelChunk chunk)
                 || chunk.getClass()!=LevelChunk.class || !(chunk.getLevel() instanceof ServerLevel world)
                 || world.getClass()!=ServerLevel.class || world.isDebug()) {
@@ -53,11 +59,17 @@ abstract class WalkNeighbourMixin {
         var scope=LivePhase.scope();
         if (scope==null ? Thread.currentThread()!=((LevelOwnerAccess)world).regionforge$getLevelThread() : !scope.owns(world))
             return WalkNodeEvaluator.checkNeighbourBlocks(level,cursor,type);
-        var section=chunk.getSection(level.getSectionIndex(y));
-        boolean clear=section.hasOnlyAir()
-                ? regionforge$neutral(Blocks.AIR.defaultBlockState(),level,cursor.set(x-1,y-1,z-1))
-                : WalkSection.clear(x,y,z,section::getBlockState,
+        var lower=chunk.getSection(level.getSectionIndex(y-1));
+        boolean vertical=!WalkSection.singleSection(y);
+        var upper=vertical?chunk.getSection(level.getSectionIndex(y+1)):lower;
+        boolean clear;
+        if (lower.hasOnlyAir() && (lower==upper || upper.hasOnlyAir())) {
+            clear=regionforge$neutral(Blocks.AIR.defaultBlockState(),level,cursor.set(x-1,y-1,z-1));
+        } else {
+            var low=regionforge$reader(lower);
+            clear=WalkSection.clear(x,y,z,low,lower==upper?low:regionforge$reader(upper),
                     (state,px,py,pz)->regionforge$neutral(state,level,cursor.set(px,py,pz)));
+        }
         if (!clear) {
             engine.walkFallback();
             return WalkNodeEvaluator.checkNeighbourBlocks(level,cursor.set(x,y,z),type);
@@ -74,7 +86,7 @@ abstract class WalkNeighbourMixin {
             return result;
         }
         cursor.set(x+1,y+1,z+1);
-        engine.walkFast(scope!=null);
+        engine.walkFast(scope!=null,vertical);
         return type;
     }
 }

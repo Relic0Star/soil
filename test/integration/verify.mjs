@@ -125,12 +125,23 @@ async function session(restart) {
     try {
         await wait('Done (',0,120000);
         record.readyMs=Date.now()-start;
+        if(mode!=='baseline') {
+            const extra=mods.length>1;
+            const expected=extra?'MODDED':'STANDARD',skipped=extra?22:0;
+            const boot=[...output.matchAll(/bootMixins=(\w+) vanillaHooksSkipped=(\d+)\b/g)];
+            assert.deepEqual(boot.map(m=>[m[1],Number(m[2])]),[[expected,skipped]]);
+            const hooks=await batch(['regionforge compat']);
+            const live=hooks.match(/forgeModSet=(\w+) pageHook=(\w+) trackingHook=(\w+) vanillaOptimizations=(\w+)/);
+            assert.ok(live,'Missing transformed class checks');
+            assert.deepEqual(live.slice(1),[extra?'extended':'base',...Array(3).fill(String(!extra))]);
+            record.boot={plan:boot[0][1],skipped:Number(boot[0][2]),page:live[2]==='true',tracking:live[3]==='true'};
+        }
         const info=await batch(['forge mods','gamerule doMobSpawning false','gamerule doWeatherCycle false',
             'gamerule randomTickSpeed 0','gamerule doDaylightCycle false','gamerule doEntityDrops false',
             'gamerule doTileDrops false','gamerule doFireTick false','gamerule sendCommandFeedback true',
             ...(['safe','off'].includes(mode)?['regionforge '+mode]:[])]);
         assert.match(info,/forge \(47\.4\.32\)/);
-        if(mode!=='baseline')assert.match(info,/regionforge \(0\.3\.9\)/);
+        if(mode!=='baseline')assert.match(info,/regionforge \(0\.5\.9\)/);
         if(modded) {
             for(const id of ['farmersdelight','clumps','ferritecore','jade','modernfix','waystones','balm'])assert.ok(info.includes(' : '+id+' ('),id+' was not loaded');
             if(mode.startsWith('create'))assert.ok(info.includes(' : create ('),'Create missing');

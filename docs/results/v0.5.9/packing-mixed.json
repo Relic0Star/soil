@@ -1,0 +1,46 @@
+{
+  "mode": "mixed",
+  "world": "rf-packing-r59t-packing-mixed",
+  "profile": "r59t-packing-mixed",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "runs": [
+    {
+      "restart": false,
+      "verified": 348,
+      "counters": {
+        "uniform": 0,
+        "mixed": 0,
+        "converted": 13176,
+        "compacted": 557
+      },
+      "disk": {
+        "sections": 96,
+        "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+      }
+    },
+    {
+      "restart": true,
+      "verified": 348,
+      "counters": {
+        "uniform": 0,
+        "mixed": 0,
+        "converted": 13176,
+        "compacted": 557
+      },
+      "disk": {
+        "sections": 96,
+        "sha256": "2cb1abe687c853edef055af51b7067b14b903acea64af306a06e248c54a0eed1"
+      }
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "uniform-section-writes=false",
+    "mixed-section-writes=true"
+  ]
+}

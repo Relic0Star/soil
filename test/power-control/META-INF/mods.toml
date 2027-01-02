@@ -1,0 +1,8 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="MIT"
+[[mods]]
+modId="rfpowercontrol"
+version="1.0.0"
+displayName="Forge energy control (test only)"
+description='''Energy, inspection and cable placement commands for marked disposable test worlds.'''

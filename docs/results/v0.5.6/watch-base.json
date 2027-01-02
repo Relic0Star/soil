@@ -1,0 +1,24 @@
+{
+  "mode": "baseline",
+  "world": "rf-watch-r56an-watch-base",
+  "profile": "r56an-watch-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "players": 2,
+      "initial": 218,
+      "rounds": [
+        {
+          "policy": "auto",
+          "steps": 20,
+          "packets": 1072,
+          "watchStayed": 0,
+          "watchShifted": 0,
+          "watchChanged": 0,
+          "watchSkipped": 0
+        }
+      ]
+    }
+  ]
+}

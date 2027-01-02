@@ -1,0 +1,43 @@
+Soil 0.5.9 空白服务端
+Minecraft Java 1.20.1  ·  Forge 47.4.32  ·  Java 17
+
+首次启动
+1. 将整个 Soil-1.20.1 目录解压到空位置。不要覆盖现有存档或服务端。
+2. 安装 64 位 Java 17。如系统有多个 Java，可将 JAVA17_HOME 指向 Java 17 安装目录。
+3. 阅读 https://aka.ms/MinecraftEULA 。仅在同意后将 eula.txt 中的 eula=false 改成 eula=true。
+4. Windows 运行 start.bat。Linux 在此目录运行 sh start.sh。首次启动需要联网安装 Forge 及其依赖。
+5. 看到 Done 后可连接 127.0.0.1:25565。控制台输入 regionforge health 检查负载，输入 stop 正常存档关服。
+
+本包默认只监听本机，启用正版验证，关闭 RCON 和查询。需要外部玩家接入时，请先配置白名单和防火墙。
+停服后编辑 server.properties，将 server-ip=127.0.0.1 改成 server-ip= 或指定本机的网卡地址。
+内存默认 1 至 4 GiB，在 user_jvm_args.txt 调整。并行设置在 config/regionforge.properties。
+分散且活跃的区域可以并行执行一部分任务。相邻区域会合并，未知模组和插件会限制并行范围。
+
+批量传送前预加载
+- 管理员在目标维度用 regionforge prepare add 320 640 提交目的地，参数是方块坐标 X、Z。
+- 用 regionforge prepare check 320 640 查看该位置。显示 ready=true 后再执行原来的传送命令。
+- regionforge prepare status 显示各维度合计状态。regionforge prepare clear 会撤销整台服务器的预加载请求。
+- 这些命令需要 4 级权限。最多同时保留 16 个位置，就绪后保留约 1,200 刻，原版传送行为不变。
+- 需要查找偶发停顿时，先运行 regionforge health mark，再用 regionforge health since 加上返回的数字。
+  两次命令之间须经过 1 至 1,200 个完整游戏刻。超过范围时重新记录起点。
+
+模组与可选的插件兼容层
+- 服务端没有预装第三方插件，也不会主动下载插件。停服备份后再添加自己信任的 1.20.1 Forge 模组到 mods/。
+- 插件目录 plugins/ 默认为空。兼容层 0.1.5 的 Forge 模块暂存在 soil-libs/bridge/，空服不加载它。
+- 确需插件时，停服后自行把受支持的 Bukkit、Spigot 或 Paper 插件及所需插件依赖放入 plugins/。
+  启动器会校验并补齐 16 个运行库，将本包的兼容模块移入 mods/。激活后不会因删除最后一个插件而自动关闭。
+  不要同时安装 Forge 版和 Bukkit 版 LuckPerms。部分 Bukkit API 尚未实现，先在存档副本验证实际功能。
+  模组物品和附加能力可能使放置操作仅经过 Forge。请在副本实测领地、登录和物品保护，确认后再开放。
+- 使用受支持的 AuthMe 原件时会按版本补齐私有运行库。存在 soil-libs/authme/ 时，缺少匹配的 AuthMe 将拒绝启动。
+- 识别到支持的 AuthMe 且 plugins/AuthMe/ 尚不存在时，启动器会新建配置并关闭 DataSource.caching，避免注册后自动登录读到旧记录。
+- 已有 AuthMe 数据目录保持不变。使用 SQLite 的旧服请备份后检查 config.yml 的 DataSource 段，将 caching 设为 false 可采用本版实测配置。
+  在正式开放前请实测注册、登录、权限和重连。CMILib 与 CMI 是不同项目，尚未实测付费的 CMI 本体。
+- 如需恢复纯 Forge 模组环境，先停服并完整备份。若存档使用 soilplugins:bridge，请先恢复原来的 Forge 权限处理器。
+  把 mods/ 中的 soil-plugins-*.jar 移回 soil-libs/bridge/。保留 soil-libs/ 里的运行时，启动器需要校验它。
+  将 plugins/、soil-libs/authme/ 和依赖桥接接口的模组移至服外。确认登录验证、权限及存档正常再开放。
+
+命令行运行 start.bat --verify 或 sh start.sh --verify 只离线校验，不启动服务器。
+使用 --install 可在不开服时准备依赖和首次安装设置。校验失败时请核对文件版本和网络，不要覆盖存档或忽略错误。
+start-forge-only.bat 或 sh start.sh --forge-only 仅旁路 RegionForge 的并行引擎，已安装的模组仍然会加载。
+
+项目与兼容范围见 https://github.com/Relic0Star/soil/tree/v0.5.9

@@ -44,6 +44,17 @@ final class GoalRangeTest {
         check(!GoalRange.outside(GoalRange.edge(1),2,0,0));
         check(!GoalRange.outside(GoalRange.edge(10),0,-10,0));
         check(!GoalRange.outside(GoalRange.edge(Double.MAX_VALUE),0,Double.MAX_VALUE,0));
+        // The padded cube includes exact ties, diagonals and unordered axes.
+        // Visibility (including any Forge hooks) remains the original test's job.
+        double edge=GoalRange.edge(10);
+        check(!GoalRange.outside(edge,edge,edge,edge));
+        double[] deltas={0,Double.NaN,Double.NEGATIVE_INFINITY,Double.POSITIVE_INFINITY,
+                Math.nextDown(edge),edge,-edge,Math.nextUp(edge),-Math.nextUp(edge)};
+        for(double dx:deltas)for(double dy:deltas)for(double dz:deltas){
+            boolean old=Math.abs(dx)>edge || Math.abs(dz)>edge || Math.abs(dy)>edge;
+            check((GoalRange.outsideAxis(edge,dx) || GoalRange.outsideAxis(edge,dz)
+                    || GoalRange.outsideAxis(edge,dy))==old);
+        }
         return checks;
     }
 }

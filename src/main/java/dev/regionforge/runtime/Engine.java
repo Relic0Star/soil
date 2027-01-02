@@ -10,6 +10,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.profiling.InactiveProfiler;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.minecraft.world.ticks.LevelTicks;
@@ -19,22 +20,35 @@ import net.minecraftforge.server.timings.TimeTracker;
 
 import java.util.*;
 import java.util.concurrent.atomic.*;
+import java.util.function.BooleanSupplier;
 
 public final class Engine implements AutoCloseable {
     private final MinecraftServer server;
     public final Settings settings;
     public final BarrierPool regions;
     public final DecodePool decoders;
+    public final FlushGroup writers;
+    private final java.nio.file.Path worldPath;
+    private volatile boolean permitFlush, permitPacing;
+    private final SavePacer savePacer = new SavePacer(System::nanoTime);
+    private final SaveTimings saveTimings = new SaveTimings();
+    private final WorldSaves worldSaves;
     public final RegionMailbox<ResourceKey<Level>> tasks;
+    private final BooleanSupplier parallelTasks;
+    private boolean startingTick;
     public final IndependentRegions<ResourceKey<Level>> clocks;
     public final PlayerRegions players;
     public final EntityRegions entityJobs;
     public final BlockRegions blockJobs;
+    final DestinationPrep destinations;
     public final BlockPages blockPages;
+    public final TickIndex tickIndex;
     public final DropMerges merges;
     public final FurnaceClocks furnaces;
     public final CampfireClocks campfires;
     final RegionActivity activity = new RegionActivity();
+    final HandoffTrace handoffs = new HandoffTrace();
+    public final OperationAudit operations = new OperationAudit();
     public final DimensionTicks dimensions;
     public final Compatibility compatibility;
     private final Map<LevelTicks<?>, ServerLevel> owners = new IdentityHashMap<>();
@@ -54,8 +68,9 @@ public final class Engine implements AutoCloseable {
     private final LongAdder distanceHits = new LongAdder();
     private final LongAdder settledReads = new LongAdder(), pendingReads = new LongAdder();
     private final LongAdder chunkHits = new LongAdder(), chunkMisses = new LongAdder();
-    final boolean vanillaOrbs;
+    final boolean vanillaOrbs, stockModSet;
     private final boolean vanillaTracking;
+    public final String hookStatus;
     // Created before the engine is published. Only a level's owner advances
     // its tuner. No cross-level timing, no new eligibility from this map.
     private final Map<ServerLevel, DispatchTuner> dispatch = new IdentityHashMap<>();
@@ -65,15 +80,40 @@ public final class Engine implements AutoCloseable {
     private final LongAdder orderedTransfers = new LongAdder(), orderedChunks = new LongAdder();
     private final LongAdder fastPackets = new LongAdder(), fastPacketBytes = new LongAdder();
     private final LongAdder sectionQueries = new LongAdder();
+    private volatile boolean permitSpawnTables;
+    private final StartupCheck tableCheck=new StartupCheck();
+    private final LongAdder reusedTables=new LongAdder(), nonemptyTables=new LongAdder();
+    private volatile boolean permitLocalCaps;
+    private final StartupCheck localCapCheck = new StartupCheck();
+    private final LongAdder capAllowed=new LongAdder(), capDenied=new LongAdder(), capWorker=new LongAdder();
     private final StartupCheck walkWitness = new StartupCheck();
     private volatile boolean permitWalk, permitDry, permitSupport, permitDelta;
     private final LongAdder watchStayed = new LongAdder(), watchShifted = new LongAdder(),
             watchChanged = new LongAdder(), watchSkipped = new LongAdder();
+    public final SectionCounters sectionCounters = new SectionCounters();
+    public final PreparedSections preparedSections = new PreparedSections();
+    private volatile boolean permitPaletteCounts, permitStoredHeights, permitUniformWrites, permitMixedWrites;
+    private long uniformWrites, mixedWrites, convertedSections, compactedSections;
+    private volatile boolean permitArrivals;
+    public final StoredHeights heights = new StoredHeights();
+    private volatile boolean permitDrySection;
+    private final StartupCheck dryCheck = new StartupCheck();
+    private final LongAdder dryVolumes = new LongAdder(), dryRegional = new LongAdder(),
+            dryFallback = new LongAdder(), dryBlocks = new LongAdder();
+    private volatile boolean permitMovement;
+    private final StartupCheck movementCheck = new StartupCheck();
+    private final StartupCheck movementBorderCheck = new StartupCheck();
+    private final LongAdder movementBorder = new LongAdder();
+    private final LongAdder movementFast = new LongAdder(), movementRegional = new LongAdder(),
+            movementFallback = new LongAdder(), movementEmpty = new LongAdder();
     private final StartupCheck supportCheck = new StartupCheck();
+    private final StartupCheck supportBorderCheck = new StartupCheck();
+    private final LongAdder supportBorder = new LongAdder();
     private final LongAdder supportFast = new LongAdder(), supportRegional = new LongAdder(),
             supportFallback = new LongAdder();
     private final LongAdder dryFinishes = new LongAdder(), regionalDry = new LongAdder();
     private final LongAdder walkFast = new LongAdder(), walkRegional = new LongAdder(), walkFallback = new LongAdder();
+    private final LongAdder walkVertical = new LongAdder();
     private final LongAdder spawnAny = new LongAdder(), spawnLists = new LongAdder();
     private final LongAdder spawnBuilds = new LongAdder(), spawnExcluded = new LongAdder();
     private final LongAdder goalQueries = new LongAdder(), goalExcluded = new LongAdder();
@@ -93,23 +133,49 @@ public final class Engine implements AutoCloseable {
     private volatile boolean permitMachines;
     private volatile boolean enabled, permitWorlds, preparationHealthy = true;
     private volatile String reason;
+    private String mode = "auto"; // Server thread only.
     private final AtomicBoolean closed = new AtomicBoolean();
 
     public Engine(MinecraftServer server, Settings settings) {
         this.server = server;
         this.settings = settings;
+        destinations = new DestinationPrep(server,settings.enabled());
         // Even a trusted extension can change passenger enumeration. Keep this
         // optimization separate from the operator's world-parallelism allowlist.
-        var vanillaIds = Set.of("minecraft", "forge", "regionforge");
-        vanillaTracking = ModList.get().getMods().stream().allMatch(m -> vanillaIds.contains(m.getModId()));
-        blockPages = new BlockPages(server.getRunningThread(),settings.enabled() && vanillaTracking && settings.blockPages());
+        // Check the actual transformed classes, independent of the class
+        // loader that constructed the Mixin plugin during mod discovery.
+        var ids=ModList.get().getMods().stream().map(m->m.getModId()).toList();
+        boolean stock=BootMixins.inspect(ids)==BootMixins.STANDARD;
+        stockModSet = stock;
+        boolean pages=RandomTicks.Indexed.class.isAssignableFrom(net.minecraft.world.level.chunk.PalettedContainer.class);
+        boolean tracking=TrackingWindow.Owner.class.isAssignableFrom(net.minecraft.server.level.ChunkMap.class);
+        vanillaTracking = stock && pages && tracking;
+        hookStatus="forgeModSet="+(stock?"base":"extended")+" pageHook="+pages+" trackingHook="+tracking
+                +" vanillaOptimizations="+vanillaTracking;
+        blockPages = new BlockPages(server.getRunningThread(),settings.enabled() && vanillaTracking && settings.blockPages(), settings.retainPages(), settings.expandedPages());
         permitTracking = settings.fastTracking();
         permitDataIndex = settings.entityDataIndex();
         permitGoalFilter = settings.goalPlayerFilter();
+        permitSpawnTables = settings.spawnTables();
+        permitLocalCaps = settings.localCaps();
         permitSpawnFilter = settings.spawnCandidates();
         permitWalk = settings.walkNeighbours();
         permitDry = settings.emptyFluidFinish();
         permitSupport = settings.supportLookup();
+        permitMovement = settings.movementScan();
+        permitDrySection = settings.drySectionScan();
+        permitPaletteCounts = settings.paletteCounts();
+        tickIndex = new TickIndex(server.getRunningThread(),settings.enabled() && vanillaTracking
+                && settings.randomTicks() && settings.randomIndex());
+        permitUniformWrites = settings.uniformSectionWrites();
+        permitMixedWrites = settings.mixedSectionWrites();
+        permitFlush = settings.parallelFlush();
+        permitPacing = settings.paceSaves();
+        worldSaves = new WorldSaves(server.overworld());
+        writers = new FlushGroup(Math.min(4,settings.workers()),SidedThreadGroups.SERVER);
+        worldPath = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
+        permitArrivals = settings.arrivalHolds();
+        permitStoredHeights = settings.skipStoredHeights();
         permitSections = settings.sectionQueries();
         permitFastPackets = settings.fastPackets();
         permitCenterFirst = settings.centerFirst();
@@ -119,6 +185,7 @@ public final class Engine implements AutoCloseable {
         regions = new BarrierPool("RegionForge-Region", settings.workers(), SidedThreadGroups.SERVER);
         decoders = new DecodePool(Math.min(4, settings.workers()), SidedThreadGroups.SERVER, net.minecraft.Util.ioPool());
         tasks = new RegionMailbox<>(regions, settings.cellChunks(), 8192, 512);
+        parallelTasks = () -> enabled && !profiling() && server.getProfiler() == InactiveProfiler.INSTANCE;
         clocks = new IndependentRegions<>(settings.workers(), settings.cellChunks(), 8192, 512, SidedThreadGroups.SERVER);
         players = new PlayerRegions(this, server);
         entityJobs = new EntityRegions(this, server);
@@ -135,6 +202,7 @@ public final class Engine implements AutoCloseable {
             owners.put(level.getFluidTicks(), level);
         }
         enabled = settings.enabled();
+        preparedSections.setEnabled(prepareCounts());
         permitMachines = settings.machineTicks();
         permitActors = settings.entityTicks();
         permitCallbacks = settings.scheduledCallbacks();
@@ -144,29 +212,57 @@ public final class Engine implements AutoCloseable {
         reason = eligibility();
     }
     public boolean belongsTo(MinecraftServer current) { return current == server && !closed.get(); }
-    public void beforeTick(MinecraftServer current) {
-        if (belongsTo(current) && Thread.currentThread() == server.getRunningThread()) {
+    public SaveTimings saveTimings(MinecraftServer current) {
+        return belongsTo(current) && Thread.currentThread() == server.getRunningThread() ? saveTimings : null;
+    }
+    private boolean mayEnterTick(MinecraftServer current) {
+        return belongsTo(current) && Thread.currentThread() == server.getRunningThread()
+                && !startingTick && !changingMode && !dimensions.batchActive();
+    }
+    public void beforeTick(MinecraftServer current) { beforeTick(current, null); }
+    public void beforeTick(MinecraftServer current, LoginPacer logins) {
+        // A synchronous completion can re-enter START before the next queue has spent its budget.
+        if (!mayEnterTick(current)) return;
+        startingTick = true;
+        try {
+            saveTimings.tickBoundary();
             long now = System.nanoTime();
             health.start(now);
             cpu.sample(now);
+            destinations.tick();
             blockPages.tick();
+            tickIndex.tick();
+            paceAutosave();
             players.tick();
             entityJobs.tick();
             blockJobs.tick();
             campfires.drain();
             merges.drain();
             furnaces.drain();
-            clocks.drain();
-            tasks.drain(enabled && !profiling() && current.getProfiler() == InactiveProfiler.INSTANCE);
+            // Include late work from the last valid tick, not its idle time.
+            if (clockPolicy()) clocks.drainAdaptive(health.lastWorkNanos() > 50_000_000L
+                    || System.nanoTime() - now >= 40_000_000L);
+            tasks.drain(parallelTasks);
+            if (logins != null && logins.enabled() && !closed.get()) logins.tick();
+        } finally {
+            startingTick = false;
         }
     }
     public void afterTick(MinecraftServer current) {
-        if (belongsTo(current) && Thread.currentThread() == server.getRunningThread()) health.end(System.nanoTime());
+        if (mayEnterTick(current)) health.end(System.nanoTime());
     }
     public List<String> cpu() {
         if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
         return List.of("CPU visible=" + Runtime.getRuntime().availableProcessors() + " regionLimit=" + regions.width()
                         + " (logical cores, JVM includes all pools)", cpu.describe(5), cpu.describe(60));
+    }
+    public long healthMark() {
+        if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
+        return health.mark();
+    }
+    public Optional<TickHealth.Window> healthSince(long cursor) {
+        if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
+        return health.since(cursor);
     }
     public List<String> health() {
         if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
@@ -204,7 +300,8 @@ public final class Engine implements AutoCloseable {
             return false;
         }
         if (!current.isRunning() || current.isStopped() || current.getProfiler() != InactiveProfiler.INSTANCE
-                || Thread.currentThread() != current.getRunningThread() || DimensionTicks.isParallel() || profiling()) {
+                || Thread.currentThread() != current.getRunningThread() || dimensions.batchActive()
+                || DimensionTicks.isParallel() || profiling()) {
             reason = "profiling-or-lifecycle";
             return false;
         }
@@ -228,7 +325,7 @@ public final class Engine implements AutoCloseable {
     }
 
     public boolean parallelReads() {
-        return enabled && settings.chunkReads() && regions.width() > 1 && !closed.get();
+        return enabled && settings.chunkReads() && regions.width() > 1 && !closed.get() && ChunkReads.hooksReady();
     }
     public boolean clockPolicy() {
         return enabled && settings.independentTasks() && regions.width() > 1 && !closed.get();
@@ -237,25 +334,60 @@ public final class Engine implements AutoCloseable {
         List<String> lines = new ArrayList<>();
         lines.add("Live regions (last 60s, connected cells share a root)");
         lines.addAll(activity.lines(8));
-        lines.add("Independent RegionForge clocks enabled=" + clockPolicy() + " " + clocks.status());
-        for (var view : clocks.views(8)) {
+        lines.add("Independent RegionForge clocks enabled=" + clockPolicy() + " " + clocks.status()
+                + " cadence=independent-simulation");
+        for (var timing : clocks.timings(8)) {
+            var view = timing.view();
             var key = view.key();
             lines.add(String.format(Locale.ROOT,
-                    "%s cell=[%d,%d] ticks=%d queued=%d busy=%s lastMS=%.3f maxMS=%.3f",
+                    "%s cell=[%d,%d] ticks=%d queued=%d busy=%s lastMS=%.3f maxMS=%.3f"
+                    + " cellTPS=%.2f cellMSPT=%.3f cellSamples=%d cellWindowMS=%.3f cellWarmup=%s"
+                    + " cellActive=%s cellBusyMS=%.3f cellParked=%s cellWaitMS=%.3f cellDraining=%s",
                     key.dimension().location(), key.x(), key.z(), view.ticks(), view.queued(), view.running(),
-                    view.workNanos() / 1e6, view.longestNanos() / 1e6));
+                    view.workNanos() / 1e6, view.longestNanos() / 1e6,
+                    timing.tps(), timing.mspt(), timing.samples(), timing.windowNanos() / 1e6,
+                    timing.live() && timing.tps() < 0, timing.live(), timing.inFlightNanos() / 1e6,
+                    timing.parked(), timing.waitingNanos() / 1e6, view.draining()));
         }
         return lines;
     }
     public boolean regionsEnabled() {
-        return enabled && settings.scheduledTicks() && preparationHealthy && regions.width() > 1 && !closed.get();
+        return enabled && regions.width() > 1 && tickQueuesAvailable();
+    }
+    private boolean tickQueuesAvailable() {
+        return settings.scheduledTicks() && preparationHealthy && !closed.get();
+    }
+    public boolean tracksTickQueues() {
+        if (regionsEnabled()) return true;
+        // A vanilla drain can consume a saved head even without a parallel preparation batch.
+        if (!settings.enabled() || !tickQueuesAvailable() || !stockModSet || !compatibility.allows(SCHEDULED)
+                || changingMode || !server.isRunning() || server.isStopped()) return false;
+        // One region worker still allows dimension owners. Stage checks the exact tick list.
+        return enabled || (Thread.currentThread() == server.getRunningThread() && mode.equals("off")
+                && !DimensionTicks.isParallel());
+    }
+    boolean tracksUnpreparedQueues() {
+        return tracksTickQueues() && stockModSet && compatibility.allows(SCHEDULED);
+    }
+    // Command snapshot only. Actual drains also check ownership, queue identity and quota.
+    String unpreparedQueueGuard() {
+        if (tracksUnpreparedQueues()) return "open";
+        if (!settings.enabled()) return "enabled=false";
+        if (!settings.scheduledTicks()) return "scheduled-ticks=false";
+        if (!stockModSet) return "non-stock-mod-set";
+        if (!compatibility.allows(SCHEDULED)) return "mod-review";
+        if (!preparationHealthy) return "preparation-disabled";
+        return "runtime-guard";
     }
     private static boolean profiling() {
         return ((TimeTrackerAccess) TimeTracker.BLOCK_ENTITY_UPDATE).regionforge$tracking()
                 || ((TimeTrackerAccess) TimeTracker.ENTITY_UPDATE).regionforge$tracking();
     }
     public boolean machinePolicy() {
-        return enabled && permitMachines && compatibility.allows(MACHINES) && regions.width() > 1 && !closed.get();
+        // A vanilla block entity can still have a replaced ticker or a mod's
+        // HEAD injection, even during cooldown. Detached clocks have their own gates.
+        return stockModSet && enabled && permitMachines && compatibility.allows(MACHINES)
+                && regions.width() > 1 && !closed.get();
     }
     boolean furnacePolicy() {
         return permitMachines && settings.independentFurnaces() && clockPolicy() && compatibility.allows(FURNACES);
@@ -298,12 +430,109 @@ public final class Engine implements AutoCloseable {
     public boolean goalFilter() {
         return vanillaTracking && permitGoalFilter && enabled && !closed.get();
     }
+    public boolean storedHeights() {
+        return vanillaTracking && permitStoredHeights && enabled && !closed.get() && heights.healthy();
+    }
+    public boolean prepareCounts() {
+        return settings.prepareCounts() && paletteCounts() && parallelReads() && preparedSections.healthy();
+    }
+    private boolean keepArrivals() {
+        return vanillaTracking && enabled && permitArrivals && !closed.get() && destinations.arrivalsHealthy();
+    }
+    public void observeArrival(ServerLevel level,net.minecraft.world.level.ChunkPos pos) {
+        if (Thread.currentThread()!=server.getRunningThread() || !keepArrivals() || DimensionTicks.isParallel()
+                || level.getClass()!=ServerLevel.class || level.getServer()!=server || server.isStopped()) return;
+        destinations.arriving(level,pos);
+    }
+    public String arrivalsStatus() {
+        if (Thread.currentThread()!=server.getRunningThread()) throw new IllegalStateException("Not the server thread");
+        return destinations.arrivalsStatus()+" active="+keepArrivals();
+    }
+
+    public boolean acceptsFlush(net.minecraft.world.level.chunk.storage.RegionFileStorage storage) {
+        return Thread.currentThread()==server.getRunningThread() && parallelFlush()
+                && ChunkFlush.matches(storage,worldPath);
+    }
+    public boolean parallelFlush() {
+        return vanillaTracking && permitFlush && enabled && !closed.get() && writers.healthy();
+    }
+    public String writerStatus() {
+        return "flush active="+parallelFlush()+" "+writers.status();
+    }
+    private boolean pacing() {
+        return enabled && permitPacing && vanillaTracking && !closed.get() && savePacer.healthy();
+    }
+    private void paceAutosave() {
+        if (!pacing()) return;
+        ServerLevel level=server.overworld();
+        boolean eligible=level!=null && level.getClass()==ServerLevel.class && worldSaves.owns(level)
+                && !level.noSave() && server.isRunning() && !DimensionTicks.isParallel()
+                && server.getProfiler()==InactiveProfiler.INSTANCE && !profiling();
+        try {
+            savePacer.tick(server.getTickCount(),eligible?worldSaves:null);
+        } catch (RuntimeException ex) {
+            RegionForge.LOG.error("Pre-saving disabled. The normal checkpoint will handle outstanding chunks.",ex);
+        }
+    }
+    public String autosaveStatus() {
+        if (Thread.currentThread()!=server.getRunningThread()) throw new IllegalStateException("Not the server thread");
+        return "autosave active="+pacing()+" paused="+server.overworld().noSave()+" saveTick="+server.getTickCount()+" "+savePacer.status();
+    }
+    public boolean packUniformSections() {
+        return vanillaTracking && permitUniformWrites && enabled && !closed.get()
+                && Thread.currentThread()==server.getRunningThread();
+    }
+    public boolean packMixedSections() {
+        return vanillaTracking && permitMixedWrites && enabled && !closed.get()
+                && Thread.currentThread()==server.getRunningThread();
+    }
+    public void convertedSection() { convertedSections++; }
+    public void compactedSection() { compactedSections++; }
+    public void packedSection(boolean uniform) {
+        if (uniform) uniformWrites++; else mixedWrites++;
+    }
+    public String packingStatus() {
+        return "packing active="+packUniformSections()+" uniform="+uniformWrites+" mixed="+mixedWrites
+                +" encoding="+packMixedSections()+" converted="+convertedSections+" compacted="+compactedSections;
+    }
+
+    public boolean paletteCounts() {
+        return vanillaTracking && permitPaletteCounts && enabled && !closed.get() && sectionCounters.healthy();
+    }
+    public boolean drySections() {
+        return vanillaTracking && permitDrySection && enabled && !closed.get() && dryCheck.healthy();
+    }
+    public StartupCheck dryCheck() { return dryCheck; }
+    public void dryHit(boolean regional,int blocks) {
+        dryVolumes.increment();
+        dryBlocks.add(blocks);
+        if (regional) dryRegional.increment();
+    }
+    public void dryFallback() { dryFallback.increment(); }
+    public boolean movementLookup() {
+        return vanillaTracking && permitMovement && enabled && !closed.get() && movementCheck.healthy();
+    }
+    public boolean movementBorderEnabled() {
+        return settings.borderSearch() && movementBorderCheck.healthy();
+    }
+    public StartupCheck movementCheck(boolean border) { return border ? movementBorderCheck : movementCheck; }
+    public void movementFast(boolean border, boolean regional, boolean empty) {
+        movementFast.increment();
+        if (border) movementBorder.increment();
+        if (regional) movementRegional.increment();
+        if (empty) movementEmpty.increment();
+    }
+    public void movementFallback() { movementFallback.increment(); }
     public boolean supportLookup() {
         return vanillaTracking && permitSupport && enabled && !closed.get() && supportCheck.healthy();
     }
-    public StartupCheck supportCheck() { return supportCheck; }
-    public void supportFast(boolean regional) {
+    public boolean supportBorderEnabled() {
+        return settings.borderSearch() && supportBorderCheck.healthy();
+    }
+    public StartupCheck supportCheck(boolean border) { return border ? supportBorderCheck : supportCheck; }
+    public void supportFast(boolean border, boolean regional) {
         supportFast.increment();
+        if (border) supportBorder.increment();
         if (regional) supportRegional.increment();
     }
     public void supportFallback() { supportFallback.increment(); }
@@ -318,11 +547,28 @@ public final class Engine implements AutoCloseable {
         return vanillaTracking && permitWalk && enabled && !closed.get() && walkWitness.healthy();
     }
     public StartupCheck walkWitness() { return walkWitness; }
-    public void walkFast(boolean region) {
+    public void walkFast(boolean region, boolean vertical) {
         walkFast.increment();
         if (region) walkRegional.increment();
+        if (vertical) walkVertical.increment();
     }
     public void walkFallback() { walkFallback.increment(); }
+    public boolean spawnTables() {
+        return vanillaTracking && permitSpawnTables && enabled && !closed.get() && tableCheck.healthy();
+    }
+    public StartupCheck tableCheck() { return tableCheck; }
+    public void reusedSpawnTable(boolean filled) {
+        reusedTables.increment();
+        if(filled)nonemptyTables.increment();
+    }
+    public boolean localCapScan() {
+        return vanillaTracking && permitLocalCaps && enabled && !closed.get() && localCapCheck.healthy();
+    }
+    public StartupCheck localCapCheck() { return localCapCheck; }
+    public void recordLocalCap(boolean allowed) {
+        (allowed?capAllowed:capDenied).increment();
+        if(Thread.currentThread()!=server.getRunningThread())capWorker.increment();
+    }
     public boolean spawnFilter() {
         return vanillaTracking && permitSpawnFilter && enabled && !closed.get();
     }
@@ -349,7 +595,8 @@ public final class Engine implements AutoCloseable {
     public void trackingEmpty() { emptyTracking.increment(); }
     public void trackingMounted() { mountedTracking.increment(); }
     public boolean entityPolicy() {
-        return enabled && permitActors && compatibility.allows(ENTITIES) && regions.width() > 1 && !closed.get();
+        return enabled && permitActors && compatibility.allows(ENTITIES) && regions.width() > 1
+                && !closed.get() && ActorTicks.hooksReady();
     }
     DispatchTuner dispatch(ServerLevel level) { return dispatch.get(level); }
     private String dispatchStatus(boolean open) {
@@ -399,7 +646,10 @@ public final class Engine implements AutoCloseable {
     }
     private String liveGuard() {
         if (!enabled || closed.get()) return "disabled";
-        if (!permitActors && !permitCallbacks && !permitRandom && !(permitMachines && settings.hopperTransfers())) return "off";
+        // callbackPolicy requires both settings. If all live work is switched
+        // off, there is no pending review to report, even on an empty server.
+        if (!permitActors && !(permitCallbacks && settings.scheduledTicks()) && !permitRandom
+                && !(permitMachines && settings.hopperTransfers())) return "off";
         if (regions.width() < 2) return "single-worker";
         if (!entityPolicy() && !callbackPolicy() && !(permitRandom && compatibility.allows(RANDOM))
                 && !hopperPolicy()) return "unreviewed-mods";
@@ -459,11 +709,34 @@ public final class Engine implements AutoCloseable {
         return level.getClass() == ServerLevel.class && ownsTicks(level.getBlockTicks())
                 && level.getProfiler() == InactiveProfiler.INSTANCE && !profiling();
     }
+    record Gates(String mode, String dimensionGuard, String liveGuard, boolean profiling,
+                 boolean vanillaEligibleAtStartup, int randomTickSpeed, Set<Compatibility.Feature> eligible) {}
+
+    /** Use the existing predicates without starting a batch, acquiring a
+     * ticket or calling canTickDimensions (which changes the last decision). */
+    Gates gates(ServerLevel level) {
+        if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
+        var eligible = EnumSet.noneOf(Compatibility.Feature.class);
+        if (reason.equals("parallel") && eligibility().equals("parallel")) eligible.add(DIMENSIONS);
+        if (canTickEntities(level)) eligible.add(ENTITIES);
+        if (callbackOwner(level.getBlockTicks()) == level) eligible.add(SCHEDULED);
+        // RandomBatchMixin also checks the dimension's game rule before starting a batch.
+        int randomSpeed = level.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
+        if (randomSpeed > 0 && canTickRandom(level)) eligible.add(RANDOM);
+        if (canBatchMachines(level, settings.minMachines())) eligible.add(MACHINES);
+        if (canTransfer(level)) eligible.add(HOPPERS);
+        if (furnacePolicy() && canClockMachine(level)) eligible.add(FURNACES);
+        if (campfirePolicy() && canClockMachine(level)) eligible.add(CAMPFIRES);
+        return new Gates(mode, reason, liveGuard(), profiling() || level.getProfiler() != InactiveProfiler.INSTANCE,
+                vanillaTracking, randomSpeed, Set.copyOf(eligible));
+    }
     public void recordMachines(int size, int groupCount) {
         machines.add(size);
         machineBatches.increment();
         groups.add(groupCount);
     }
+    ServerLevel tickLevel(LevelTicks<?> tickList) { return owners.get(tickList); }
+
     public boolean ownsTicks(LevelTicks<?> tickList) {
         ServerLevel level = owners.get(tickList);
         if (level == null) return false;
@@ -481,15 +754,15 @@ public final class Engine implements AutoCloseable {
     }
     // An owner-side completion listener can synchronously dispatch commands.
     // It may inspect the server, but cannot reopen clocks halfway through off.
-    private boolean changingMode;
+    private volatile boolean changingMode;
     private long modeRejected;
 
     public void switchMode(String mode) {
-        if (!trySwitchMode(mode)) throw new IllegalStateException("Mode change already in progress or engine closed");
+        if (!trySwitchMode(mode)) throw new IllegalStateException("Mode change during dimension batch, another change or shutdown");
     }
     public boolean trySwitchMode(String mode) {
         if (Thread.currentThread() != server.getRunningThread()) throw new IllegalStateException("Not the server thread");
-        if (changingMode || closed.get()) {
+        if (changingMode || closed.get() || dimensions.batchActive()) {
             modeRejected++;
             return false;
         }
@@ -508,14 +781,30 @@ public final class Engine implements AutoCloseable {
             case "auto" -> { enabled = settings.enabled(); permitWorlds = settings.parallelWorlds(); permitMachines = settings.machineTicks(); }
             default -> throw new IllegalArgumentException(mode);
         }
+        this.mode = mode;
+        permitArrivals = mode.equals("auto") && settings.arrivalHolds();
+        if (!permitArrivals || !enabled) destinations.clearArrivals();
+        destinations.setEnabled(enabled);
         blockPages.setEnabled(enabled && vanillaTracking && mode.equals("auto") && settings.blockPages());
         permitTracking = mode.equals("auto") && settings.fastTracking();
         permitDataIndex = mode.equals("auto") && settings.entityDataIndex();
         permitGoalFilter = mode.equals("auto") && settings.goalPlayerFilter();
+        permitSpawnTables = mode.equals("auto") && settings.spawnTables();
+        permitLocalCaps = mode.equals("auto") && settings.localCaps();
         permitSpawnFilter = mode.equals("auto") && settings.spawnCandidates();
         permitWalk = mode.equals("auto") && settings.walkNeighbours();
         permitDry = mode.equals("auto") && settings.emptyFluidFinish();
         permitSupport = mode.equals("auto") && settings.supportLookup();
+        permitMovement = mode.equals("auto") && settings.movementScan();
+        permitDrySection = mode.equals("auto") && settings.drySectionScan();
+        permitPaletteCounts = mode.equals("auto") && settings.paletteCounts();
+        permitUniformWrites = mode.equals("auto") && settings.uniformSectionWrites();
+        permitMixedWrites = mode.equals("auto") && settings.mixedSectionWrites();
+        permitFlush = mode.equals("auto") && settings.parallelFlush();
+        permitPacing = mode.equals("auto") && settings.paceSaves();
+        if (!pacing()) savePacer.discard();
+        preparedSections.setEnabled(prepareCounts());
+        permitStoredHeights = mode.equals("auto") && settings.skipStoredHeights();
         permitSections = mode.equals("auto") && settings.sectionQueries();
         permitFastPackets = mode.equals("auto") && settings.fastPackets();
         permitCenterFirst = mode.equals("auto") && settings.centerFirst();
@@ -523,6 +812,7 @@ public final class Engine implements AutoCloseable {
         permitActors = mode.equals("auto") && settings.entityTicks();
         permitCallbacks = mode.equals("auto") && settings.scheduledCallbacks();
         permitRandom = mode.equals("auto") && settings.randomTicks();
+        tickIndex.setEnabled(enabled && vanillaTracking && permitRandom && settings.randomIndex());
         if (!permitActors) {
             merges.invalidate();
             dispatch.values().forEach(DispatchTuner::clear);
@@ -571,6 +861,24 @@ public final class Engine implements AutoCloseable {
         result.add("centerFirst=" + centerFirst() + " orderedTransfers=" + orderedTransfers.sum() + " orderedChunks=" + orderedChunks.sum());
         result.add("fastPacketCompression=" + fastPackets() + " fastPackets=" + fastPackets.sum() + " fastPacketBytes=" + fastPacketBytes.sum());
         result.add("smallSectionQueries=" + sectionQueries() + " sectionQueries=" + sectionQueries.sum());
+        result.add(sectionCounters.status(paletteCounts()));
+        result.add(preparedSections.status(prepareCounts()));
+        result.add(heights.status(storedHeights()));
+        result.add("drySections=" + drySections() + " dryChecked=" + dryCheck.checked()
+                + " dryHealthy=" + dryCheck.healthy() + " dryVolumes=" + dryVolumes.sum()
+                + " dryRegional=" + dryRegional.sum() + " dryBlocks=" + dryBlocks.sum()
+                + " dryFallback=" + dryFallback.sum());
+        result.add("borderSearch=" + ((movementLookup() && movementBorderEnabled())
+                || (supportLookup() && supportBorderEnabled()))
+                + " movementBorder=" + movementBorder.sum() + " supportBorder=" + supportBorder.sum()
+                + " movementBorderVerified=" + movementBorderCheck.checked()
+                + " supportBorderVerified=" + supportBorderCheck.checked()
+                + " movementBorderHealthy=" + movementBorderCheck.healthy()
+                + " supportBorderHealthy=" + supportBorderCheck.healthy());
+        result.add("movementLookup=" + movementLookup() + " movementVerified=" + movementCheck.checked()
+                + " movementHealthy=" + movementCheck.healthy() + " movementFast=" + movementFast.sum()
+                + " movementRegional=" + movementRegional.sum() + " movementEmpty=" + movementEmpty.sum()
+                + " movementFallback=" + movementFallback.sum());
         result.add("supportLookup=" + supportLookup() + " supportVerified=" + supportCheck.checked()
                 + " supportHealthy=" + supportCheck.healthy() + " supportFast=" + supportFast.sum()
                 + " supportRegional=" + supportRegional.sum() + " supportFallback=" + supportFallback.sum());
@@ -578,7 +886,14 @@ public final class Engine implements AutoCloseable {
                 + " regionalDry=" + regionalDry.sum());
         result.add("walkNeighbours=" + walkNeighbours() + " walkVerified=" + walkWitness.checked()
                 + " walkHealthy=" + walkWitness.healthy() + " walkFast=" + walkFast.sum()
-                + " walkRegional=" + walkRegional.sum() + " walkFallback=" + walkFallback.sum());
+                + " walkRegional=" + walkRegional.sum() + " walkFallback=" + walkFallback.sum()
+                + " walkVertical=" + walkVertical.sum());
+        result.add("spawnTables=" + spawnTables() + " tableVerified=" + tableCheck.checked()
+                + " tableHealthy=" + tableCheck.healthy() + " tableReused=" + reusedTables.sum()
+                + " tableNonempty=" + nonemptyTables.sum());
+        result.add("localCaps=" + localCapScan() + " capVerified=" + localCapCheck.checked()
+                + " capHealthy=" + localCapCheck.healthy() + " capAllowed=" + capAllowed.sum()
+                + " capDenied=" + capDenied.sum() + " capWorker=" + capWorker.sum());
         result.add("spawnFilter=" + spawnFilter() + " spawnBuilds=" + spawnBuilds.sum()
                 + " spawnAny=" + spawnAny.sum() + " spawnLists=" + spawnLists.sum() + " spawnExcluded=" + spawnExcluded.sum());
         result.add("goalPlayerFilter=" + goalFilter() + " goalQueries=" + goalQueries.sum() + " goalExcluded=" + goalExcluded.sum());
@@ -593,8 +908,11 @@ public final class Engine implements AutoCloseable {
                 + " ownerActors=" + ownerActors.sum() + " ownerCalls=" + actorHandoffs.sum()
                 + " ownerBatching=" + settings.ownerBatching() + " ownerRounds=" + actorRounds.sum()
                 + " ownerBatchPeak=" + actorBatchPeak.get());
+        result.add("actorHooks=" + ActorTicks.hooksReady() + " dropHooks=" + ActorTicks.dropHooksReady()
+                + " pathHooks=" + ActorTicks.pathHooksReady(stockModSet));
         result.add(dispatchStatus(open));
-        result.add("idleVillagers=" + (entityPolicy() && open && settings.idleVillagers()) + " villagerTicks=" + villagerTicks.sum()
+        result.add("idleVillagers=" + (entityPolicy() && open && settings.idleVillagers() && ActorTicks.livingHooksReady(stockModSet))
+                + " villagerTicks=" + villagerTicks.sum()
                 + " poiRetryDraws=" + retryDraws.sum() + " poiOwnerCalls=" + poiCalls.sum() + " poiDistanceHits=" + distanceHits.sum()
                 + " poiSettledReads=" + settledReads.sum() + " poiPendingReads=" + pendingReads.sum());
         result.add(tasks.status());
@@ -604,10 +922,14 @@ public final class Engine implements AutoCloseable {
             result.add(entityJobs.status());
             result.add(blockJobs.status());
             result.add(blockPages.status());
+            result.add(saveTimings.status());
         }
         result.add(merges.status());
         result.add(campfires.status());
         result.add("parallelReads=" + parallelReads() + " " + decoders.status());
+        result.add(writerStatus());
+        result.add(autosaveStatus());
+        result.add(tickIndex.status());
         if (Thread.currentThread() == server.getRunningThread()) {
             long[] times = Arrays.stream(server.tickTimes).filter(t -> t > 0).sorted().toArray();
             if (times.length > 0) {
@@ -628,7 +950,13 @@ public final class Engine implements AutoCloseable {
     }
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
+        handoffs.stop();
+        handoffs.clear();
+        destinations.close();
         blockPages.setEnabled(false);
+        tickIndex.setEnabled(false);
+        savePacer.discard();
+        preparedSections.setEnabled(false);
         // Disable the entire wave before any synchronous shutdown listener
         // can stall the owner, including ordinary mailbox completions.
         clocks.setEnabled(false);
@@ -641,6 +969,7 @@ public final class Engine implements AutoCloseable {
         campfires.invalidate();
         clocks.close();
         if (!clocks.terminated()) RegionForge.LOG.warn("A detached mod task ignored shutdown. All of its commits were cancelled.");
+        writers.close();
         decoders.close();
         dimensions.close();
         regions.close();

@@ -10,6 +10,7 @@ import net.minecraft.world.level.Level;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -25,10 +26,13 @@ abstract class TargetJobs {
     final MinecraftServer server;
     private final LinkedHashMap<RegionMailbox.Promise,Job> jobs = new LinkedHashMap<>();
     private long moves, committed, retired, rejected, failed;
-    private boolean clearing;
+    long generation;
+    private boolean clearing, ticking;
+    @FunctionalInterface interface Validation { boolean valid(BooleanSupplier open); }
     private record Job(Supplier<RegionMailbox.Location<ResourceKey<Level>>> current,
                        int steps, RegionMailbox.Promise promise,
-                       IndependentRegions<ResourceKey<Level>>.Resident<?> resident, Runnable commit) {}
+                       IndependentRegions<ResourceKey<Level>>.Resident<?> resident,
+                       Validation validate, Runnable commit) {}
 
     TargetJobs(Engine engine, MinecraftServer server) {
         this.engine = engine;
@@ -48,18 +52,45 @@ abstract class TargetJobs {
 
     final <S> RegionTask schedule(Supplier<RegionMailbox.Location<ResourceKey<Level>>> current,
                                    int ticks, S initial, UnaryOperator<S> step, Consumer<S> commit) {
-        if (!enabled()) return RegionMailbox.stopped();
+        return schedule(current,ticks,initial,step,null,commit);
+    }
+
+    final boolean full() { return jobs.size() >= LIMIT; }
+
+    final RegionTask overloaded() {
+        rejected++;
         var promise = new RegionMailbox.Promise();
-        var position = current.get();
+        promise.finish(Outcome.OVERLOADED);
+        return promise.task();
+    }
+
+    final RegionTask failed(Throwable error) {
+        RegionMailbox.rethrowFatal(error);
+        failed++;
+        var promise = new RegionMailbox.Promise();
+        promise.fail(error);
+        return promise.task();
+    }
+
+    final <S> RegionTask schedule(Supplier<RegionMailbox.Location<ResourceKey<Level>>> current,
+                                   int ticks, S initial, UnaryOperator<S> step,
+                                   Validation validate, Consumer<S> commit) {
+        if (!enabled()) return RegionMailbox.stopped();
+        long before = generation;
+        RegionMailbox.Location<ResourceKey<Level>> position;
+        try { position = current.get(); }
+        catch (Throwable ex) { return failed(ex); }
+        if (generation != before || !enabled()) return RegionMailbox.stopped();
+        var promise = new RegionMailbox.Promise();
         if (position == null) {
             promise.finish(Outcome.UNLOADED);
         } else {
-            var resident = jobs.size() < LIMIT ? engine.clocks.simulate(position,initial,step,ticks,promise).orElse(null) : null;
+            var resident = !full() ? engine.clocks.simulate(position,initial,step,ticks,promise).orElse(null) : null;
             if (resident == null) {
                 rejected++;
                 promise.finish(Outcome.OVERLOADED);
             } else {
-                jobs.put(promise,new Job(current,ticks,promise,resident,()->{
+                jobs.put(promise,new Job(current,ticks,promise,resident,validate,()->{
                     commit.accept(resident.snapshot().value());
                     committed++;
                 }));
@@ -70,7 +101,13 @@ abstract class TargetJobs {
 
     void tick() {
         owner();
-        if (jobs.isEmpty()) return;
+        if (jobs.isEmpty() || ticking) return;
+        ticking = true;
+        try { tickOnce(); }
+        finally { ticking = false; }
+    }
+
+    private void tickOnce() {
         if (!enabled()) { clear(); return; }
         // Recheck each live target right before servicing it: earlier callbacks
         // may move or remove another target, cancel jobs or change server mode.
@@ -80,19 +117,24 @@ abstract class TargetJobs {
             if (!jobs.containsKey(promise)) continue;
             var resident = job.resident();
             RegionMailbox.Location<ResourceKey<Level>> position;
+            IndependentRegions.Snapshot<ResourceKey<Level>,?> result;
             try {
                 position = promise.open() ? job.current().get() : null;
-            } catch (RuntimeException ex) {
-                // A third-party lifecycle accessor may fail. Fail just its job.
-                if (jobs.remove(promise) != null) {
-                    resident.close();
-                    failed++;
-                    promise.fail(ex);
+                result = resident.snapshot();
+                // Never invoke a handler for a pending, failed or cancelled plan.
+                // Validation may reenter the server and remove the target or
+                // stop the clock. Leave the job cancellable until it returns.
+                if (position != null && !result.attached() && result.failure() == null
+                        && result.ticks() == job.steps() && job.validate() != null && jobs.containsKey(promise)) {
+                    position = promise.open() && job.validate().valid(promise::open) && promise.open()
+                            ? job.current().get() : null;
                 }
+            } catch (Throwable ex) {
+                failValidation(job,ex);
+                RegionMailbox.rethrowFatal(ex);
                 continue;
             }
             if (!jobs.containsKey(promise)) continue;
-            var result = resident.snapshot();
             if (position != null && result.attached()) {
                 if (resident.move(position)) moves++;
                 continue;
@@ -110,13 +152,23 @@ abstract class TargetJobs {
                 promise.finish(Outcome.STALE);
             } else promise.deliver(()->{
                 try { job.commit().run(); }
-                catch (RuntimeException ex) { failed++; throw ex; }
-            });
+                catch (Throwable ex) { failed++; throw ex; }
+            },()->retired++);
         }
+    }
+
+    private void failValidation(Job job, Throwable error) {
+        // A synchronous stop may already have retired and notified this job.
+        if (jobs.remove(job.promise()) == null) return;
+        job.resident().close();
+        failed++;
+        job.promise().fail(error);
     }
 
     void clear() {
         owner();
+        // A target lookup may synchronously stop and reopen an empty clock.
+        generation++;
         if (clearing || jobs.isEmpty()) return;
         clearing = true;
         try {

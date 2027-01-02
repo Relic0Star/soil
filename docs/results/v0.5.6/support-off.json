@@ -1,0 +1,65 @@
+{
+  "mode": "disabled",
+  "world": "rf-support-r56an-support-off",
+  "profile": "r56an-support-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.6.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.6.jar": "148ed68e385e9242bae9df60f779a10433eff36e6d3775a1b48d724741a82bff"
+  },
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "before": {
+            "observed": {
+              "plain": 32,
+              "equal": 4,
+              "drop": 4,
+              "edge": 4,
+              "slab": 4,
+              "fence": 4
+            },
+            "height": {
+              "plain": 97000,
+              "equal": 97000,
+              "drop": 97000,
+              "edge": 97000,
+              "slab": 97500,
+              "fence": 98500
+            }
+          },
+          "after": {
+            "observed": {
+              "plain": 32,
+              "equal": 4,
+              "drop": 4,
+              "edge": 4,
+              "slab": 4,
+              "fence": 4
+            },
+            "height": {
+              "plain": 97000,
+              "equal": 97000,
+              "drop": 96000,
+              "edge": 97000,
+              "slab": 97500,
+              "fence": 98500
+            }
+          },
+          "checked": 0,
+          "supportFast": 0,
+          "supportRegional": 0,
+          "supportFallback": 0,
+          "animalTicks": 832
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "supporting-block-search=false"
+  ]
+}

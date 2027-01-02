@@ -1,0 +1,138 @@
+{
+  "mode": "auto",
+  "world": "rf-crossover-r59t-dispatch-2",
+  "profile": "r59t-dispatch-2",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "runs": [
+    {
+      "workers": 2,
+      "animals": 512,
+      "phases": [
+        {
+          "policy": "auto",
+          "elapsed": 90,
+          "matched": 512,
+          "serialSamples": 16,
+          "parallelSamples": 16,
+          "serialChoices": 0,
+          "parallelChoices": 1,
+          "serialRuns": 0,
+          "parallelRuns": 58,
+          "animalTicks": 37888,
+          "entityBatches": 74,
+          "entityGroups": 296
+        },
+        {
+          "policy": "safe",
+          "elapsed": 23,
+          "matched": 512,
+          "serialSamples": 0,
+          "parallelSamples": 0,
+          "serialChoices": 0,
+          "parallelChoices": 0,
+          "serialRuns": 0,
+          "parallelRuns": 0,
+          "animalTicks": 0,
+          "entityBatches": 0,
+          "entityGroups": 0
+        },
+        {
+          "policy": "off",
+          "elapsed": 23,
+          "matched": 512,
+          "serialSamples": 0,
+          "parallelSamples": 0,
+          "serialChoices": 0,
+          "parallelChoices": 0,
+          "serialRuns": 0,
+          "parallelRuns": 0,
+          "animalTicks": 0,
+          "entityBatches": 0,
+          "entityGroups": 0
+        },
+        {
+          "policy": "auto",
+          "elapsed": 86,
+          "matched": 512,
+          "serialSamples": 16,
+          "parallelSamples": 16,
+          "serialChoices": 0,
+          "parallelChoices": 1,
+          "serialRuns": 0,
+          "parallelRuns": 54,
+          "animalTicks": 35840,
+          "entityBatches": 70,
+          "entityGroups": 280
+        }
+      ]
+    },
+    {
+      "restarted": true,
+      "census": true
+    }
+  ],
+  "policy": [
+    "workers=2",
+    "parallel-dimensions=off",
+    "independent-tasks=false",
+    "scheduled-ticks=false",
+    "parallel-chunk-reads=false",
+    "machine-ticks=false",
+    "parallel-scheduled-callbacks=false",
+    "parallel-random-ticks=false",
+    "entity-ticks=true",
+    "fast-tracking=false",
+    "tracking-window=false",
+    "entity-data-index=false",
+    "goal-player-filter=false",
+    "small-section-queries=false",
+    "center-first-transfers=false",
+    "fast-packet-compression=false",
+    "block-page-cache=false",
+    "owner-batching=true",
+    "spawn-player-filter=false",
+    "local-mob-cap-scan=false",
+    "reuse-spawn-tables=false",
+    "walk-neighbour-filter=false",
+    "empty-fluid-finish=false",
+    "supporting-block-search=false",
+    "chunk-watch-delta=false",
+    "movement-block-search=false",
+    "dry-section-filter=false",
+    "section-palette-counts=false",
+    "skip-stored-heightmaps=false",
+    "prepare-section-counts=false",
+    "adaptive-entity-batches=true"
+  ],
+  "anvil": {
+    "world": "rf-crossover-r59t-dispatch-2",
+    "mode": "crossover",
+    "dimensions": {
+      "-384,-384": {
+        "living": 128,
+        "items": 0
+      },
+      "384,-384": {
+        "living": 128,
+        "items": 0
+      },
+      "-384,384": {
+        "living": 128,
+        "items": 0
+      },
+      "384,384": {
+        "living": 128,
+        "items": 0
+      }
+    },
+    "unique": 512,
+    "apples": 0,
+    "files": 4,
+    "passed": true
+  }
+}

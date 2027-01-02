@@ -38,6 +38,16 @@ public final class TrackingFrame {
     }
     public Validity validity() { return token; }
     public int size() { return count; }
+    public enum Update { CHECK, REMOVE, ABSENT }
+
+    /** Only distance beyond the view limit can exclude a whole passenger stack. */
+    public static Update update(double dx, double dz, double limit, long history, Object connection) {
+        double distance = dx * dx + dz * dz;
+        if (connection == null || !(limit > 0.0) || !Double.isFinite(distance)
+                || distance <= limit * limit) return Update.CHECK;
+        // A stale bit or a hash collision can only request an extra removal check.
+        return history == -1L || mightSee(history, connection) ? Update.REMOVE : Update.ABSENT;
+    }
     public static long mask(Object observer) {
         int hash = System.identityHashCode(Objects.requireNonNull(observer));
         return (1L << hash) | (1L << (hash >>> 6));
@@ -68,10 +78,15 @@ public final class TrackingFrame {
         private final double px, pz, limit;
         private final long mask;
         private int next, skipped;
+        // A selected row stays eligible. Pairing only adds viewer bits,
+        // and invalidation can only widen the remaining suffix. Consume
+        // this row once without repeating the range and viewer checks.
+        private boolean ready;
         private Cursor(double px, double pz, double limit, long mask) {
             this.px=px; this.pz=pz; this.limit=limit; this.mask=mask;
         }
         public boolean hasNext() {
+            if (ready) return true;
             if (token.valid()) {
                 while (next < count && (seen[next]&mask)!=mask
                         && (Math.abs(x[next]-px)>limit || Math.abs(z[next]-pz)>limit)) {
@@ -79,10 +94,12 @@ public final class TrackingFrame {
                     next++;
                 }
             }
-            return next < count;
+            ready = next < count;
+            return ready;
         }
         public Object next() {
-            if (!hasNext()) throw new NoSuchElementException();
+            if (!ready && !hasNext()) throw new NoSuchElementException();
+            ready = false;
             return rows[next++];
         }
         public int skipped() { return skipped; }

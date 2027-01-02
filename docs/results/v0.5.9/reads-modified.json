@@ -1,0 +1,125 @@
+[
+  {
+    "mode": "control",
+    "world": "rf-read-control",
+    "profile": "control",
+    "mods": [
+      "regionforge-1.20.1-0.5.9.jar",
+      "soilreadcompat.jar"
+    ],
+    "sha256": {
+      "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+      "soilreadcompat.jar": "d4d5c63be6cf6ad6107a76b540681e690f5ddc445e5633d9d722c8fcf505b9f9"
+    },
+    "runs": [
+      {
+        "raw": "original",
+        "result": "original",
+        "writes": 1,
+        "hooks": 0,
+        "wrongThread": 0,
+        "parallelReads": true,
+        "chunkDecodes": 1,
+        "decodeErrors": 0
+      },
+      {
+        "raw": "original",
+        "result": "original",
+        "writes": 1,
+        "hooks": 0,
+        "wrongThread": 0,
+        "parallelReads": true,
+        "chunkDecodes": 1,
+        "decodeErrors": 0
+      }
+    ],
+    "policy": [
+      "workers=4",
+      "compatibility-profile=strict",
+      "trusted-mods=",
+      "parallel-chunk-reads=true"
+    ]
+  },
+  {
+    "mode": "supplier",
+    "world": "rf-read-supplier",
+    "profile": "supplier",
+    "mods": [
+      "regionforge-1.20.1-0.5.9.jar",
+      "soilreadcompat.jar"
+    ],
+    "sha256": {
+      "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+      "soilreadcompat.jar": "c2fb7d9ab676106e1261eb094b63781a677727973dd396b9415767eb549d3ff2"
+    },
+    "runs": [
+      {
+        "raw": "original",
+        "result": "supplier",
+        "writes": 1,
+        "hooks": 1,
+        "wrongThread": 0,
+        "parallelReads": false,
+        "chunkDecodes": 0,
+        "decodeErrors": 0
+      },
+      {
+        "raw": "original",
+        "result": "supplier",
+        "writes": 1,
+        "hooks": 1,
+        "wrongThread": 0,
+        "parallelReads": false,
+        "chunkDecodes": 0,
+        "decodeErrors": 0
+      }
+    ],
+    "policy": [
+      "workers=4",
+      "compatibility-profile=strict",
+      "trusted-mods=",
+      "parallel-chunk-reads=true"
+    ]
+  },
+  {
+    "mode": "storage",
+    "world": "rf-read-storage",
+    "profile": "storage",
+    "mods": [
+      "regionforge-1.20.1-0.5.9.jar",
+      "soilreadcompat.jar"
+    ],
+    "sha256": {
+      "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+      "soilreadcompat.jar": "24a979ee32ca8c2d75771e76d275a6e241093978e00b97e726b15bbf3b9f8890"
+    },
+    "runs": [
+      {
+        "raw": "original",
+        "result": "storage",
+        "writes": 1,
+        "hooks": 1,
+        "wrongThread": 0,
+        "parallelReads": false,
+        "chunkDecodes": 0,
+        "decodeErrors": 0
+      },
+      {
+        "raw": "original",
+        "result": "storage",
+        "writes": 1,
+        "hooks": 1,
+        "wrongThread": 0,
+        "parallelReads": false,
+        "chunkDecodes": 0,
+        "decodeErrors": 0
+      }
+    ],
+    "policy": [
+      "workers=4",
+      "compatibility-profile=strict",
+      "trusted-mods=",
+      "parallel-chunk-reads=true"
+    ]
+  }
+]

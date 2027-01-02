@@ -25,6 +25,8 @@ final class PhysicsProbe {
     private static final class Watch {
         final Thread owner = Thread.currentThread();
         final AtomicInteger spawned = new AtomicInteger(), wrongOwner = new AtomicInteger();
+        final long[] positions = new long[1024];
+        long firstTick = -1, lastTick = -1;
         final AtomicInteger calls = new AtomicInteger(), active = new AtomicInteger(), simultaneous = new AtomicInteger();
         final Set<String> threads = ConcurrentHashMap.newKeySet();
         final AtomicInteger later = new AtomicInteger();
@@ -37,13 +39,27 @@ final class PhysicsProbe {
     private void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("rfphysics").requires(src -> src.hasPermission(4))
                 .then(Commands.literal("start").executes(ctx -> { watch = new Watch(); return 1; }))
+                .then(Commands.literal("order").executes(ctx -> {
+                    var w = watch;
+                    if (w == null || Thread.currentThread() != w.owner) return 0;
+                    int count = w.spawned.get();
+                    System.out.println("RF_PHYSICS_ORDER spawned="+count+" wrongOwner="+w.wrongOwner
+                            +" firstTick="+w.firstTick+" lastTick="+w.lastTick
+                            +" positions="+Arrays.toString(Arrays.copyOf(w.positions, Math.min(count,w.positions.length))));
+                    return 1;
+                }))
                 .then(Commands.literal("report").executes(ctx -> report(ctx.getSource().getServer()))));
     }
     private void join(EntityJoinLevelEvent event) {
         var w = watch;
         if (w == null || event.getLevel().dimension() != Level.OVERWORLD || !(event.getEntity() instanceof FallingBlockEntity)) return;
-        w.spawned.incrementAndGet();
+        int index = w.spawned.getAndIncrement();
         if (Thread.currentThread() != w.owner) w.wrongOwner.incrementAndGet();
+        else if (index < w.positions.length) {
+            w.lastTick = event.getEntity().level().getGameTime();
+            if (index == 0) w.firstTick = w.lastTick;
+            w.positions[index] = event.getEntity().blockPosition().asLong();
+        }
     }
     private void source(BlockEvent.CreateFluidSourceEvent event) {
         var w = watch;

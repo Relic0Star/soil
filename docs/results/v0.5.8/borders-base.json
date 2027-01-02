@@ -1,0 +1,23 @@
+{
+  "mode": "baseline",
+  "world": "rf-borders-r58-borders-base",
+  "profile": "r58-borders-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "pens": 4,
+      "rounds": [
+        {
+          "policy": "auto",
+          "landed": 68,
+          "repeat": 68,
+          "oneCorner": 4,
+          "fell": 4,
+          "wall": 4,
+          "fence": 4
+        }
+      ]
+    }
+  ]
+}

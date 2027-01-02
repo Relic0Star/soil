@@ -1,0 +1,98 @@
+{
+  "mode": "guard",
+  "world": "rf-crossover-r59t-dispatch-guard",
+  "profile": "r59t-dispatch-guard",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+    "regionforgeprobe.jar": "16cb71d97c2b36af172ffcafc8c67bb8e7e8716105d1345b6d314ae7f11b60e6"
+  },
+  "runs": [
+    {
+      "workers": 4,
+      "animals": 512,
+      "phases": [
+        {
+          "policy": "auto",
+          "elapsed": 90,
+          "matched": 512,
+          "serialSamples": 0,
+          "parallelSamples": 0,
+          "serialChoices": 0,
+          "parallelChoices": 0,
+          "serialRuns": 0,
+          "parallelRuns": 0,
+          "animalTicks": 0,
+          "entityBatches": 0,
+          "entityGroups": 0
+        }
+      ]
+    },
+    {
+      "restarted": true,
+      "census": true
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "parallel-dimensions=off",
+    "independent-tasks=false",
+    "scheduled-ticks=false",
+    "parallel-chunk-reads=false",
+    "machine-ticks=false",
+    "parallel-scheduled-callbacks=false",
+    "parallel-random-ticks=false",
+    "entity-ticks=true",
+    "fast-tracking=false",
+    "tracking-window=false",
+    "entity-data-index=false",
+    "goal-player-filter=false",
+    "small-section-queries=false",
+    "center-first-transfers=false",
+    "fast-packet-compression=false",
+    "block-page-cache=false",
+    "owner-batching=true",
+    "spawn-player-filter=false",
+    "local-mob-cap-scan=false",
+    "reuse-spawn-tables=false",
+    "walk-neighbour-filter=false",
+    "empty-fluid-finish=false",
+    "supporting-block-search=false",
+    "chunk-watch-delta=false",
+    "movement-block-search=false",
+    "dry-section-filter=false",
+    "section-palette-counts=false",
+    "skip-stored-heightmaps=false",
+    "prepare-section-counts=false",
+    "adaptive-entity-batches=true"
+  ],
+  "anvil": {
+    "world": "rf-crossover-r59t-dispatch-guard",
+    "mode": "crossover",
+    "dimensions": {
+      "-384,-384": {
+        "living": 128,
+        "items": 0
+      },
+      "384,-384": {
+        "living": 128,
+        "items": 0
+      },
+      "-384,384": {
+        "living": 128,
+        "items": 0
+      },
+      "384,384": {
+        "living": 128,
+        "items": 0
+      }
+    },
+    "unique": 512,
+    "apples": 0,
+    "files": 4,
+    "passed": true
+  }
+}

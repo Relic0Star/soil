@@ -1,6 +1,7 @@
 package dev.regionforge.mixin;
 
 import dev.regionforge.runtime.LivePhase;
+import dev.regionforge.runtime.OperationHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
@@ -27,5 +28,6 @@ abstract class HopperTickMixin {
                                           BooleanSupplier pickup, CallbackInfoReturnable<Boolean> ci) {
         var scope = LivePhase.scope();
         if (scope != null && ci.getReturnValueZ()) scope.recordTransfer();
+        OperationHooks.move(level, scope, ci.getReturnValueZ());
     }
 }

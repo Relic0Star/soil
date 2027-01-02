@@ -26,6 +26,8 @@ import java.util.function.*;
 public final class DimensionTicks implements AutoCloseable {
     private static final ThreadLocal<Slot> OWNER = new ThreadLocal<>();
     private static volatile boolean parallel;
+    // Server thread only. Forge PRE callbacks run after admission but before workers own their levels.
+    private boolean batchActive;
     private final MinecraftServer server;
     private final BarrierPool workers;
     private final LongAdder transferred = new LongAdder();
@@ -61,6 +63,7 @@ public final class DimensionTicks implements AutoCloseable {
         this.workers = new BarrierPool("RegionForge-Dimension", count, SidedThreadGroups.SERVER);
     }
     public static boolean isParallel() { return parallel; }
+    boolean batchActive() { return batchActive; }
     public static ServerLevel owner() {
         Slot slot = OWNER.get();
         return slot == null ? null : slot.level;
@@ -90,15 +93,16 @@ public final class DimensionTicks implements AutoCloseable {
         final int tick = server.getTickCount();
         var gate = new CountDownLatch(1);
         List<Slot> all = new ArrayList<>(levels.length);
-        for (ServerLevel level : levels) {
-            if (tick % 20 == 0) sync.accept(level);
-            ForgeEventFactory.onPreLevelTick(level, haveTime);
-            all.add(new Slot(level, gate, level == server.overworld()));
-        }
-        var primary = all.get(0);
-        boolean timeLeft = haveTime.getAsBoolean();
-        parallel = true;
+        batchActive = true;
         try {
+            for (ServerLevel level : levels) {
+                if (tick % 20 == 0) sync.accept(level);
+                ForgeEventFactory.onPreLevelTick(level, haveTime);
+                all.add(new Slot(level, gate, level == server.overworld()));
+            }
+            var primary = all.get(0);
+            boolean timeLeft = haveTime.getAsBoolean();
+            parallel = true;
             workers.run(all.subList(1, all.size()), slot -> {
                 slot.awaitClock();
                 // Do not delegate MinecraftServer's queue/profiler checks off-thread.
@@ -109,6 +113,7 @@ public final class DimensionTicks implements AutoCloseable {
             });
         } finally {
             parallel = false;
+            batchActive = false;
         }
         Set<Entity> moved = null;
         for (var slot : all) {

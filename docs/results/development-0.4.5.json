@@ -1,0 +1,181 @@
+{
+  "version": "0.4.5",
+  "forge": "47.4.32",
+  "partial": true,
+  "fullSuiteSize": 122,
+  "modSha256": "249dc21972c15b1d1fc15d477d84f8b0cc8147dc4f006ffba60ae0fda0a1e8d6",
+  "fixtureSha256": "0b5c8091bee5e46b0d9f632632ce8ce221bd5b6d72afd75f057e0899c91ded8f",
+  "cases": [
+    {
+      "id": "pages-pressure",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r45aa-pages-pressure",
+        "auto",
+        "--pressure"
+      ],
+      "summarySha256": "8d768e716e510667c4d3322cae1f4c08de2a61ee98286cc1ba1304fa486e9717",
+      "evidence": {
+        "scanned": 640,
+        "fifo": false,
+        "created": 638,
+        "evicted": 128,
+        "kept": 2,
+        "live": 512,
+        "reopened": true
+      }
+    },
+    {
+      "id": "pages-fifo",
+      "mode": "auto",
+      "fixture": "v2-pagefifo",
+      "args": [
+        "r45aa-pages-fifo",
+        "auto",
+        "--pressure",
+        "--fifo"
+      ],
+      "summarySha256": "382b2fd01da40759420336448d3fa529021f815106b632789f96d2787dcb5084",
+      "evidence": {
+        "scanned": 640,
+        "fifo": true,
+        "created": 640,
+        "evicted": 130,
+        "kept": 0,
+        "live": 512,
+        "reopened": true
+      }
+    },
+    {
+      "id": "auto",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "auto",
+        "r45aa-auto",
+        "--chunks"
+      ],
+      "summarySha256": "3003ad6da5533151c8918968010bdd1fd569d3fcdeb5aa6ba403696711388344",
+      "evidence": [
+        {
+          "restart": false,
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "sand": 784,
+          "water": 784,
+          "blocks": 3128,
+          "fluids": 7840,
+          "errors": 0,
+          "modErrors": 0,
+          "decodeErrors": 0
+        },
+        {
+          "restart": true,
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "blocks": 0,
+          "fluids": 0,
+          "errors": 0,
+          "modErrors": 0,
+          "decodeErrors": 0
+        }
+      ]
+    },
+    {
+      "id": "baseline",
+      "mode": "baseline",
+      "fixture": "clean",
+      "args": [
+        "baseline",
+        "r45aa-baseline",
+        "--chunks"
+      ],
+      "summarySha256": "e8dacf6409b4abd5b4034de6f8ea6dee4e56441361c1a21df2620f10e9e469b1",
+      "evidence": [
+        {
+          "restart": false,
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "sand": 784,
+          "water": 784,
+          "blocks": 0,
+          "fluids": 0,
+          "errors": 0,
+          "modErrors": 0,
+          "decodeErrors": 0
+        },
+        {
+          "restart": true,
+          "remoteInventories": 64,
+          "remoteEntities": 64,
+          "blocks": 0,
+          "fluids": 0,
+          "errors": 0,
+          "modErrors": 0,
+          "decodeErrors": 0
+        }
+      ]
+    },
+    {
+      "id": "physics",
+      "mode": "probe",
+      "fixture": "v2-probe",
+      "args": [
+        "r45aa-physics",
+        "probe"
+      ],
+      "summarySha256": "24121b891343d9ecbe7154cd1750364f51035dab82eec717498279b01f9f84e5",
+      "evidence": [
+        {
+          "material": 784,
+          "water": 2352,
+          "sources": 784,
+          "falling": 0,
+          "orbs": 64,
+          "xp": 192,
+          "errors": 0
+        },
+        {
+          "material": 784,
+          "water": 2352,
+          "sources": 784,
+          "falling": 0,
+          "orbs": 64,
+          "xp": 192,
+          "errors": 0
+        }
+      ]
+    },
+    {
+      "id": "physics-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r45aa-physics-guard",
+        "guard"
+      ],
+      "summarySha256": "decb12e3d8e095c56b0e22c8123f28d3218f3394642b9b21c14238796646a2aa",
+      "evidence": [
+        {
+          "material": 784,
+          "water": 2352,
+          "sources": 784,
+          "falling": 0,
+          "orbs": 64,
+          "xp": 192,
+          "errors": 0
+        },
+        {
+          "material": 784,
+          "water": 2352,
+          "sources": 784,
+          "falling": 0,
+          "orbs": 64,
+          "xp": 192,
+          "errors": 0
+        }
+      ]
+    }
+  ]
+}

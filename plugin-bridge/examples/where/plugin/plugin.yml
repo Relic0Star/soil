@@ -1,0 +1,8 @@
+name: SoilWhere
+main: example.where.plugin.WherePlugin
+api-version: '1.20'
+version: '1.0.0'
+commands:
+  soilwhere:
+    description: Ask the paired Forge mod for your current block position
+    usage: /soilwhere

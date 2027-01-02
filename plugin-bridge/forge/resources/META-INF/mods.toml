@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="MIT"
+[[mods]]
+modId="soilplugins"
+version="0.1.5"
+displayName="Soil Plugin Bridge"
+authors="RegionForge contributors"
+displayTest="IGNORE_SERVER_VERSION"
+description='''Optional dedicated-server plugin compatibility for Forge 1.20.1.'''
+[[dependencies.soilplugins]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.32,48)"
+ordering="NONE"
+side="SERVER"
+[[dependencies.soilplugins]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="SERVER"

@@ -61,8 +61,10 @@ public final class CampfireClocks {
             }
         }
 
+        public void abandon() { retired = true; }
+
         boolean valid(Object epoch, ServerLevel level, BlockState state, CampfireBlockEntity fire, CampfireAccess slots) {
-            if (this.epoch != epoch || retired || clock == null || this.state != state
+            if (this.epoch != epoch || retired || this.state != state
                     || fire.isRemoved() || fire.getLevel() != level || fire.getBlockState() != state
                     || level.getGameTime() != lastTime+1 || !Arrays.equals(target,slots.regionforge$times())) return false;
             for (int i=0;i<4;i++) {
@@ -101,25 +103,38 @@ public final class CampfireClocks {
             rejected.increment();
             return;
         }
-        var lease = new Lease(epoch,level,state,fire,slots,initial);
-        holder.regionforge$fire(lease);
-        incoming.add(lease);
+        Lease lease = null;
+        try {
+            lease = new Lease(epoch,level,state,fire,slots,initial);
+            holder.regionforge$fire(lease);
+            incoming.add(lease);
+        } catch (Throwable failure) {
+            reserved.decrementAndGet();
+            if (lease != null && holder.regionforge$fire() == lease) holder.regionforge$fire(null);
+            throw failure;
+        }
     }
 
     public boolean consume(ServerLevel level, BlockState state, CampfireBlockEntity fire, Attached holder) {
         var old = holder.regionforge$fire();
         if (old == null) return false;
         var slots = (CampfireAccess) fire;
+        var snapshot = old.clock == null ? null : old.clock.snapshot();
         if (!enabled() || !engine.canClockMachine(level) || !old.valid(epoch,level,state,fire,slots)
-                || !old.clock.snapshot().attached()) {
-            old.retired = true;
+                || snapshot == null || !snapshot.attached()) {
+            old.abandon();
             holder.regionforge$fire(null);
             stale.increment();
             return false;
         }
         old.visited = true;
         old.lastTime = level.getGameTime();
-        var publication = old.clock.snapshot().value();
+        if (old.applied.handoffDue(snapshot.ticks())) {
+            old.abandon();
+            holder.regionforge$fire(null);
+            return false;
+        }
+        var publication = snapshot.value();
         if (publication.steps() == old.applied.steps()) {
             waiting.increment();
             return true;
@@ -129,17 +144,14 @@ public final class CampfireClocks {
         var next = publication.steps() == old.applied.steps()+1 ? publication : old.applied.advance();
         for (int i=0;i<4;i++) slots.regionforge$progress()[i] = next.value(i);
         old.applied = next;
-        if (next.remaining() == 0) {
-            old.retired = true;
-            holder.regionforge$fire(null);
-        }
         applied.increment();
+        OperationHooks.clock(engine, level, Compatibility.Feature.CAMPFIRES, fire);
         fire.setChanged();
         return true;
     }
 
     private void retire(Lease lease) {
-        lease.retired = true;
+        lease.abandon();
         if (lease.clock != null) {
             lease.clock.close();
             lease.clock = null;
@@ -158,11 +170,17 @@ public final class CampfireClocks {
         Lease lease;
         while ((lease=incoming.poll()) != null) {
             if (!lease.retired && enabled() && lease.epoch==epoch) {
-                lease.clock = engine.clocks.attach(lease.position,lease.applied,CampfireCycle::advance).orElse(null);
-                if (lease.clock != null) {
-                    bound.increment();
-                    active.add(lease);
-                    continue;
+                try {
+                    lease.clock = engine.clocks.attach(lease.position,lease.applied,CampfireCycle::advance).orElse(null);
+                    if (lease.clock != null) {
+                        active.add(lease);
+                        bound.increment();
+                        continue;
+                    }
+                } catch (Throwable failure) {
+                    active.remove(lease);
+                    retire(lease);
+                    throw failure;
                 }
                 rejected.increment();
             }

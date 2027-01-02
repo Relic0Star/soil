@@ -13,12 +13,40 @@ import java.util.stream.*;
 class Build {
     static final String VERSION = "1.20.1-47.4.32";
     static final String MCP = "1.20.1-20230612.114412";
-    static final String RELEASE = "regionforge-1.20.1-0.3.9";
+    static final String RELEASE = "regionforge-1.20.1-0.5.9";
     static final Path BUILD = Path.of("build").toAbsolutePath().normalize();
     static final Path JAVA = Path.of(System.getProperty("java.home"), "bin", "java");
     static final Path GAME = BUILD.resolve("local-named.jar");
     static final Path MAP = BUILD.resolve("srg-to-official.tsrg");
     static Path libs, forge, patched, universal, srg, renamer, srgUtils;
+
+    // Forge rejects an empty Maven range during mod discovery. Check the
+    // actual test JAR before launching any of the integration servers.
+    static void checkProbe(Path file) throws IOException {
+        String v = RELEASE.substring(RELEASE.lastIndexOf('-')+1);
+        String[] parts = v.split("\\.");
+        String end = parts[0]+"."+(Integer.parseInt(parts[1])+1)+".0";
+        String required = "versionRange=\"["+v+","+end+")\"";
+        try (var jar = new JarFile(file.toFile())) {
+            var manifest = jar.getManifest();
+            if (manifest == null || !"regionforgeprobe.mixins.json".equals(manifest.getMainAttributes().getValue("MixinConfigs"))
+                    || jar.getEntry("regionforgeprobe.mixins.json") == null
+                    || jar.getEntry("dev/regionforgeprobe/mixin/MergeProbeMixin.class") == null)
+                throw new IOException("Missing integration merge observer");
+            var entry = jar.getEntry("META-INF/mods.toml");
+            if (entry == null) throw new IOException("Missing integration probe metadata");
+            try (var in = new BufferedReader(new InputStreamReader(jar.getInputStream(entry), java.nio.charset.StandardCharsets.UTF_8))) {
+                boolean dependency = false;
+                for (String line; (line = in.readLine()) != null;) {
+                    line = line.trim();
+                    if (line.startsWith("[")) dependency = false;
+                    if (line.equals("modId=\"regionforge\"")) dependency = true;
+                    if (dependency && line.equals(required)) return;
+                }
+            }
+        }
+        throw new IOException("Unexpected RegionForge test dependency. Expected "+required);
+    }
 
     static Path require(Path p) {
         if (!Files.isRegularFile(p)) throw new IllegalArgumentException("Missing file: " + p);
@@ -38,7 +66,9 @@ class Build {
     }
     static List<Path> files(Path dir, String extension) throws Exception {
         try (var paths = Files.walk(dir)) {
-            return paths.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(extension)).sorted().toList();
+            // Path ordering is platform-specific. Sort by the case-sensitive JAR entry name instead.
+            return paths.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(extension))
+                    .sorted(Comparator.comparing(p -> dir.relativize(p).toString().replace('\\','/'))).toList();
         }
     }
     static String cp(Collection<Path> paths) {
@@ -118,10 +148,12 @@ class Build {
             throw new IOException("Compilation failed");
     }
     static void jar(Path output, Path... dirs) throws Exception {
+        // ZIP stores a local DOS time. An epoch timestamp would vary with the builder's time zone.
+        var fixed = java.time.LocalDateTime.of(2025,1,1,0,0);
         try (var jar = new JarOutputStream(Files.newOutputStream(output))) {
             for (var dir : dirs) for (var file : files(dir, "")) {
                 var e = new JarEntry(dir.relativize(file).toString().replace('\\', '/'));
-                e.setTime(315532800000L);
+                e.setTimeLocal(fixed);
                 jar.putNextEntry(e);
                 Files.copy(file, jar);
                 jar.closeEntry();
@@ -136,10 +168,14 @@ class Build {
             var sources = new ArrayList<>(files(Path.of("src/main/java/dev/regionforge/core"), ".java"));
             sources.add(Path.of("src/main/java/dev/regionforge/api/RegionTask.java"));
             sources.addAll(files(Path.of("src/test/java"), ".java"));
+            sources.add(Path.of("tools/installer/Setup.java"));
+            sources.add(Path.of("tools/installer/SetupTest.java"));
             var tests = BUILD.resolve("test-classes");
             compile(sources, tests, List.of(tests));
             tool("test", "-ea", "-cp", tests.toString(), "dev.regionforge.core.EngineTest");
             System.out.print(Files.readString(BUILD.resolve("test.log")));
+            tool("setup-test", "-ea", "-cp", tests + File.pathSeparator + "tools/installer", "SetupTest");
+            System.out.print(Files.readString(BUILD.resolve("setup-test.log")));
             return;
         }
         if (action.equals("setup")) {
@@ -180,6 +216,7 @@ class Build {
             tool("map-fixture", "-jar", renamer.toString(), "--input", dev.toString(), "--output", testMod.toString(),
                     "--names", MAP.toString(), "--reverse", "--lib", GAME.toString(), "--lib", universal.toString(),
                     "--lib", named.toString(), "--threads", "2");
+            checkProbe(testMod);
             System.out.println("Built test mod " + testMod);
         }
     }

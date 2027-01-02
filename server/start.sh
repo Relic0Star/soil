@@ -13,7 +13,7 @@ if ! "$JAVA" -jar regionforge-setup.jar --java17 >/dev/null 2>&1; then
 fi
 "$JAVA" -Dfile.encoding=UTF-8 -jar regionforge-setup.jar "$@"
 case "${1:-}" in
-    --install|--verify) exit 0 ;;
+    --java17|--install|--verify) exit 0 ;;
     --forge-only) exec "$JAVA" @user_jvm_args.txt -Dregionforge.bypass=true @libraries/net/minecraftforge/forge/1.20.1-47.4.32/unix_args.txt nogui ;;
 esac
 exec "$JAVA" @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.1-47.4.32/unix_args.txt nogui

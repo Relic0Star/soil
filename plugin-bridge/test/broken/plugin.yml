@@ -1,0 +1,7 @@
+name: SoilBroken
+main: check.broken.Broken
+version: '1.0'
+api-version: '1.20'
+commands:
+  soilbroken:
+    description: Must be removed on failed enable

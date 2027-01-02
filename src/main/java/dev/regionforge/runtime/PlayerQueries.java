@@ -34,8 +34,11 @@ public final class PlayerQueries {
         double best=-1.0;
         int skipped=0;
         for (Player p : world.players()) {
+            // Reject across X/Z before reading the remaining coordinates.
+            // Keep the padded cube so visibility and target callbacks stay unchanged.
             if (p.getClass()==ServerPlayer.class &&
-                    GoalRange.outside(edge,mx-p.getX(),my-p.getY(),mz-p.getZ())) {
+                    (GoalRange.outsideAxis(edge,mx-p.getX()) || GoalRange.outsideAxis(edge,mz-p.getZ())
+                            || GoalRange.outsideAxis(edge,my-p.getY()))) {
                 skipped++;
                 continue;
             }

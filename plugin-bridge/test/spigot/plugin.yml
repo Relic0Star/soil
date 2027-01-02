@@ -1,0 +1,8 @@
+name: SoilSpigot
+main: check.spigot.SpigotCheck
+api-version: '1.20'
+version: '1.0'
+depend: [SoilWelcome]
+commands:
+  soilspigot:
+    description: Exercise Bungee chat

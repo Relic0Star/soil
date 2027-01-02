@@ -1,0 +1,641 @@
+{
+  "version": "0.4.7",
+  "forge": "47.4.32",
+  "partial": true,
+  "fullSuiteSize": 126,
+  "modSha256": "cfbc9ae234ae4213d4e968300f47f6a5505914a90859b89b686d3503bd1cf64d",
+  "fixtureSha256": "c5c9a079db39ad780c86d640b7d609cd2d31fb66e9b3cf5c8b0d3fb303dccd9a",
+  "cases": [
+    {
+      "id": "borders",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r47ad-borders",
+        "auto"
+      ],
+      "summarySha256": "6688866025feec99c5dbe31176b5314c62702e67423bc6378f2c137df03b0ad1",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "landed": 68,
+            "repeat": 68,
+            "oneCorner": 4,
+            "fell": 4,
+            "wall": 4,
+            "fence": 4,
+            "movementBorder": 3755,
+            "movementBorderVerified": 128,
+            "movementFenceFallback": 64,
+            "supportBorder": 3168,
+            "supportBorderVerified": 128,
+            "supportFenceFallback": 44
+          },
+          {
+            "policy": "safe",
+            "landed": 68,
+            "repeat": 68,
+            "oneCorner": 4,
+            "fell": 4,
+            "wall": 4,
+            "fence": 4,
+            "movementBorder": 0,
+            "movementBorderVerified": 128,
+            "movementFenceFallback": 0,
+            "supportBorder": 0,
+            "supportBorderVerified": 128,
+            "supportFenceFallback": 0
+          },
+          {
+            "policy": "off",
+            "landed": 68,
+            "repeat": 68,
+            "oneCorner": 4,
+            "fell": 4,
+            "wall": 4,
+            "fence": 4,
+            "movementBorder": 0,
+            "movementBorderVerified": 128,
+            "movementFenceFallback": 0,
+            "supportBorder": 0,
+            "supportBorderVerified": 128,
+            "supportFenceFallback": 0
+          },
+          {
+            "policy": "auto",
+            "landed": 68,
+            "repeat": 68,
+            "oneCorner": 4,
+            "fell": 4,
+            "wall": 4,
+            "fence": 4,
+            "movementBorder": 1760,
+            "movementBorderVerified": 128,
+            "movementFenceFallback": 64,
+            "supportBorder": 1504,
+            "supportBorderVerified": 128,
+            "supportFenceFallback": 44
+          }
+        ],
+        "pens": 4
+      }
+    },
+    {
+      "id": "borders-off",
+      "mode": "disabled",
+      "fixture": "v2-noborder",
+      "args": [
+        "r47ad-borders-off",
+        "disabled"
+      ],
+      "summarySha256": "a7128d608f432730631df9adc202674a0cbc3a4915f2655dba9094d88506af91",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "landed": 68,
+            "repeat": 68,
+            "oneCorner": 4,
+            "fell": 4,
+            "wall": 4,
+            "fence": 4,
+            "movementBorder": 0,
+            "movementBorderVerified": 0,
+            "movementFenceFallback": 64,
+            "supportBorder": 0,
+            "supportBorderVerified": 0,
+            "supportFenceFallback": 44
+          }
+        ],
+        "pens": 4
+      }
+    },
+    {
+      "id": "borders-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r47ad-borders-guard",
+        "guard"
+      ],
+      "summarySha256": "0b1662fbcf64de774d615e44657c683780efab1af6d8176d94f1327039e8fce0",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "landed": 68,
+            "repeat": 68,
+            "oneCorner": 4,
+            "fell": 4,
+            "wall": 4,
+            "fence": 4,
+            "movementBorder": 0,
+            "movementBorderVerified": 0,
+            "movementFenceFallback": 0,
+            "supportBorder": 0,
+            "supportBorderVerified": 0,
+            "supportFenceFallback": 0
+          }
+        ],
+        "pens": 4
+      }
+    },
+    {
+      "id": "borders-base",
+      "mode": "baseline",
+      "fixture": "clean",
+      "args": [
+        "r47ad-borders-base",
+        "baseline"
+      ],
+      "summarySha256": "868e19c5e3b1ca4aea79cda9c863809427d37a9b2cf5eb1478afc14c08b599d4",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "landed": 68,
+            "repeat": 68,
+            "oneCorner": 4,
+            "fell": 4,
+            "wall": 4,
+            "fence": 4
+          }
+        ],
+        "pens": 4
+      }
+    },
+    {
+      "id": "sweep",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r47ad-sweep",
+        "auto"
+      ],
+      "summarySha256": "ec276dc3c7ac5829c5f853774c57544d2c768e3bce3c9bcfa86fd7d16a56c13e",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "contacts": 80,
+            "repeat": 80,
+            "verified": 128,
+            "movementFast": 1152,
+            "movementRegional": 1152,
+            "movementFallback": 304
+          },
+          {
+            "policy": "safe",
+            "contacts": 80,
+            "repeat": 80,
+            "verified": 128,
+            "movementFast": 0,
+            "movementRegional": 0,
+            "movementFallback": 0
+          },
+          {
+            "policy": "off",
+            "contacts": 80,
+            "repeat": 80,
+            "verified": 128,
+            "movementFast": 0,
+            "movementRegional": 0,
+            "movementFallback": 0
+          },
+          {
+            "policy": "auto",
+            "contacts": 80,
+            "repeat": 80,
+            "verified": 128,
+            "movementFast": 2176,
+            "movementRegional": 1152,
+            "movementFallback": 528
+          }
+        ],
+        "pens": 4
+      }
+    },
+    {
+      "id": "sweep-off",
+      "mode": "disabled",
+      "fixture": "v2-nosweep",
+      "args": [
+        "r47ad-sweep-off",
+        "disabled"
+      ],
+      "summarySha256": "5916fb42dc630d5ab4ff90d67753a46a3db140ec9fc920e33040ad1e71058c85",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "contacts": 80,
+            "repeat": 80,
+            "verified": 0,
+            "movementFast": 0,
+            "movementRegional": 0,
+            "movementFallback": 0
+          }
+        ],
+        "pens": 4
+      }
+    },
+    {
+      "id": "sweep-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r47ad-sweep-guard",
+        "guard"
+      ],
+      "summarySha256": "d7661c8d41423cd3ed729b64e653a85d089b1767059a18f501aa755613d2e33d",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "contacts": 80,
+            "repeat": 80,
+            "verified": 0,
+            "movementFast": 0,
+            "movementRegional": 0,
+            "movementFallback": 0
+          }
+        ],
+        "pens": 4
+      }
+    },
+    {
+      "id": "sweep-base",
+      "mode": "baseline",
+      "fixture": "clean",
+      "args": [
+        "r47ad-sweep-base",
+        "baseline"
+      ],
+      "summarySha256": "55c28d4971b8b8289a739a96ed1b09bd17002c506b323ba5c75d4251f7b39d60",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "contacts": 80,
+            "repeat": 80
+          }
+        ],
+        "pens": 4
+      }
+    },
+    {
+      "id": "support",
+      "mode": "auto",
+      "fixture": "v2-main",
+      "args": [
+        "r47ad-support",
+        "auto"
+      ],
+      "summarySha256": "d4012412586038bbf3e04421954edf0035161045e72f34da5bad445d812a4bc3",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "before": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 97000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "after": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 96000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "checked": 128,
+            "supportFast": 256,
+            "supportRegional": 256,
+            "supportFallback": 136
+          },
+          {
+            "policy": "safe",
+            "before": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 97000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "after": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 96000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "checked": 128,
+            "supportFast": 0,
+            "supportRegional": 0,
+            "supportFallback": 0
+          },
+          {
+            "policy": "off",
+            "before": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 97000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "after": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 96000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "checked": 128,
+            "supportFast": 0,
+            "supportRegional": 0,
+            "supportFallback": 0
+          },
+          {
+            "policy": "auto",
+            "before": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 97000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "after": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 96000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "checked": 128,
+            "supportFast": 944,
+            "supportRegional": 344,
+            "supportFallback": 304
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-off",
+      "mode": "disabled",
+      "fixture": "v2-nosupport",
+      "args": [
+        "r47ad-support-off",
+        "disabled"
+      ],
+      "summarySha256": "df6a713ae9d5a7ddecfcd9971b9f6b9343beaffaaaeb7155b5fee806d87b593b",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "before": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 97000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "after": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 96000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "checked": 0,
+            "supportFast": 0,
+            "supportRegional": 0,
+            "supportFallback": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-guard",
+      "mode": "guard",
+      "fixture": "v2-api",
+      "args": [
+        "r47ad-support-guard",
+        "guard"
+      ],
+      "summarySha256": "f22aac502426cfc8a37c03ba8fe5710336ca88ae734afdc4e98b37d2b2fbbedd",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "before": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 97000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "after": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 96000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "checked": 0,
+            "supportFast": 0,
+            "supportRegional": 0,
+            "supportFallback": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-base",
+      "mode": "baseline",
+      "fixture": "clean",
+      "args": [
+        "r47ad-support-base",
+        "baseline"
+      ],
+      "summarySha256": "649953f1d569bf48add20a7bf4bcb10d003a023db56e20cfe48fbf8e81b59fba",
+      "evidence": {
+        "rounds": [
+          {
+            "policy": "auto",
+            "before": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 97000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            },
+            "after": {
+              "observed": {
+                "plain": 32,
+                "equal": 4,
+                "drop": 4,
+                "edge": 4,
+                "slab": 4,
+                "fence": 4
+              },
+              "height": {
+                "plain": 97000,
+                "equal": 97000,
+                "drop": 96000,
+                "edge": 97000,
+                "slab": 97500,
+                "fence": 98500
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

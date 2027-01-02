@@ -1,0 +1,39 @@
+{
+  "profile": "r59t-bypass",
+  "bypass": true,
+  "launcher": "start-forge-only.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "sha256": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563",
+  "setupSha256": "6101115f3516b76eca962826cad2faca39b852ebefd1f8ecb6aa99aea5fabc52",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 21389,
+      "observedSeed": "1406192349619299901",
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 0,
+      "worldBatches": 0,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 12786,
+      "observedSeed": "1406192349619299901",
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 0,
+      "worldBatches": 0,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

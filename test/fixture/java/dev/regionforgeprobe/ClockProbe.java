@@ -58,6 +58,15 @@ final class ClockProbe {
         });
     }
 
+    private void expectFault(String name, Class<? extends Error> kind, RegionTask ticket) {
+        var owner=Thread.currentThread();
+        ticket.result().whenComplete((result, ex) -> {
+            if (Thread.currentThread()!=owner) wrongOwner.set(true);
+            if (ex instanceof CompletionException wrapped) ex=wrapped.getCause();
+            outcomes.put(name, kind.isInstance(ex) ? "ISOLATED" : "WRONG");
+        });
+    }
+
     private int arm(MinecraftServer server) {
         if (release != null && release.getCount() != 0) throw new IllegalStateException("Already held");
         outcomes.clear();
@@ -84,6 +93,20 @@ final class ClockProbe {
     }
 
     private int jobs(MinecraftServer server) {
+        // Throw from actual mod API callbacks. The succeeding work shares
+        // the drain and must still deliver a result on the server thread.
+        expectFault("clockCapture", AssertionError.class, RegionScheduler.submitIndependent(server,
+                Level.OVERWORLD, 24, 24, level -> { throw new AssertionError("capture"); }, n -> n, (level,n) -> {}));
+        expectFault("clockCommit", NoClassDefFoundError.class, RegionScheduler.submitIndependent(server,
+                Level.OVERWORLD, 24, 24, level -> 2, n -> n, (level,n) -> { throw new NoClassDefFoundError("fixture"); }));
+        expectFault("mailCapture", NoClassDefFoundError.class, RegionScheduler.submit(server,
+                Level.OVERWORLD, 24, 24, level -> { throw new NoClassDefFoundError("fixture"); }, n -> n, (level,n) -> {}));
+        expectFault("mailCompute", AssertionError.class, RegionScheduler.submit(server,
+                Level.OVERWORLD, -24, 24, level -> 1, n -> { throw new AssertionError("compute"); }, (level,n) -> {}));
+        expectFault("mailCommit", AssertionError.class, RegionScheduler.submit(server,
+                Level.OVERWORLD, 24, -24, level -> 1, n -> n, (level,n) -> { throw new AssertionError("commit"); }));
+        observe("mailNext", RegionScheduler.submit(server, Level.OVERWORLD, 24, 24, level -> 1,
+                n -> n+1, (level,n) -> { if (n!=2) throw new AssertionError("bad result"); }));
         var owner = Thread.currentThread();
         observe("far", RegionScheduler.simulate(server, Level.OVERWORLD, 24, 24, 8,
                 world -> 0, n -> {

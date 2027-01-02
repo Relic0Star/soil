@@ -1,5 +1,5 @@
 // A reproducible set of experiments. Paths are relative to the test workspace.
-export function cases(prefix='r39') {
+export function cases(prefix='r59') {
     if (!/^[a-z0-9-]{1,30}$/.test(prefix)) throw Error('Invalid test profile prefix');
     const all=[];
     const add=(id,fixture,script,mode,options=[],audit=null) => {
@@ -12,7 +12,7 @@ export function cases(prefix='r39') {
         }else if(script==='launch'){
             file=world='rf-survival-'+p; args=[p];
         }else{
-            file=world='rf-'+(script==='players'?'clients':script==='compatibility'?'features':script)+'-'+p;
+            file=world='rf-'+(script==='players'?'clients':script==='compatibility'?'features':script==='tick-index'?'tickindex':script)+'-'+p;
             args=[p,...(['isolation','furnaces'].includes(script)?[]:[mode])];
         }
         all.push({id,fixture,script,mode,args:[...args,...options],file,world,audit});
@@ -35,8 +35,34 @@ export function cases(prefix='r39') {
     for(const [id,fixture,mode,n] of [['dispatch-4','v2-main','auto',4],['dispatch-2','v2-main','auto',2],
              ['dispatch-off','v2-main','disabled',4],['dispatch-guard','v2-api','guard',4]])
         add(id,fixture,'crossover',mode,[String(n),'--dispatch'],'crossover');
+    // Packing, arrival tickets, random callbacks and autosave each boot twice.
+    for(const [id,fixture,mode] of [['','v2-main','auto'],['-off','v2-native','disabled'],['-guard','v2-probe','guard']]){
+        for(const script of ['packing','arrivals','tick-index','autosave'])add(script+id,fixture,script,mode);
+    }
+    add('packing-base','clean','packing','baseline');
+    add('packing-uniform','v2-uniform','packing','uniform');
+    add('packing-mixed','v2-mixed','packing','mixed');
     add('cpu','v2-main','cpu','auto');
     add('cpu-guard','v2-api','cpu','guard');
+    add('palette','v2-main','palette','auto');
+    add('palette-off','v2-nocount','palette','disabled');
+    add('heightmaps-off','v2-noheights','palette','auto',['--vanilla-heights']);
+    add('prepared-off','v2-noprepare','palette','auto',['--no-prepare']);
+    add('prepared-direct','v2-directread','palette','auto',['--direct-read']);
+    add('palette-guard','v2-api','palette','guard');
+    add('palette-base','clean','palette','baseline');
+    add('drybox','v2-main','drybox','auto');
+    add('drybox-off','v2-nodry','drybox','disabled');
+    add('drybox-guard','v2-api','drybox','guard');
+    add('drybox-base','clean','drybox','baseline');
+    add('borders','v2-main','borders','auto');
+    add('borders-off','v2-noborder','borders','disabled');
+    add('borders-guard','v2-api','borders','guard');
+    add('borders-base','clean','borders','baseline');
+    add('sweep','v2-main','sweep','auto');
+    add('sweep-off','v2-nosweep','sweep','disabled');
+    add('sweep-guard','v2-api','sweep','guard');
+    add('sweep-base','clean','sweep','baseline');
     add('watch','v2-main','watch','auto');
     add('watch-off','v2-nodelta','watch','disabled');
     add('watch-guard','v2-api','watch','guard');
@@ -56,6 +82,11 @@ export function cases(prefix='r39') {
     add('spawning','v2-main','spawning','auto');
     add('spawning-off','v2-nospawn','spawning','disabled');
     add('spawning-guard','v2-api','spawning','guard');
+    add('caps','v2-main','spawning','auto',['--caps']);
+    add('caps-serial','v2-capsserial','spawning','auto',['--caps','--serial']);
+    add('tables-off','v2-notables','spawning','auto',['--caps','--no-tables']);
+    add('caps-off','v2-nocap','spawning','disabled',['--caps']);
+    add('caps-guard','v2-api','spawning','guard',['--caps']);
     add('viewers','v2-main','viewers','auto');
     add('viewers-off','v2-noview','viewers','disabled');
     add('viewers-base','clean','viewers','baseline');
@@ -64,6 +95,9 @@ export function cases(prefix='r39') {
     add('steps-guard','v2-api','steps','guard');
     add('steps-immediate','v2-immediate','steps','probe',['--immediate']);
     add('pages','v2-main','pages','auto');
+    add('pages-pressure','v2-main','pages','auto',['--pressure']);
+    add('pages-expanded','v2-pagebig','pages','auto',['--pressure','--expanded']);
+    add('pages-fifo','v2-pagefifo','pages','auto',['--pressure','--fifo']);
     add('pages-off','v2-nopage','pages','disabled');
     add('pages-base','clean','pages','baseline');
     add('pages-guard','v2-create','pages','guard');

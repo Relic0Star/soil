@@ -6,17 +6,36 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {cases} from '../test/integration/cases.mjs';
+import {verifyDrops} from '../test/integration/drop-proof.mjs';
+import {checkStepWindow} from '../test/integration/step-proof.mjs';
 import {reportModel} from './report-model.mjs';
 import {validationData} from './validation-data.mjs';
 import {verifyHealth} from '../test/integration/tick-health.mjs';
-const output='docs/results/v0.3.9', mod='regionforge-1.20.1-0.3.9.jar';
+import {checkStorageCase} from './storage-cases.mjs';
+const output='docs/results/v0.5.9', mod='regionforge-1.20.1-0.5.9.jar';
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const encode=o=>JSON.stringify(o,null,2)+'\n';
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hash=p=>digest(fs.readFileSync(p));
 const report='docs/BENCHMARK.html', indexFile=path.join(output,'index.json');
-const [action='--check',work='.work',prefix='r39',...override]=process.argv.slice(2);
-assert.ok(['--collect','--partial','--check','--render'].includes(action),'Unknown report action');
+const [action='--check',work='.work',prefix='r59',...override]=process.argv.slice(2);
+assert.ok(['--collect','--partial','--check','--render','--check-snapshot'].includes(action),'Unknown report action');
+
+// A hash authenticates the payload only relative to this index. Match the
+// metadata against the actual suite too, including individual rerun prefixes.
+function verifyPlan(test){
+    const {sha256,...fields}=test;
+    assert.match(sha256,/^[a-f0-9]{64}$/);
+    assert.ok(Array.isArray(fields.args));
+    const arg=fields.args[fields.script==='verify'||fields.script==='benchmark'?1:0];
+    assert.ok(typeof arg==='string'&&arg.endsWith('-'+fields.id),'Unexpected profile ID');
+    const prefix=arg.slice(0,-fields.id.length-1);
+    assert.match(prefix,/^[a-z0-9-]{1,30}$/);
+    const plan=cases(prefix).find(t=>t.id===fields.id);
+    assert.ok(plan);
+    if(plan.script==='benchmark')plan.audit='machines';
+    assert.deepEqual(fields,plan);
+}
 
 function validate(test,r,meta){
     const name=test.id;
@@ -52,6 +71,12 @@ function validate(test,r,meta){
     const first=r.runs?.[0], next=r.runs?.[1];
     const probes=test.mode==='probe';
     switch(test.script){
+    case 'packing':
+    case 'arrivals':
+    case 'tick-index':
+    case 'autosave':
+        checkStorageCase(test.script,test.mode,r);
+        break;
     case 'cpu': {
         const active=test.mode==='auto';
         assert.equal(r.runs.length,1);
@@ -91,6 +116,118 @@ function validate(test,r,meta){
         assert.equal(first.results,10);
         assert.equal(first.pending,0);
         assert.deepEqual(first.cancel,{calls:1,controlSteps:4,writes:1,owner:true});
+        break;
+    }
+    case 'palette': {
+        assert.equal(r.runs.length,2);
+        assert.equal(r.mods.length,test.mode==='guard'?2:test.mode==='baseline'?0:1);
+        assert.equal(r.policy?.includes('section-palette-counts=false')??false,test.mode==='disabled');
+        const prepared=test.mode==='auto'&&!['prepared-off','prepared-direct'].includes(test.id);
+        for(const [name,key]of [['prepared-off','prepare-section-counts'],['prepared-direct','parallel-chunk-reads']])
+            assert.equal(r.policy?.includes(key+'=false')??false,test.id===name);
+        const stockHeight=test.id==='heightmaps-off';
+        const heightEnabled=['auto','disabled'].includes(test.mode)&&!stockHeight;
+        assert.equal(r.policy?.includes('skip-stored-heightmaps=false')??false,stockHeight);
+        assert.equal(r.runs[0].heightDigest,r.runs[1].heightDigest);
+        for(const [i,row]of r.runs.entries()){
+            assert.equal(row.reload,i===1);
+            assert.deepEqual([row.columns,row.wide,row.fluids,row.positions],[272,320,8,600]);
+            assert.equal(row.heightMaps,64);
+            if(i===1)assert.ok(Number.isSafeInteger(row.airMaps)&&row.airMaps>=256&&row.airMaps%2===0);
+            assert.match(row.heightDigest,/^[0-9a-f]{64}$/);
+            if(test.mode==='baseline')continue;
+            for(const key of ['heightSkips','heightRequests','heightAirChecked','heightAir']){
+                assert.ok(Number.isSafeInteger(row[key])&&row[key]>=0);
+                if(!heightEnabled)assert.equal(row[key],0);
+                else if(i===1)assert.ok(row[key]>=8);
+            }
+            assert.ok(row.heightAirChecked<=128);
+            if(row.heightAir>0)assert.equal(row.heightAirChecked,128);
+            if(i===1&&heightEnabled)assert.ok(row.heightAirChecked===128&&row.heightAir>0);
+            for(const key of ['preparedPeak','preparedChecked','preparedOffered','preparedMatches','preparedUsed','preparedMisses','preparedErrors']){
+                const n=row[key];
+                assert.ok(Number.isSafeInteger(n)&&n>=0,key);
+                if(!prepared||key==='preparedErrors')assert.equal(n,0,key);
+            }
+            assert.ok(row.preparedPeak<=4 && (row.preparedOffered===0 || row.preparedPeak>0));
+            assert.ok(row.preparedChecked<=128&&row.preparedUsed<=row.paletteFast&&
+                row.preparedMatches>=row.preparedChecked+row.preparedUsed);
+            if(row.preparedUsed>0)assert.equal(row.preparedChecked,128);
+            if(prepared&&i===1)assert.ok(row.preparedUsed>=64&&row.preparedOffered>0);
+            for(const key of ['paletteChecked','paletteFast','paletteKeys','paletteFallback']){
+                assert.ok(Number.isSafeInteger(row[key])&&row[key]>=0);
+                if(test.mode!=='auto')assert.equal(row[key],0);
+            }
+            assert.ok(row.paletteChecked<=128 && row.paletteFast<=row.paletteKeys && row.paletteKeys<=64*row.paletteFast);
+            if(row.paletteFast>0)assert.equal(row.paletteChecked,128);
+            if(i===1&&test.mode==='auto')assert.ok(row.paletteChecked===128&&row.paletteFast>=64&&row.paletteFallback>=4);
+        }
+        break;
+    }
+    case 'drybox': {
+        const auto=test.mode==='auto';
+        assert.equal(r.runs.length,1);
+        assert.equal(r.mods.length,test.mode==='guard'?2:test.mode==='baseline'?0:1);
+        assert.equal(r.policy?.includes('dry-section-filter=false')??false,test.mode==='disabled');
+        assert.deepEqual(first.rounds.map(p=>p.policy),auto?['auto','safe','off','auto']:['auto']);
+        const state={feet:4,top:4,edge:4,slab:4,control:32};
+        for(const p of first.rounds) {
+            assert.deepEqual(p.before,state);assert.deepEqual(p.after,state);
+            assert.equal(p.topDry,4);assert.equal(p.topWet,4);
+            if(test.mode==='baseline')continue;
+            assert.equal(p.checked,auto?128:0);
+            for(const k of ['dryVolumes','dryRegional','dryFallback','dryBlocks','wetFallback','animalTicks'])
+                assert.ok(Number.isSafeInteger(p[k])&&p[k]>=0);
+            assert.equal(p.animalTicks>0,p.policy==='auto'&&test.mode!=='guard');
+            assert.ok(p.dryRegional<=p.dryVolumes&&p.dryBlocks>=p.dryVolumes&&p.dryBlocks<=36*p.dryVolumes);
+            assert.ok(p.wetFallback<=p.dryFallback);
+            if(auto&&p.policy==='auto')assert.ok(p.dryRegional>=32&&p.wetFallback>=16);
+            else assert.equal(p.dryVolumes+p.dryFallback,0);
+        }
+        break;
+    }
+    case 'borders': {
+        const auto=test.mode==='auto';
+        assert.equal(r.runs.length,1);
+        assert.equal(r.mods.length,test.mode==='guard'?2:test.mode==='baseline'?0:1);
+        assert.equal(r.policy?.includes('chunk-border-search=false')??false,test.mode==='disabled');
+        assert.equal(first.pens,4);
+        assert.deepEqual(first.rounds.map(p=>p.policy),auto?['auto','safe','off','auto']:['auto']);
+        for(const p of first.rounds) {
+            assert.deepEqual([p.landed,p.repeat,p.oneCorner,p.fell,p.wall,p.fence],[68,68,4,4,4,4]);
+            if(test.mode==='baseline')continue;
+            const enabled=auto&&p.policy==='auto';
+            assert.equal(p.animalTicks>0,p.policy==='auto'&&test.mode!=='guard');
+            for(const key of ['movement','support']){
+                const n=p[key+'Border'],fallback=p[key+'FenceFallback'];
+                assert.equal(p[key+'BorderVerified'],auto?128:0);
+                assert.ok(Number.isSafeInteger(n)&&Number.isSafeInteger(fallback)&&fallback>=0);
+                if(enabled)assert.ok(n>=(key==='movement'?64:32)&&fallback>0);
+                else assert.equal(n,0);
+            }
+        }
+        break;
+    }
+    case 'sweep': {
+        const auto=test.mode==='auto';
+        assert.equal(r.runs.length,1);
+        assert.equal(r.mods.length,test.mode==='guard'?2:test.mode==='baseline'?0:1);
+        assert.equal(r.policy?.includes('movement-block-search=false')??false,test.mode==='disabled');
+        assert.equal(first.pens,4);
+        assert.deepEqual(first.counts,{east:16,west:16,south:16,north:16,seam:4,slab:4,fence:4,trapdoor:4});
+        assert.deepEqual(first.rounds.map(p=>p.policy),auto?['auto','safe','off','auto']:['auto']);
+        for(const p of first.rounds) {
+            assert.equal(p.contacts,80);
+            assert.equal(p.repeat,80);
+            if(test.mode==='baseline')continue;
+            assert.equal(p.verified,auto?128:0);
+            for(const k of ['movementFast','movementRegional','movementFallback','movementEmpty','animalTicks'])
+                assert.ok(Number.isSafeInteger(p[k])&&p[k]>=0);
+            assert.equal(p.animalTicks>0,p.policy==='auto'&&test.mode!=='guard');
+            assert.ok(p.movementRegional<=p.movementFast&&p.movementEmpty<=p.movementFast);
+            if(auto&&p.policy==='auto')assert.ok(p.movementRegional>=64&&p.movementFallback>0);
+            else assert.equal(p.movementFast+p.movementFallback,0);
+        }
         break;
     }
     case 'watch': {
@@ -183,6 +320,48 @@ function validate(test,r,meta){
         assert.equal(r.runs.length,1);
         assert.equal(first.errors,0);
         assert.equal(r.mods.length,test.mode==='guard'?2:1);
+        if(test.args.includes('--caps')){
+            assert.equal(r.policy?.includes('local-mob-cap-scan=false')??false,test.mode==='disabled');
+            const tables=test.mode!=='guard'&&!test.args.includes('--no-tables');
+            assert.equal(first.noTables,test.args.includes('--no-tables'));
+            assert.equal(r.policy?.includes('reuse-spawn-tables=false')??false,first.noTables);
+            assert.equal(first.visits,test.mode==='guard'?5:0);
+            assert.deepEqual(first.tablePhases.map(p=>p.policy),['auto','safe','off','auto']);
+            for(const {policy,before,after}of first.tablePhases){
+                for(const {verified,reused,nonempty} of [before,after]){
+                    for(const v of [verified,reused,nonempty])assert(Number.isSafeInteger(v)&&v>=0);
+                    assert(verified<=128&&nonempty<=reused);
+                    if(!tables)assert.equal(verified+reused+nonempty,0);
+                }
+                if(tables&&policy==='auto'){
+                    assert.equal(after.verified,128);
+                    assert(after.nonempty>0&&after.reused>=before.reused);
+                }else assert.deepEqual(after,before);
+            }
+            assert.equal(first.serial,test.args.includes('--serial'));
+            assert.equal(r.policy?.includes('parallel-dimensions=off')??false,first.serial);
+            assert(first.spawned&&first.reconnected===1);
+            assert.equal(first.overworld.worker,0);
+            if(active&&!first.serial)assert(first.nether.worker>=128);
+            else assert.equal(first.nether.worker,0);
+            assert(first.nether.worker<=first.nether.allowed+first.nether.denied);
+            assert.deepEqual(first.phases.map(p=>p.policy),['auto','safe','off','auto']);
+            let previous=0;
+            for(const {policy,before,after} of first.phases){
+                for(const {allowed,denied,verified,worker} of [before,after]){
+                    for(const v of [allowed,denied,verified,worker])assert(Number.isSafeInteger(v)&&v>=0);
+                    assert(verified<=128&&allowed>=previous&&worker<=allowed+denied);
+                    if(first.serial||!active)assert.equal(worker,0);
+                    previous=allowed;
+                }
+                if(active && policy==='auto'){
+                    assert.equal(after.verified,128);
+                    assert(after.allowed>before.allowed+128 && after.denied>=before.denied);
+                }else assert.deepEqual(after,before);
+                if(!active)assert.deepEqual(after,{verified:0,allowed:0,denied:0,worker:0});
+            }
+            break;
+        }
         assert.equal(r.policy?.includes('spawn-player-filter=false')??false,test.mode==='disabled');
         assert.ok(Number.isSafeInteger(first.builds));
         if(active)assert.ok(first.builds>=4);
@@ -223,6 +402,7 @@ function validate(test,r,meta){
         assert.equal(r.mods.length,2);
         assert.equal(r.policy?.includes('trusted-mods=regionforgeprobe')??false,probes);
         const batched=name!=='steps-immediate';
+        checkStepWindow(first.idle,probes,false);
         assert.equal(r.policy?.includes('owner-batching=false')??false,!batched);
         assert.deepEqual(first.cases.map(c=>[c.policy,c.action]),[
             ['auto','start'],['auto','cancel'],['safe','start'],['off','start'],['auto','start']]);
@@ -235,8 +415,7 @@ function validate(test,r,meta){
             assert.equal(c.batched,batched);
             assert.ok(Number.isSafeInteger(c.rounds)&&c.rounds>=0&&c.rounds<=c.handoffs);
             assert.ok(Number.isSafeInteger(c.peak)&&c.peak>=0&&c.peak<=4&&c.peak*c.rounds>=c.handoffs);
-            if(parallel)assert.ok(c.handoffs>=284&&c.handoffs<=300);
-            else assert.equal(c.handoffs,0);
+            assert.equal(c.stepAndAmbient,checkStepWindow(c,parallel,true));
         }
         break;
     }
@@ -247,6 +426,26 @@ function validate(test,r,meta){
         assert.equal(first.waterlogged,2);
         assert.deepEqual(next,{reopened:true,updated:true});
         if(test.mode==='disabled')assert.ok(r.policy.includes('block-page-cache=false'));
+        const expanded=test.id==='pages-expanded',limit=expanded?2048:512;
+        if(expanded)assert.ok(r.policy.includes('expanded-block-cache=true'));
+        if(['pages-pressure','pages-fifo','pages-expanded'].includes(test.id)){
+            assert.equal(first.load.limit,limit);
+            const {scanned,fifo,start,end}=first.load;
+            assert.equal(scanned,640);
+            assert.equal(fifo,test.id==='pages-fifo');
+            if(fifo)assert.ok(r.policy.includes('protect-hot-pages=false'));
+            for(const a of [start,end]){
+                assert.equal(a.length,4);
+                assert.ok(a.every(n=>Number.isSafeInteger(n)&&n>=0));
+                assert.ok(a[0]>=a[1]+a[3]&&a[3]<=limit);
+            }
+            assert.ok(end[0]-start[0]>=512);
+            if(expanded)assert.ok(end[3]>512);
+            else {
+                assert.ok(end[1]>start[1]);
+                if(fifo)assert.equal(end[2]+start[2],0);else assert.ok(end[2]>start[2]);
+            }
+        } else assert.equal(first.load,undefined);
         if(test.mode==='guard')assert.equal(r.mods.length,9);
         const states=test.mode==='auto'?['auto','safe','off','auto']:[test.mode];
         assert.deepEqual(first.phases.map(p=>p.phase),states);
@@ -255,7 +454,7 @@ function validate(test,r,meta){
             for(const a of [p.before,p.stats,p.after]){
                 assert.equal(a.length,3);
                 assert.ok(a.every(k=>Number.isSafeInteger(k)&&k>=0));
-                assert.ok(a[0]>=a[1]&&a[1]>=a[2]&&a[1]<=512);
+                assert.ok(a[0]>=a[1]&&a[1]>=a[2]&&a[1]<=limit);
             }
             if(p.phase==='auto')assert.ok(p.stats[2]>=2);
             else {assert.equal(p.before[0],p.after[0]);assert.equal(p.before[1]+p.stats[1]+p.after[1],0);}
@@ -360,10 +559,10 @@ function validate(test,r,meta){
         if(test.mode==='guard')assert.ok(!r.policy?.some(row=>/^(trusted-mods|reviewed-mods[.][a-z]+)=.+$/.test(row)));
         else assert.ok(r.policy.includes('trusted-mods=regionforgeprobe'));
         assert.equal(first.heldMoves,3);assert.equal(first.heldCommits,3);assert.ok(first.staleReturns>=1);
-        assert.deepEqual([first.rejected,first.retired,first.errors],[1,516,2]);
+        assert.deepEqual([first.rejected,first.retired,first.errors],[1,516,3]);
         assert.deepEqual(first.outcomes,{timerchain:'COMMITTED',far:'COMMITTED',nested:'COMMITTED',stall:'COMMITTED',
             retired:'UNLOADED',obsolete:'STALE',cancelled:'CANCELLED',rebound:'COMMITTED',oldworld:'STALE',
-            newworld:'COMMITTED',badstep:'THREW',badcommit:'THREW',switch:'STOPPED',whileoff:'STOPPED',
+            newworld:'COMMITTED',badstep:'THREW',badcommit:'THREW',badclass:'THREW',switch:'STOPPED',whileoff:'STOPPED',
             unload:'STALE',recovery:'COMMITTED'});
         const byId=(a,b)=>a[0].localeCompare(b[0]);
         assert.deepEqual(first.commits.slice().sort(byId),[['timerchain',4,24,24],['far',8,24,24],['nested',3,24,24],
@@ -374,7 +573,7 @@ function validate(test,r,meta){
     case 'residents':
         if (test.mode==='guard') {
             assert.equal(r.runs.length,1);
-            assert.deepEqual(first,{guarded:true,delegated:2,commits:[['simsafe',14],['simrecovery',12]],controlledErrors:1,
+            assert.deepEqual(first,{guarded:true,delegated:2,commits:[['simsafe',14],['simrecovery',12]],controlledErrors:1,callbackErrors:2,
                 residentsOff:0,worldSteps:0});
             assert.ok(!r.policy?.some(row=>/^(trusted-mods|reviewed-mods[.][a-z]+)=.+$/.test(row)));
             break;
@@ -385,6 +584,7 @@ function validate(test,r,meta){
         assert.ok(first.fastDelta>=12 && first.moves>=3 && first.invalid>0 && first.retired>=2);
         assert.equal(first.confirmedSwaps,6);
         assert.equal(first.simulated,4);assert.equal(first.simulationSteps,58);
+        assert.equal(first.callbackErrors,1);
         assert.equal(first.savedWhileBlocked,true);
         assert.equal(first.before[0],first.after[0]);
         assert.ok(first.after[1]>=first.before[1]+9);
@@ -405,7 +605,8 @@ function validate(test,r,meta){
         assert.deepEqual(Object.keys(first.checks).sort(),['campfires','dimensions','entities','furnaces','hoppers','machines','random','scheduled']);
         for (const [feature,blockers] of Object.entries(first.checks)) {
             assert.equal(blockers==='clear',(feature==='campfires' && first.campfire) || (feature==='furnaces' && first.furnace));
-            if(expected==='mismatch')assert.ok(blockers.split(',').includes('jade'));
+            if(expected==='mismatch')assert.deepEqual(blockers.split(',').sort(),
+                ['clumps','ferritecore','jade','mixinextras','modernfix']);
         }
         assert.ok(r.policy.includes('trusted-mods='));
         if(!scoped) {
@@ -423,6 +624,11 @@ function validate(test,r,meta){
         assert.equal(next.machineOutputs,256);
         for(const run of r.runs){
             const s=run.stats;
+            if(test.mode!=='baseline'){
+                const extended=r.mods.length>1;
+                assert.deepEqual(run.boot,{plan:extended?'MODDED':'STANDARD',skipped:extended?22:0,
+                    page:!extended,tracking:!extended});
+            }
             assert.equal(s.errors+s.decodeErrors+s.clockErrors,0);
             assert.equal(s.modErrors,test.mode==='api'?3:0);
             if(test.mode==='api')assert.equal(s.modCommitted,15);
@@ -453,6 +659,7 @@ function validate(test,r,meta){
                 const p=run.first;
                 assert.equal(p.duplicates+p.localCollisions+p.gaps+p.wrongOwner,0);
                 assert.equal(p.events,p.animals*p.elapsed);
+                verifyDrops(p,run===first,probes);
                 assert.equal(p.unique,run.expected);
                 assert.ok(probes?p.overlap>=2:p.overlap===1);
             }
@@ -470,7 +677,7 @@ function validate(test,r,meta){
             assert.equal(r.mods.length,test.mode==='guard'?2:1);
             for(const expected of ['adaptive-entity-batches='+configured,'workers='+n,'entity-ticks=true',
                 'parallel-dimensions=off','independent-tasks=false','block-page-cache=false','owner-batching=true',
-                'spawn-player-filter=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false'])
+                'spawn-player-filter=false','local-mob-cap-scan=false','reuse-spawn-tables=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false','movement-block-search=false','dry-section-filter=false','section-palette-counts=false','skip-stored-heightmaps=false','prepare-section-counts=false'])
                 assert.ok(r.policy.includes(expected));
             assert.deepEqual(first.phases.map(p=>p.policy),active?['auto','safe','off','auto']:['auto']);
             for(const p of first.phases){
@@ -517,12 +724,28 @@ function validate(test,r,meta){
             'parallel-chunk-reads=false','parallel-random-ticks=false','parallel-scheduled-callbacks=false',
             'fast-tracking=false','tracking-window=false','entity-data-index=false','goal-player-filter=false',
             'small-section-queries=false','center-first-transfers=false','fast-packet-compression=false','block-page-cache=false',
-            'spawn-player-filter=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false'])assert.ok(r.policy.includes(option));
+            'spawn-player-filter=false','local-mob-cap-scan=false','reuse-spawn-tables=false','walk-neighbour-filter=false','empty-fluid-finish=false','supporting-block-search=false','chunk-watch-delta=false','movement-block-search=false','dry-section-filter=false','section-palette-counts=false','skip-stored-heightmaps=false','prepare-section-counts=false'])assert.ok(r.policy.includes(option));
         break;
     }
     case 'isolation':
         assert.ok(first.held.elapsed>=40&&first.held.local===16&&first.held.remote===24&&first.held.steps===8);
-        assert.equal(first.after.clockErrors,1); // intentional exception
+        assert.equal(first.after.clockErrors,3); // one runtime, one assertion, one linkage error
+        assert.equal(first.after.modErrors,3);
+        assert.equal(first.after.modCommitted,1);
+        assert.equal(first.after.modPending,0);
+        for (const key of ['clockCapture','clockCommit','mailCapture','mailCompute','mailCommit'])
+            assert.ok(first.after.proof.includes(key+'=ISOLATED'),key);
+        assert.match(first.after.proof,/mailNext=COMMITTED/);
+        assert.ok(first.held.stableTicks>=2);
+        assert.equal(first.held.clockParked,1);
+        for(const key of ['clockYielding','clockYieldWindows','clockYieldExpired'])assert.equal(first.held[key],0,key);
+        assert.equal(first.stopped.clockYielding,0);
+        assert.equal(first.held.clockTurns,0);
+        assert.equal(first.after.clockParked+first.after.clockTurns,0);
+        assert.equal(first.stopped.clockParked+first.stopped.clockTurns,0);
+        assert.ok(first.after.clockHandoffs>first.held.clockHandoffs);
+        assert.equal(first.after.clockHandoffs-first.held.clockHandoffs,
+            first.held.clockParked+first.after.clockConflicts-first.held.clockConflicts);
         assert.match(first.after.proof,/moved=STALE/);
         assert.ok(first.after.mergeMoved>0&&next.persisted.apples===64);
         break;
@@ -547,21 +770,61 @@ function validate(test,r,meta){
         assert.ok(first.held.slow.progress===1&&first.held.fast.progress>10);
         assert.ok(next.finished.stats.cookSteps>100&&r.runs[2].final.empty.ids.length===0);
         break;
-    case 'physics':
-        for (const run of r.runs)assert.ok(run.material===784&&run.water===2352&&run.sources===784&&run.xp===192);
+    case 'physics': {
+        assert.equal(r.runs.length,2);
+        for (const run of r.runs) {
+            assert.ok(run.material===784&&run.water===2352&&run.sources===784&&run.xp===192);
+            assert.deepEqual(run.savedGravity,{material:784,gaps:16,bases:16});
+        }
         assert.ok(probes?first.sourcePeak>=2:first.sourcePeak===1);
+        assert.equal(first.spawned,784);
         assert.equal(first.wrongOwner,0);
+        for(const key of ['fallingTicks','blockCallbacks'])
+            assert.ok(Number.isSafeInteger(first[key]) && (probes?first[key]>=784:first[key]===0));
+        const {starts,supports}=first.landing;
+        for(const n of [starts,supports])assert.ok(Number.isSafeInteger(n) && n>=16);
+        assert.deepEqual(first.landing,{starts,supports,contexts:16,replacements:16,sites:16,pairErrors:0,wrongOwner:0});
+        assert.equal(next.landing,undefined);
         break;
+    }
     case 'plants':
         for(const run of r.runs)assert.ok(run.mature===764&&run.blocked===4&&run.bad===0&&run.soil===768);
         assert.equal(first.post,4584);
         assert.ok(probes?first.overlap>=2:first.overlap===1);
         break;
-    case 'hoppers':
+    case 'hoppers': {
         assert.equal(first.moved.stages,8);
         assert.ok(first.locked.locked===144&&first.locked.source===144&&next.final.output===1296);
-        assert.ok(probes?first.final.hopperTransfers===1584&&first.moved.overlap>=2:first.final.hopperTransfers===0);
+        // Preserve the original checks only for the published 0.5.9 pair.
+        if(meta.modSha256==='fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563'
+                &&meta.probeSha256==='16cb71d97c2b36af172ffcafc8c67bb8e7e8716105d1345b6d314ae7f11b60e6') {
+            assert.ok(probes?first.final.hopperTransfers===1584&&first.moved.overlap>=2:first.final.hopperTransfers===0);
+            break;
+        }
+        assert.equal(r.runs.length,2);
+        for(const step of [first.moved,first.locked,first.final,next.final]) {
+            for(const field of ['errors','invalid','hopperTicks','hopperTransfers','joinedMachineTicks'])
+                assert.equal(step[field],0,field);
+            assert.equal(step.comparators,24);
+        }
+        for(const step of [first.moved,first.final]) {
+            assert.equal(step.overlap,1);
+            assert.match(step.proof,/threads=\[Server thread\]/);
+        }
+        for(const step of [first.final,next.final])
+            assert.deepEqual([step.source,step.moving,step.output,step.locked],[0,0,1296,0]);
+        const {head,features,operations}=first.activity;
+        assert.equal(head.recording,false);
+        assert.equal(head.dropped,0);
+        assert.equal(head.entries,operations.length);
+        assert.equal(features.length,8);
+        assert.ok(features.every(row=>row.unexpected===0&&row.failures===0));
+        const moves=operations.filter(row=>row.feature==='hoppers'&&row.operation==='move');
+        assert.equal(moves.length,1);
+        assert.deepEqual([moves[0].route,moves[0].reason,moves[0].subject,moves[0].count],
+            ['OWNER','forge-inventory-owner','minecraft:hopper',1584]);
         break;
+    }
     case 'circuits':
         assert.equal(first.waves.length,4);
         assert.ok(first.waves.every(w=>w.frames===30&&w.wrong+w.bad+w.missing===0));
@@ -620,13 +883,45 @@ function checkRetry(r,parallel) {
         assert.equal(final.retryOwnerDraws,final.retrySerial+4);
     }
 }
+// The development checkpoint is an explicit subset, never an input to
+// --collect, the published index, or a release verification.
+if(action==='--check-snapshot'){
+    assert.equal(process.argv.length,3,'No alternate folder or profile for the archived snapshot');
+    const snapshot=json('docs/results/v0.5.9-o.json');
+    assert.deepEqual(Object.keys(snapshot).sort(),['binaries','data','profile']);
+    assert.equal(snapshot.profile,'r59o');
+    const binaries={
+        modSha256:'e1e076f8fc9cf55c9d229307d57594aab89bf37321360195a2da07bea356a234',
+        probeSha256:'72a17094589a0b36dd778180a7a011e267743013eb381e140b4480fc9d6559a3',
+        setupSha256:'6101115f3516b76eca962826cad2faca39b852ebefd1f8ecb6aa99aea5fabc52'
+    };
+    assert.deepEqual(snapshot.binaries,binaries);
+    const selected=cases(snapshot.profile).filter(t=>
+        ['packing','arrivals','tick-index','autosave'].includes(t.script)||
+        ['pages','pages-pressure','pages-off','auto','mods','create','utility','additional','strict-three','feature-only'].includes(t.id));
+    assert.equal(selected.length,25);
+    assert.deepEqual(Object.keys(snapshot.data).sort(),selected.map(t=>t.id).sort());
+    for(const plan of selected){
+        const record=snapshot.data[plan.id];
+        assert.equal(record.world,plan.world);
+        assert.equal(record.profile,snapshot.profile+'-'+plan.id);
+        validate(plan,record,binaries);
+    }
+    console.log('PASS',selected.length,'targeted development cases for build O. Full release suite not implied.');
+    process.exit(0);
+}
 const data={};
+function compareHeights() {
+    const ids=['palette','palette-base','palette-guard','palette-off','heightmaps-off','prepared-off','prepared-direct'];
+    const proofs=ids.filter(id=>data[id]).map(id=>data[id].runs[1].heightDigest);
+    if(proofs.length>1)assert.equal(new Set(proofs).size,1,'Saved heightmaps differ across configurations');
+}
 let meta;
 if(action==='--collect'||action==='--partial'){
     const revisions=Object.fromEntries(override.map(x=>x.split('=')));
     const planned=cases(prefix);
     for(const k of Object.keys(revisions))assert.ok(planned.some(t=>t.id===k),k);
-    meta={version:'0.3.9',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
+    meta={version:'0.5.9',game:'1.20.1',forge:'47.4.32',java:17,modSha256:hash(path.join('build',mod)),
         probeSha256:hash('build/regionforgeprobe.jar'),setupSha256:hash('build/regionforge-setup.jar'),cases:[]};
     for(const ref of planned){
         const version=revisions[ref.id]??prefix;
@@ -650,8 +945,11 @@ if(action==='--collect'||action==='--partial'){
         if(test.audit)value.anvil=json(path.join(dir,test.world+'-anvil.json'));
         validate(test,value,meta);
         data[plan.id]=value;
-        meta.cases.push({...test,sha256:digest(encode(value))});
+        const indexed={...test,sha256:digest(encode(value))};
+        verifyPlan(indexed);
+        meta.cases.push(indexed);
     }
+    compareHeights();
     if(action==='--partial'){
         console.log('PASS verified',meta.cases.length,'of',planned.length,'completed summaries. Nothing published.');
         process.exit(0);
@@ -661,14 +959,16 @@ if(action==='--collect'||action==='--partial'){
     fs.writeFileSync(indexFile,encode(meta));
 }else{
     meta=json(indexFile);
-    assert.equal(meta.version,'0.3.9');
+    assert.equal(meta.version,'0.5.9');
     assert.deepEqual(meta.cases.map(t=>t.id),cases().map(t=>t.id));
     for(const test of meta.cases){
+        verifyPlan(test);
         const file=path.join(output,test.id+'.json');
         assert.equal(hash(file),test.sha256);
         data[test.id]=json(file);
         validate(test,data[test.id],meta);
     }
+    compareHeights();
 }
 // The packet-level checks are independent of the performance matrix.
 const visibility=[
@@ -681,7 +981,7 @@ const visibility=[
 const transitions=['safe','off','auto'].flatMap(mode=>[
     [mode+' near','101,102,103,104'],[mode+' far','102,103,104']]);
 for(const mode of ['baseline','auto','disabled','guard']){
-    const r=json(path.join('docs/results/tracking',mode+'.json'));
+    const r=json(path.join(output,'tracking',mode+'.json'));
     assert.equal(r.mode,mode);
     assert.equal(r.passed,true);
     const changes=[['initial',7.5,true],['updated',6.5,false]];
@@ -714,7 +1014,7 @@ for(const mode of ['baseline','auto','disabled','guard']){
     }
 }
 console.log('PASS 4 entity tracking scenarios, 62 visibility checks, 14 live health and glow changes');
-const legacyReads=json('docs/results/reads-disabled.json');
+const legacyReads=json(path.join(output,'reads-disabled.json'));
 assert.equal(legacyReads.sha256[mod],meta.modSha256);
 assert.equal(legacyReads.sha256['regionforgeprobe.jar'],meta.probeSha256);
 assert.ok(legacyReads.policy.includes('settled-poi-reads=false')&&legacyReads.policy.includes('lease-chunk-cache=false'));

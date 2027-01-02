@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -17,7 +18,7 @@ abstract class DiodeTickMixin {
         if (scope == null) level.scheduleTick(pos, type, delay, priority);
         else {
             scope.check(level);
-            scope.perform(() -> level.scheduleTick(pos, type, delay, priority));
+            scope.perform(CIRCUIT_SCHEDULE, () -> level.scheduleTick(pos, type, delay, priority));
         }
     }
 }

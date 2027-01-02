@@ -1,0 +1,6 @@
+name: SoilPlaceholders
+version: '1.0.0'
+main: example.placeholders.SoilPlaceholders
+api-version: '1.20'
+depend: [PlaceholderAPI]
+description: Display selected Soil permissions in PlaceholderAPI strings

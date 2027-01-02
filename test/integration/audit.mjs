@@ -3,36 +3,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import zlib from 'node:zlib';
+import {openTestSave} from './anvil.mjs';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
 
-const nbt=createRequire(import.meta.url)('prismarine-nbt');
 const [arg,world,mode]=process.argv.slice(2);
 if(!arg||!/^rf-(?:clients|verify|live|isolation|bench|topology|crossover)-[a-z0-9-]+$/.test(world)||!['clients','regional','live','isolation','remote','machines','topology','crossover','inspect'].includes(mode))
     throw Error('node audit.mjs <marked server> <test world> clients|regional|live|isolation|remote|machines|topology|crossover|inspect');
-const root=fs.realpathSync(arg), file=(...name)=>path.join(root,world,...name);
-assert.ok(fs.existsSync(path.join(root,'.regionforge-test-only')));
-assert.ok(fs.existsSync(file('level.dat')));
+const root=fs.realpathSync(arg),save=openTestSave(root,world),{read}=save;
 const summary={world,mode,dimensions:{}};
-const readFiles=new Map();
-function read(dimension,folder,cx,cz){
-    const rx=Math.floor(cx/32),rz=Math.floor(cz/32);
-    const key=file(dimension,folder,'r.'+rx+'.'+rz+'.mca');
-    if(!fs.existsSync(key))return;
-    if(!readFiles.has(key))readFiles.set(key,fs.readFileSync(key));
-    const data=readFiles.get(key);
-    if(!data.length)return;
-    const offset=4*((cx&31)+(cz&31)*32);
-    const begin=data.readUIntBE(offset,3)*4096, sectors=data[offset+3];
-    if(!begin)return;
-    const size=data.readUInt32BE(begin);
-    assert.ok(begin>=8192&&size>=1&&size+4<=sectors*4096&&begin+4+size<=data.length);
-    const format=data[begin+4],payload=data.subarray(begin+5,begin+4+size);
-    const bytes=format===2?zlib.inflateSync(payload):format===1?zlib.gunzipSync(payload):format===3?payload:null;
-    assert.ok(bytes,'Unexpected external or unsupported chunk format');
-    return nbt.simplify(nbt.parseUncompressed(bytes,'big'));
-}
 function inspectArena(){
     for(const [key,dim] of [['overworld',''],['nether','DIM-1'],['end','DIM1']]){
         let entities=[],blocks=new Set();
@@ -202,7 +180,7 @@ else if(mode==='remote')inspectRemote();
 else if(['regional','live','isolation','crossover'].includes(mode))inspectRegions();
 else inspectArena();
 if(mode!=='inspect'){
-    summary.files=readFiles.size;
+    summary.files=save.fileCount;
     summary.passed=true;
     fs.writeFileSync(path.join(root,'test-results',world+'-anvil.json'),JSON.stringify(summary,null,2)+'\n');
     console.log('PASS',world,summary.files,'region/entity files',JSON.stringify(summary.dimensions));

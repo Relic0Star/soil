@@ -1,0 +1,39 @@
+{
+  "profile": "r58-launch",
+  "bypass": false,
+  "launcher": "start.bat",
+  "onlineMode": true,
+  "host": "127.0.0.1",
+  "gameMode": "survival",
+  "normalTerrain": true,
+  "mods": [
+    "regionforge-1.20.1-0.5.8.jar"
+  ],
+  "sha256": "07d364073f014d2126a6568410aab016e6c8492194a874ba341a0fe73d1bf089",
+  "setupSha256": "6101115f3516b76eca962826cad2faca39b852ebefd1f8ecb6aa99aea5fabc52",
+  "sessions": [
+    {
+      "restart": false,
+      "startMs": 20097,
+      "observedSeed": "1406192349619299901",
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 1,
+      "worldPeak": 3,
+      "worldBatches": 50,
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "startMs": 12519,
+      "observedSeed": "1406192349619299901",
+      "netherPortal": true,
+      "barrel": true,
+      "portals": 0,
+      "worldPeak": 3,
+      "worldBatches": 39,
+      "stopped": true
+    }
+  ],
+  "passed": true
+}

@@ -1,14 +1,20 @@
 package dev.regionforge;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import dev.regionforge.core.Settings;
+import dev.regionforge.core.LoginPacer;
 import dev.regionforge.runtime.Engine;
+import dev.regionforge.runtime.DestinationPrep;
+import dev.regionforge.runtime.HandoffCommand;
+import dev.regionforge.runtime.CompatibilityCommand;
 import net.minecraft.commands.*;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.entity.player.PlayerNegotiationEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.*;
 import net.minecraftforge.fml.common.Mod;
@@ -20,6 +26,7 @@ import org.slf4j.Logger;
 public final class RegionForge {
     public static final Logger LOG = LogUtils.getLogger();
     private static volatile Engine current;
+    private volatile LoginPacer logins;
 
     public RegionForge() {
         if (FMLEnvironment.dist != Dist.DEDICATED_SERVER) return;
@@ -31,6 +38,7 @@ public final class RegionForge {
         MinecraftForge.EVENT_BUS.addListener(this::stop);
         MinecraftForge.EVENT_BUS.addListener(this::commands);
         MinecraftForge.EVENT_BUS.addListener(this::beforeTick);
+        MinecraftForge.EVENT_BUS.addListener(this::negotiate);
     }
     public static Engine engine() { return current; }
 
@@ -42,19 +50,40 @@ public final class RegionForge {
             LOG.error("Invalid regionforge.properties. All parallel features disabled.", e);
             settings = Settings.disabled();
         }
+        releaseLogins();
         if (current != null) current.close();
         current = new Engine(event.getServer(), settings);
+        logins = new LoginPacer(settings.enabled() ? settings.loginBudget() : 0);
+        LOG.info("[RegionForge] {}", logins.snapshot());
         current.status().forEach(line -> LOG.info("[RegionForge] {}", line));
+    }
+
+    private void negotiate(PlayerNegotiationEvent event) {
+        var queue = logins;
+        if (queue == null || !queue.enabled()) return;
+        var next = queue.defer(event.getConnection()::isConnected);
+        if (next != null) event.enqueueWork(next);
+    }
+
+    private void releaseLogins() {
+        var queue = logins;
+        logins = null;
+        if (queue != null) {
+            queue.close();
+            LOG.info("[RegionForge] Closed {}", queue.snapshot());
+        }
     }
 
     private void beforeTick(TickEvent.ServerTickEvent event) {
         Engine e = current;
         if (e == null) return;
-        if (event.phase == TickEvent.Phase.START) e.beforeTick(event.getServer());
-        else if (event.phase == TickEvent.Phase.END) e.afterTick(event.getServer());
+        if (event.phase == TickEvent.Phase.START) {
+            e.beforeTick(event.getServer(), logins);
+        } else if (event.phase == TickEvent.Phase.END) e.afterTick(event.getServer());
     }
 
     private void stop(ServerStoppingEvent event) {
+        releaseLogins();
         Engine e = current;
         current = null;
         if (e != null) {
@@ -67,6 +96,8 @@ public final class RegionForge {
         var root = Commands.literal("regionforge").requires(source -> source.hasPermission(2))
                 .executes(ctx -> show(ctx.getSource()))
                 .then(Commands.literal("status").executes(ctx -> show(ctx.getSource())))
+                .then(DestinationPrep.command())
+                .then(HandoffCommand.command())
                 .then(Commands.literal("nearby").executes(ctx -> {
                     var source = ctx.getSource();
                     var position = net.minecraft.core.BlockPos.containing(source.getPosition());
@@ -76,24 +107,77 @@ public final class RegionForge {
                             + " spawnNearby=" + count), false);
                     return count;
                 }))
+                .then(Commands.literal("logins").executes(ctx -> {
+                    var queue = logins;
+                    if (queue == null) return 0;
+                    var stats = queue.snapshot();
+                    ctx.getSource().sendSuccess(() -> Component.literal(stats.toString()), false);
+                    return 1;
+                }))
+                .then(Commands.literal("arrivals").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.arrivalsStatus()),false);
+                    return 1;
+                }))
+                .then(Commands.literal("randomindex").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.tickIndex.status()),false);
+                    return 1;
+                }))
+                .then(Commands.literal("autosave").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.autosaveStatus()),false);
+                    return 1;
+                }))
+                .then(Commands.literal("writes").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.writerStatus()),false);
+                    return 1;
+                }))
+                .then(Commands.literal("packing").executes(ctx -> {
+                    var e = current;
+                    if (e == null) return 0;
+                    ctx.getSource().sendSuccess(() -> Component.literal(e.packingStatus()),false);
+                    return 1;
+                }))
                 .then(Commands.literal("cpu").executes(ctx -> {
                     var e = current;
                     if (e == null) return 0;
                     for (String line : e.cpu()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
                     return 1;
                 }))
-                .then(Commands.literal("health").executes(ctx -> {
+                .then(Commands.literal("health")
+                    .then(Commands.literal("mark").executes(ctx -> {
+                        var e = current;
+                        if (e == null) return 0;
+                        long cursor = e.healthMark();
+                        ctx.getSource().sendSuccess(() -> Component.literal("health cursor=" + cursor),false);
+                        return 1;
+                    }))
+                    .then(Commands.literal("since").then(Commands.argument("cursor",LongArgumentType.longArg(0))
+                        .executes(ctx -> {
+                            var e = current;
+                            if (e == null) return 0;
+                            var measured = e.healthSince(LongArgumentType.getLong(ctx,"cursor"));
+                            if (measured.isEmpty()) {
+                                ctx.getSource().sendFailure(Component.literal("No complete continuous tick history for this cursor."));
+                                return 0;
+                            }
+                            String report = measured.get().describe() + " cursor=" + e.healthMark();
+                            ctx.getSource().sendSuccess(() -> Component.literal(report),false);
+                            return measured.get().samples();
+                        })))
+                    .executes(ctx -> {
                     var e = current;
                     if (e == null) return 0;
                     for (String line : e.health()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
                     return 1;
                 }))
-                .then(Commands.literal("compat").executes(ctx -> {
-                    var e = current;
-                    if (e == null) return 0;
-                    for (String line : e.compatibility.explain()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
-                    return 1;
-                }))
+                .then(CompatibilityCommand.command())
                 .then(Commands.literal("player").then(Commands.argument("target", EntityArgument.player()).executes(ctx -> {
                     var e = current;
                     if (e == null) return 0;
@@ -112,7 +196,7 @@ public final class RegionForge {
                 Engine e = current;
                 if (e == null) return 0;
                 if (!e.trySwitchMode(mode)) {
-                    ctx.getSource().sendFailure(Component.literal("RegionForge is changing mode or shutting down. No change applied."));
+                    ctx.getSource().sendFailure(Component.literal("RegionForge is ticking dimensions, changing mode or shutting down. No change applied."));
                     return 0;
                 }
                 return show(ctx.getSource());

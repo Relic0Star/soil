@@ -1,0 +1,8 @@
+name: SoilLibraryProbe
+main: example.soilprobe.LibraryProbe
+version: '1.0'
+api-version: '1.20'
+depend: [CMILib]
+commands:
+  soilcmiprobe:
+    description: Test CMILib from another plugin on a disposable server.

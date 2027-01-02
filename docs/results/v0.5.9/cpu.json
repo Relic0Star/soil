@@ -1,0 +1,207 @@
+{
+  "mode": "auto",
+  "world": "rf-cpu-r59t-cpu",
+  "profile": "r59t-cpu",
+  "mods": [
+    "regionforge-1.20.1-0.5.9.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "runs": [
+    {
+      "phases": [
+        {
+          "policy": "auto",
+          "updates": 59200,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5149,
+              "jvmCores": 0.27,
+              "mainCores": 0.055,
+              "regionCores": 0.042,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 8,
+              "elapsedMs": 8321,
+              "jvmCores": 1.376,
+              "mainCores": 0.122,
+              "regionCores": 0.158,
+              "clockCores": 0,
+              "dimensionCores": 0.004,
+              "decodeCores": 0
+            }
+          ]
+        },
+        {
+          "policy": "safe",
+          "updates": 0,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5099,
+              "jvmCores": 0.208,
+              "mainCores": 0.169,
+              "regionCores": 0,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 15,
+              "elapsedMs": 15422,
+              "jvmCores": 0.905,
+              "mainCores": 0.147,
+              "regionCores": 0.085,
+              "clockCores": 0,
+              "dimensionCores": 0.002,
+              "decodeCores": 0
+            }
+          ]
+        },
+        {
+          "policy": "off",
+          "updates": 0,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5199,
+              "jvmCores": 0.15,
+              "mainCores": 0.123,
+              "regionCores": 0,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 22,
+              "elapsedMs": 22671,
+              "jvmCores": 0.678,
+              "mainCores": 0.143,
+              "regionCores": 0.058,
+              "clockCores": 0,
+              "dimensionCores": 0.001,
+              "decodeCores": 0
+            }
+          ]
+        },
+        {
+          "policy": "auto",
+          "updates": 340400,
+          "workers": 4,
+          "windows": [
+            {
+              "targetSeconds": 5,
+              "samples": 5,
+              "elapsedMs": 5149,
+              "jvmCores": 0.146,
+              "mainCores": 0.052,
+              "regionCores": 0.042,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            },
+            {
+              "targetSeconds": 60,
+              "samples": 59,
+              "elapsedMs": 60851,
+              "jvmCores": 0.179,
+              "mainCores": 0.072,
+              "regionCores": 0.055,
+              "clockCores": 0,
+              "dimensionCores": 0,
+              "decodeCores": 0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "enabled=true",
+    "workers=0",
+    "login-approvals-per-tick=0",
+    "cell-chunks=4",
+    "scheduled-ticks=true",
+    "min-queue-size=8",
+    "min-batch=256",
+    "parallel-scheduled-callbacks=true",
+    "min-callbacks=64",
+    "parallel-circuits=true",
+    "parallel-random-ticks=true",
+    "random-tick-index=true",
+    "min-random-ticks=16",
+    "parallel-chunk-reads=true",
+    "entity-ticks=true",
+    "min-entities=8",
+    "idle-villagers=true",
+    "settled-poi-reads=true",
+    "lease-chunk-cache=true",
+    "owner-batching=true",
+    "adaptive-entity-batches=false",
+    "spawn-player-filter=true",
+    "local-mob-cap-scan=true",
+    "reuse-spawn-tables=true",
+    "walk-neighbour-filter=true",
+    "empty-fluid-finish=true",
+    "supporting-block-search=true",
+    "movement-block-search=true",
+    "chunk-border-search=true",
+    "dry-section-filter=true",
+    "section-palette-counts=true",
+    "uniform-section-writes=true",
+    "mixed-section-writes=true",
+    "parallel-region-flush=true",
+    "paced-autosave=true",
+    "skip-stored-heightmaps=true",
+    "prepare-section-counts=true",
+    "independent-tasks=true",
+    "player-clocks=true",
+    "entity-clocks=true",
+    "block-entity-clocks=true",
+    "independent-campfires=true",
+    "independent-furnaces=true",
+    "independent-item-merges=true",
+    "min-merge-items=8",
+    "machine-ticks=true",
+    "min-machines=96",
+    "hopper-transfers=true",
+    "fast-tracking=true",
+    "tracking-window=true",
+    "entity-data-index=true",
+    "goal-player-filter=true",
+    "small-section-queries=true",
+    "fast-packet-compression=false",
+    "center-first-transfers=true",
+    "arrival-holds=true",
+    "chunk-watch-delta=true",
+    "block-page-cache=true",
+    "protect-hot-pages=true",
+    "expanded-block-cache=false",
+    "parallel-dimensions=auto",
+    "dimension-workers=2",
+    "trusted-mods=",
+    "compatibility-profile=strict",
+    "reviewed-mods.dimensions=",
+    "reviewed-mods.entities=",
+    "reviewed-mods.scheduled=",
+    "reviewed-mods.random=",
+    "reviewed-mods.machines=",
+    "reviewed-mods.hoppers=",
+    "reviewed-mods.furnaces=",
+    "reviewed-mods.campfires="
+  ]
+}

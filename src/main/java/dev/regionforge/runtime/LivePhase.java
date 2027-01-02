@@ -1,7 +1,18 @@
 package dev.regionforge.runtime;
 
 import dev.regionforge.core.*;
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.mixin.LevelOwnerAccess;
+import dev.regionforge.mixin.EntityStateAccess;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.fluids.FluidType;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -27,8 +38,9 @@ import java.util.function.*;
  * for a worker holding the owner's read lease. World effects run exclusively
  * on the calling level thread. That thread cannot advance until all leases end. */
 public final class LivePhase {
-    private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
-    private static final AtomicInteger ACTIVE = new AtomicInteger();
+    // The barrier creates workers with a local lease slot. Its inline and
+    // overflow jobs on the coordinator use OwnerGate's local branch.
+    private static final WorkerScope<Scope> CURRENT = new WorkerScope<>();
     private final Engine engine;
     private final ServerLevel level;
     private final String name;
@@ -83,18 +95,89 @@ public final class LivePhase {
     long grass() { return grass.sum(); }
 
     public static Scope scope() {
-        return ACTIVE.get() == 0 ? null : CURRENT.get();
+        return CURRENT.current();
+    }
+
+    // Both Entity.baseTick and ItemEntity.tick invoke the Forge fluid scan.
+    // Hand off the complete scan, including currents and the fall/extinguish
+    // reductions, once. Replaying the scan after a mod callback would apply
+    // movement twice. An ordinary Forge-only world needs no extra reads.
+    public static boolean tickFluids(Entity entity) {
+        var access = (EntityStateAccess) entity;
+        var scope = scope();
+        if (scope == null || scope.localFluids(entity)) return access.regionforge$fluidTick();
+        return scope.call(FLUID_SCAN, access::regionforge$fluidTick);
+    }
+
+    public static boolean fluidPredicate(Entity entity, BiPredicate<FluidType, Double> predicate) {
+        var scope = scope();
+        // The zero-argument final method only checks Forge's map size.
+        // Even an empty map still goes through the original predicate method.
+        if (scope == null || !entity.isInFluidType()) return entity.isInFluidType(predicate);
+        scope.check(entity.level());
+        return scope.call(FLUID_PREDICATE, () -> entity.isInFluidType(predicate));
+    }
+
+    public static FluidType fluidType(Entity entity, FluidState state) {
+        var scope = scope();
+        if (scope == null || state == Fluids.EMPTY.defaultFluidState()) return state.getFluidType();
+        scope.check(entity.level());
+        return scope.call(FLUID_TYPE, state, state::getFluidType);
+    }
+
+    public static float friction(BlockState state, LevelReader world, BlockPos pos, Entity entity) {
+        var scope = scope();
+        if (scope == null) return state.getFriction(world, pos, entity);
+        scope.check(entity.level());
+        if (scope.stockState(state)) return state.getFriction(world, pos, entity);
+        return scope.call(ENTITY_FRICTION, state, () -> state.getFriction(world, pos, entity));
     }
 
     public final class Scope {
+        public boolean stockModSet() { return engine.stockModSet; }
+        public boolean stockState(BlockState state) {
+            return state.getClass() == BlockState.class && stockBlock(state.getBlock());
+        }
+        public boolean stockBlock(Block block) {
+            if (engine.stockModSet) return true;
+            if (block.getClass().getModule() != Block.class.getModule()) return false;
+            var key = ForgeRegistries.BLOCKS.getKey(block);
+            return key != null && key.getNamespace().equals("minecraft") && ForgeRegistries.BLOCKS.getValue(key) == block;
+        }
+        private boolean localFluids(Entity entity) {
+            check(entity.level());
+            if (engine.stockModSet) return true;
+            // A superset of Forge's deflated box. Never ask a custom fluid
+            // whether it is air on a worker. Uncertain bounds go to the owner.
+            var box = entity.getBoundingBox();
+            int x0 = Mth.floor(box.minX), x1 = Mth.ceil(box.maxX);
+            int y0 = Mth.floor(box.minY), y1 = Mth.ceil(box.maxY);
+            int z0 = Mth.floor(box.minZ), z1 = Mth.ceil(box.maxZ);
+            if (!DryVolume.small(x0,x1,y0,y1,z0,z1) || level.getClass() != ServerLevel.class
+                    || level.isDebug() || level.isOutsideBuildHeight(y0) || level.isOutsideBuildHeight(y1-1)
+                    || !(level.getChunkForCollisions(x0>>4,z0>>4) instanceof LevelChunk chunk)
+                    || chunk.getClass() != LevelChunk.class || chunk.getLevel() != level) return false;
+            var empty = Fluids.EMPTY.defaultFluidState();
+            for (int y = y0; y < y1; y++) {
+                var section = chunk.getSection(level.getSectionIndex(y));
+                if (section.getClass() != LevelChunkSection.class) return false;
+                for (int x = x0; x < x1; x++) for (int z = z0; z < z1; z++)
+                    if (section.getFluidState(x&15, y&15, z&15) != empty) return false;
+            }
+            return true;
+        }
+
         private final RandomSource random;
+        private final HandoffTrace.Lane trace;
+        private final OperationAudit.Window audit = engine.operations.current();
         private final ReadLease<LevelChunk> chunks = new ReadLease<>(gate, engine.settings.leaseChunkCache());
         private HopperTransfer route;
         private Map<Long,Integer> distances;
         private long distanceVersion;
 
-        private Scope(long seed) {
+        private Scope(long seed, HandoffTrace.Lane trace) {
             this.random = RandomSource.create(seed);
+            this.trace = trace;
         }
         public void record(Entity entity) {
             if (entity instanceof ItemEntity) items.increment();
@@ -111,7 +194,7 @@ public final class LivePhase {
         public BlockEntity container(BlockPos pos) { return route == null ? null : route.lookup(pos); }
         public void containerChanged(BlockPos pos, Runnable effect) {
             if (route != null && route.buffer(level, pos, effect)) deferredChanges.increment();
-            else perform(effect);
+            else perform(CONTAINER_CHANGED, effect);
         }
         void transfer(HopperTransfer checked, TickingBlockEntity ticker) {
             route = checked;
@@ -142,7 +225,7 @@ public final class LivePhase {
                 }
                 pendingReads.increment();
                 poiCalls.increment();
-                return call(() -> manager.sectionsToVillage(pos));
+                return call(POI_PENDING, () -> manager.sectionsToVillage(pos));
             }
             if (distances == null) distances = new HashMap<>();
             if (distanceVersion != version) {
@@ -156,7 +239,7 @@ public final class LivePhase {
                 return cached;
             }
             poiCalls.increment();
-            int value = call(() -> manager.sectionsToVillage(pos));
+            int value = call(POI_DISTANCE, () -> manager.sectionsToVillage(pos));
             // Retain the version from before the handoff. If another request
             // changed the inputs while we waited, the next read clears this.
             if (distances.size() < 256) distances.put(key, value);
@@ -168,9 +251,41 @@ public final class LivePhase {
         }
         public LevelChunk cachedChunk(long key) { return chunks.lookup(key); }
         public LevelChunk rememberChunk(long key, LevelChunk chunk) { return chunks.remember(key, chunk); }
-        public <T> T call(Supplier<T> job) { return chunks.call(job); }
-        public void perform(Runnable job) { call(() -> { job.run(); return null; }); }
-        public void ownerActor(Runnable job) { ownerActors.increment(); perform(job); }
+        public <T> T call(Supplier<T> job) { return call(OTHER, job); }
+        public void perform(Runnable job) { perform(OTHER, job); }
+        public void ownerActor(Runnable job) { ownerActor(ENTITY_TICK, job); }
+        public <T> T call(HandoffOperation operation, Supplier<T> job) {
+            return call(operation, null, job);
+        }
+        public <T> T call(HandoffOperation operation, Object subject, Supplier<T> job) {
+            if (audit == null) return submit(operation, job);
+            String id = OperationHooks.subject(subject);
+            long started = System.nanoTime();
+            boolean success = false;
+            try {
+                T result = submit(operation, job);
+                success = true;
+                return result;
+            } finally {
+                var feature = switch (name) {
+                    case "entities" -> Compatibility.Feature.ENTITIES;
+                    case "hoppers" -> Compatibility.Feature.HOPPERS;
+                    case "vegetation" -> Compatibility.Feature.RANDOM;
+                    default -> Compatibility.Feature.SCHEDULED;
+                };
+                audit.handoff(feature, operation, id, System.nanoTime()-started, success);
+            }
+        }
+        private <T> T submit(HandoffOperation operation, Supplier<T> job) {
+            return trace == null ? chunks.call(job) : trace.call(chunks, operation, job);
+        }
+        public void perform(HandoffOperation operation, Runnable job) {
+            call(operation, () -> { job.run(); return null; });
+        }
+        public void ownerActor(HandoffOperation operation, Runnable job) {
+            ownerActors.increment();
+            perform(operation, job);
+        }
     }
 
     <T> void run(List<RegionPlan.Group<T>> lanes, Consumer<T> visitor) {
@@ -180,19 +295,18 @@ public final class LivePhase {
         long seed = level.getSeed() ^ (level.getGameTime() * 0x9e3779b97f4a7c15L) ^ batches
                 ^ ((long) dimension.hashCode() << 32) ^ name.hashCode();
         access.regionforge$setRandom(new ScopedRandom(random));
-        ACTIVE.incrementAndGet();
         try {
             gate.run(engine.regions, lanes, group -> {
                 long key = RegionPlan.pack(group.cellX(), group.cellZ());
-                var scope = new Scope(seed ^ Long.rotateLeft(key * 0xd6e8feb86659fd93L, 21));
-                CURRENT.set(scope);
+                var scope = new Scope(seed ^ Long.rotateLeft(key * 0xd6e8feb86659fd93L, 21),
+                        engine.handoffs.lane(dimension, name, cellSize, group.cellX(), group.cellZ()));
                 long begin = System.nanoTime();
-                peak.accumulateAndGet(active.incrementAndGet(), Math::max);
+                int readers = active.incrementAndGet();
                 try {
-                    scope.chunks.readAll(group.items(), visitor);
+                    peak.accumulateAndGet(readers, Math::max);
+                    CURRENT.run(scope, () -> scope.chunks.readAll(group.items(), visitor));
                 } finally {
                     active.decrementAndGet();
-                    CURRENT.remove();
                     engine.recordChunkLookups(scope.chunks.hits(), scope.chunks.misses());
                     engine.activity.record(dimension, name, cellSize, group.cellX(), group.cellZ(),
                             group.items().size(), System.nanoTime() - begin);
@@ -200,7 +314,6 @@ public final class LivePhase {
             }, group -> group.items().forEach(visitor));
         } finally {
             access.regionforge$setRandom(random);
-            ACTIVE.decrementAndGet();
         }
         batches++;
     }
@@ -209,7 +322,7 @@ public final class LivePhase {
      * LegacyRandomSource across workers. The owner keeps its original stream. */
     private record ScopedRandom(RandomSource original) implements RandomSource {
         private RandomSource source() {
-            Scope s = CURRENT.get();
+            Scope s = CURRENT.current();
             return s == null ? original : s.random;
         }
         public RandomSource fork() { return source().fork(); }

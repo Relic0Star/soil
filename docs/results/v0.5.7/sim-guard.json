@@ -1,0 +1,33 @@
+{
+  "mode": "guard",
+  "world": "rf-residents-r57-sim-guard",
+  "profile": "r57-sim-guard",
+  "mods": [
+    "regionforge-1.20.1-0.5.7.jar",
+    "regionforgeprobe.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.7.jar": "994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f",
+    "regionforgeprobe.jar": "fcfaf22e1d4cd7d9be746038e84584f30130d7938494d8c8556f2b02b79a6835"
+  },
+  "runs": [
+    {
+      "guarded": true,
+      "delegated": 2,
+      "commits": [
+        [
+          "simsafe",
+          14
+        ],
+        [
+          "simrecovery",
+          12
+        ]
+      ],
+      "controlledErrors": 1,
+      "callbackErrors": 2,
+      "residentsOff": 0,
+      "worldSteps": 0
+    }
+  ]
+}

@@ -1,0 +1,470 @@
+{
+  "versions": [
+    "0.5.2",
+    "0.5.3"
+  ],
+  "jdk": "OpenJDK 17.0.15",
+  "jvm": [
+    "-XX:ActiveProcessorCount=2",
+    "-Xms160m",
+    "-Xmx160m"
+  ],
+  "sourceSha256": {
+    "harness": "2be697beda5223229913fed0468cb76eb5a90861b291f53cfc38f155bacaa21b",
+    "v52": "bd9179456bbf23f2e6f631e72033c66013d07f83022dc9121ee392930c462357",
+    "v53": "084df127cc2d027a541a148393a8827ccb273e1ee83364a2c5f8563adc1dec54"
+  },
+  "forksPerVersion": 8,
+  "firstInPair": [
+    "0.5.2",
+    "0.5.3",
+    "0.5.2",
+    "0.5.3",
+    "0.5.2",
+    "0.5.3",
+    "0.5.2",
+    "0.5.3"
+  ],
+  "sample": "Each fresh JVM runs the six scenes twice. Second pass only, 5 warmup rounds then median of 15. Values per entire batch, including submission, callbacks, ticket creation and resolution. Only allocating owner counted. No world or network. Inputs use prebuilt locations.",
+  "summary": "Each range is min, median, max across JVMs. Delta is the median of paired relative changes. Negative values mean lower cost.",
+  "scenes": {
+    "one": {
+      "tasks": 1,
+      "reps": 12000,
+      "fingerprint": 248080663,
+      "ns": {
+        "before": [
+          674.7,
+          397.2,
+          684.6,
+          412.7,
+          552.2,
+          451.2,
+          436.8,
+          628.4
+        ],
+        "after": [
+          379.5,
+          62.1,
+          62.2,
+          61.3,
+          88.2,
+          270.9,
+          85.6,
+          61.4
+        ],
+        "beforeRange": [
+          397.2,
+          501.7,
+          684.6
+        ],
+        "afterRange": [
+          61.3,
+          73.9,
+          379.5
+        ],
+        "pairedDeltaPct": -84.2,
+        "lowerPairs": 8
+      },
+      "ownerBytes": {
+        "before": [
+          1176,
+          1056,
+          1176,
+          1152,
+          1120,
+          1152,
+          1120,
+          1112.3
+        ],
+        "after": [
+          239.9,
+          176,
+          176,
+          176,
+          240,
+          240,
+          240,
+          176
+        ],
+        "beforeRange": [
+          1056,
+          1136,
+          1176
+        ],
+        "afterRange": [
+          176,
+          208,
+          240
+        ],
+        "pairedDeltaPct": -81.5,
+        "lowerPairs": 8
+      }
+    },
+    "serial16": {
+      "tasks": 16,
+      "reps": 750,
+      "fingerprint": -1099156312,
+      "ns": {
+        "before": [
+          2403.9,
+          2311.1,
+          3802.9,
+          1564.1,
+          2843.6,
+          1616.4,
+          1571.7,
+          2745.2
+        ],
+        "after": [
+          601.5,
+          583.9,
+          573.7,
+          579.3,
+          727.1,
+          574.7,
+          579.7,
+          556.8
+        ],
+        "beforeRange": [
+          1564.1,
+          2357.5,
+          3802.9
+        ],
+        "afterRange": [
+          556.8,
+          579.5,
+          727.1
+        ],
+        "pairedDeltaPct": -74.6,
+        "lowerPairs": 8
+      },
+      "ownerBytes": {
+        "before": [
+          5984,
+          5984,
+          6104,
+          5952,
+          6048,
+          5952,
+          5920,
+          5984
+        ],
+        "after": [
+          1672,
+          1672,
+          1672,
+          1672,
+          1736,
+          1672,
+          1672,
+          1672
+        ],
+        "beforeRange": [
+          5920,
+          5984,
+          6104
+        ],
+        "afterRange": [
+          1672,
+          1672,
+          1736
+        ],
+        "pairedDeltaPct": -72,
+        "lowerPairs": 8
+      }
+    },
+    "serial128": {
+      "tasks": 128,
+      "reps": 128,
+      "fingerprint": -135449049,
+      "ns": {
+        "before": [
+          12108.6,
+          12261.7,
+          12054.7,
+          11133.6,
+          11659.4,
+          11578.1,
+          11519.5,
+          12925.8
+        ],
+        "after": [
+          4559.4,
+          4535.9,
+          4657.8,
+          4499.2,
+          5467.2,
+          4478.9,
+          4527.3,
+          4521.9
+        ],
+        "beforeRange": [
+          11133.6,
+          11857.1,
+          12925.8
+        ],
+        "afterRange": [
+          4478.9,
+          4531.6,
+          5467.2
+        ],
+        "pairedDeltaPct": -61.3,
+        "lowerPairs": 8
+      },
+      "ownerBytes": {
+        "before": [
+          45512,
+          45512,
+          45512,
+          45480,
+          45448,
+          45480,
+          45448,
+          45512
+        ],
+        "after": [
+          12872,
+          12872,
+          12872,
+          12872,
+          12936,
+          12872,
+          12872,
+          12872
+        ],
+        "beforeRange": [
+          45448,
+          45496,
+          45512
+        ],
+        "afterRange": [
+          12872,
+          12872,
+          12936
+        ],
+        "pairedDeltaPct": -71.7,
+        "lowerPairs": 8
+      }
+    },
+    "width1": {
+      "tasks": 32,
+      "reps": 375,
+      "fingerprint": -167463622,
+      "ns": {
+        "before": [
+          3304,
+          3021.3,
+          3173.6,
+          2926.4,
+          3106.1,
+          2892,
+          2916.8,
+          3401.9
+        ],
+        "after": [
+          1152.8,
+          1149.9,
+          1276.3,
+          1148.5,
+          1420.3,
+          1109.3,
+          1140,
+          1138.7
+        ],
+        "beforeRange": [
+          2892,
+          3063.7,
+          3401.9
+        ],
+        "afterRange": [
+          1109.3,
+          1149.2,
+          1420.3
+        ],
+        "pairedDeltaPct": -61.3,
+        "lowerPairs": 8
+      },
+      "ownerBytes": {
+        "before": [
+          11416,
+          11416,
+          11416,
+          11384,
+          11352,
+          11384,
+          11352,
+          11416
+        ],
+        "after": [
+          3272,
+          3272,
+          3272,
+          3272,
+          3336,
+          3272,
+          3272,
+          3272
+        ],
+        "beforeRange": [
+          11352,
+          11400,
+          11416
+        ],
+        "afterRange": [
+          3272,
+          3272,
+          3336
+        ],
+        "pairedDeltaPct": -71.3,
+        "lowerPairs": 8
+      }
+    },
+    "dense": {
+      "tasks": 32,
+      "reps": 375,
+      "fingerprint": -167463622,
+      "ns": {
+        "before": [
+          1956.3,
+          1906.4,
+          1962.7,
+          1814.4,
+          1866.9,
+          1769.1,
+          1893.1,
+          2188
+        ],
+        "after": [
+          1265.9,
+          1267.7,
+          1248,
+          1283.7,
+          1798.7,
+          1210.4,
+          1255.5,
+          1225.1
+        ],
+        "beforeRange": [
+          1769.1,
+          1899.8,
+          2188
+        ],
+        "afterRange": [
+          1210.4,
+          1260.7,
+          1798.7
+        ],
+        "pairedDeltaPct": -33.6,
+        "lowerPairs": 8
+      },
+      "ownerBytes": {
+        "before": [
+          5440,
+          5440,
+          5440,
+          5408,
+          5376,
+          5408,
+          5376,
+          5440
+        ],
+        "after": [
+          3272,
+          3272,
+          3272,
+          3272,
+          3368,
+          3272,
+          3272,
+          3272
+        ],
+        "beforeRange": [
+          5376,
+          5424,
+          5440
+        ],
+        "afterRange": [
+          3272,
+          3272,
+          3368
+        ],
+        "pairedDeltaPct": -39.7,
+        "lowerPairs": 8
+      }
+    },
+    "parallel": {
+      "tasks": 16,
+      "reps": 320,
+      "fingerprint": 2075845082,
+      "ns": {
+        "before": [
+          14204.1,
+          14637.8,
+          15616.6,
+          13090,
+          14771.3,
+          12687.2,
+          13421.3,
+          15967.5
+        ],
+        "after": [
+          14750,
+          15431.3,
+          13751.9,
+          14765.3,
+          15962.8,
+          13817.2,
+          14273.4,
+          14291.9
+        ],
+        "beforeRange": [
+          12687.2,
+          14421,
+          15967.5
+        ],
+        "afterRange": [
+          13751.9,
+          14521,
+          15962.8
+        ],
+        "pairedDeltaPct": 5.9,
+        "lowerPairs": 2
+      },
+      "ownerBytes": {
+        "before": [
+          6288,
+          6288,
+          6288,
+          6288,
+          6224,
+          6288,
+          6256,
+          6287.9
+        ],
+        "after": [
+          5688,
+          5664,
+          5640,
+          5664,
+          5704.1,
+          5624,
+          5664,
+          5664
+        ],
+        "beforeRange": [
+          6224,
+          6288,
+          6288
+        ],
+        "afterRange": [
+          5624,
+          5664,
+          5704.1
+        ],
+        "pairedDeltaPct": -9.9,
+        "lowerPairs": 8
+      }
+    }
+  }
+}

@@ -12,6 +12,10 @@ public final class GoalRange {
     }
 
     public static boolean outside(double edge, double dx, double dy, double dz) {
-        return Math.abs(dx)>edge || Math.abs(dz)>edge || Math.abs(dy)>edge;
+        return outsideAxis(edge,dx) || outsideAxis(edge,dz) || outsideAxis(edge,dy);
+    }
+
+    public static boolean outsideAxis(double edge, double delta) {
+        return Math.abs(delta)>edge;
     }
 }

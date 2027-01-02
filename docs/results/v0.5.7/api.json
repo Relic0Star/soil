@@ -1,0 +1,182 @@
+{
+  "mode": "api",
+  "profile": "r57-api",
+  "mods": [
+    "regionforge-1.20.1-0.5.7.jar",
+    "regionforgeprobe.jar"
+  ],
+  "world": "rf-verify-r57-api",
+  "runs": [
+    {
+      "restart": false,
+      "readyMs": 8706,
+      "sand": 784,
+      "water": 784,
+      "endPortal": true,
+      "machineOutputs": 256,
+      "furnaces": 3,
+      "entities": 3,
+      "remoteInventories": 64,
+      "remoteEntities": 64,
+      "api": [
+        {
+          "variant": "auto",
+          "threads": "[RegionForge-Region-1, RegionForge-Region-2, RegionForge-Region-3]"
+        },
+        {
+          "variant": "off",
+          "threads": "[Server thread]"
+        },
+        {
+          "variant": "safe",
+          "threads": "[RegionForge-Region-2, RegionForge-Region-3]"
+        }
+      ],
+      "stats": {
+        "dimensions": "unreviewed-mods",
+        "liveGuard": "unreviewed-mods",
+        "regionBatches": 12,
+        "regions": 40,
+        "regionPeak": 3,
+        "blocks": 3128,
+        "fluids": 7840,
+        "errors": 0,
+        "machineBatches": 0,
+        "machineTicks": 0,
+        "callbackBatches": 0,
+        "callbackGroups": 0,
+        "callbackPeak": 0,
+        "blockCallbacks": 0,
+        "fluidCallbacks": 0,
+        "callbackOwnerCalls": 0,
+        "animalTicks": 0,
+        "itemTicks": 0,
+        "entityPeak": 0,
+        "randomBatches": 0,
+        "hopperTransfers": 0,
+        "circuitCallbacks": 0,
+        "fallingTicks": 0,
+        "orbTicks": 0,
+        "cookSteps": 0,
+        "cookFrames": 0,
+        "cookWaits": 0,
+        "cookInvalidations": 0,
+        "cookRejected": 0,
+        "clockSteps": 0,
+        "clockErrors": 0,
+        "clockPending": 0,
+        "worldBatches": 0,
+        "worldPeak": 0,
+        "workerTicks": 0,
+        "portals": 0,
+        "levelTicks": "",
+        "modPending": 0,
+        "modGroups": 8,
+        "modCommitted": 15,
+        "modSkipped": 9,
+        "modErrors": 3,
+        "parallelReads": true,
+        "chunkDecodes": 0,
+        "decodePeak": 0,
+        "decodeInline": 0,
+        "decodeErrors": 0,
+        "meanMs": 17.79
+      },
+      "stopped": true
+    },
+    {
+      "restart": true,
+      "readyMs": 9077,
+      "machineOutputs": 256,
+      "furnaces": 3,
+      "entities": 3,
+      "persisted": true,
+      "remoteInventories": 64,
+      "remoteEntities": 64,
+      "api": [
+        {
+          "variant": "auto",
+          "threads": "[RegionForge-Region-1, RegionForge-Region-2, RegionForge-Region-3]"
+        },
+        {
+          "variant": "off",
+          "threads": "[Server thread]"
+        },
+        {
+          "variant": "safe",
+          "threads": "[RegionForge-Region-1, RegionForge-Region-2, RegionForge-Region-3]"
+        }
+      ],
+      "stats": {
+        "dimensions": "unreviewed-mods",
+        "liveGuard": "unreviewed-mods",
+        "regionBatches": 2,
+        "regions": 0,
+        "regionPeak": 2,
+        "blocks": 0,
+        "fluids": 0,
+        "errors": 0,
+        "machineBatches": 0,
+        "machineTicks": 0,
+        "callbackBatches": 0,
+        "callbackGroups": 0,
+        "callbackPeak": 0,
+        "blockCallbacks": 0,
+        "fluidCallbacks": 0,
+        "callbackOwnerCalls": 0,
+        "animalTicks": 0,
+        "itemTicks": 0,
+        "entityPeak": 0,
+        "randomBatches": 0,
+        "hopperTransfers": 0,
+        "circuitCallbacks": 0,
+        "fallingTicks": 0,
+        "orbTicks": 0,
+        "cookSteps": 0,
+        "cookFrames": 0,
+        "cookWaits": 0,
+        "cookInvalidations": 0,
+        "cookRejected": 0,
+        "clockSteps": 0,
+        "clockErrors": 0,
+        "clockPending": 0,
+        "worldBatches": 0,
+        "worldPeak": 0,
+        "workerTicks": 0,
+        "portals": 0,
+        "levelTicks": "",
+        "modPending": 0,
+        "modGroups": 8,
+        "modCommitted": 15,
+        "modSkipped": 9,
+        "modErrors": 3,
+        "parallelReads": true,
+        "chunkDecodes": 3857,
+        "decodePeak": 3,
+        "decodeInline": 7,
+        "decodeErrors": 0,
+        "meanMs": 14.91
+      },
+      "stopped": true
+    }
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.7.jar": "994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f",
+    "regionforgeprobe.jar": "fcfaf22e1d4cd7d9be746038e84584f30130d7938494d8c8556f2b02b79a6835"
+  },
+  "anvil": {
+    "world": "rf-verify-r57-api",
+    "mode": "remote",
+    "dimensions": {
+      "overworld": {
+        "barrels": 64,
+        "emeralds": 2080,
+        "inventoryDigest": "20a7ec84684f7fe124cb3727d049734ab0b7da2f52fcafbcef989ecfd91e870b",
+        "items": 64,
+        "tags": 64
+      }
+    },
+    "files": 8,
+    "passed": true
+  }
+}

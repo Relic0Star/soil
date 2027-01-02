@@ -51,6 +51,13 @@ public final class OwnerGate {
 
     public <T> void run(BarrierPool pool, List<T> jobs, Consumer<? super T> worker, Consumer<? super T> local) {
         if (!onOwner()) throw new IllegalStateException("Wrong owner");
+        // A different pool cannot see this gate's outer barrier. Its readers
+        // would wait for the write lock held by the caller joining them.
+        if (lock.isWriteLockedByCurrentThread()) {
+            pool.runInline(jobs, local);
+            return;
+        }
+        if (lock.getReadHoldCount() != 0) throw new IllegalStateException("Cannot upgrade an owner read");
         pool.runServicing(jobs, job -> {
             // Recursive/overflow lanes can run on the coordinator. They must
             // never queue an operation and then wait for themselves.

@@ -5,8 +5,10 @@ import dev.regionforge.api.*;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import java.nio.file.*;
 import java.util.*;
 
 /** Real player session callbacks. These commands exist only inside the fixture. */
@@ -38,11 +40,32 @@ final class ResidentProbe {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> void throwDirect(String id) throws T {
+        System.out.println("RF_DIRECT_THROW_"+id);
+        throw (T) new Throwable("direct mod throwable");
+    }
+
     private int add(ServerPlayer p, String id, int delay) {
+        boolean direct = id.equals("direct") || id.equals("simdirect");
+        if (direct && (!SessionProbe.fixture(p.serverLevel().getServer()) || !SessionProbe.fixtureClient(p))) return 0;
         if (open.containsKey(id)) throw new IllegalStateException("duplicate alarm");
         var owner=Thread.currentThread();
         java.util.function.Consumer<ServerPlayer> fire=current -> {
             if (current!=p || Thread.currentThread()!=owner) throw new IllegalStateException("wrong recipient or thread");
+            if (id.equals("gapclose")) {
+                var server=current.getServer();
+                var world=server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName();
+                if (!server.isDedicatedServer() || world==null || !world.toString().matches("rf-residents-[a-z0-9-]+")
+                        || !Files.isRegularFile(Path.of(".regionforge-test-only"),LinkOption.NOFOLLOW_LINKS)
+                        || !current.getGameProfile().getName().equals("RFSlow") || !current.connection.isAcceptingMessages())
+                    throw new AssertionError("Expected the connected residents fixture player");
+                current.connection.connection.disconnect(net.minecraft.network.chat.Component.literal("fixture complete"));
+                return;
+            }
+            if (id.equals("simlink")) throw new NoClassDefFoundError("fixture");
+            if (id.equals("alarmcheck")) throw new AssertionError("timer assertion");
+            if (direct) throwDirect(id);
             if (id.startsWith("fail")) throw new IllegalStateException("deliberate fixture failure");
             String value = "RF_ALARM_"+id+"_"+current.level().dimension().location()+"_"
                     +current.chunkPosition().x+"_"+current.chunkPosition().z;
@@ -67,6 +90,12 @@ final class ResidentProbe {
         open.put(id,task);
         task.result().whenComplete((result,error)->{
             open.remove(id);
+            if (id.equals("gapwrite")) {
+                boolean pending=Thread.currentThread()==owner && !p.connection.isAcceptingMessages()
+                        && !p.hasDisconnected() && p.isAlive() && !p.isRemoved()
+                        && p.getServer().getPlayerList().getPlayer(p.getUUID())==p;
+                System.out.println("RF_GAP_BEFORE_CLEANUP="+pending);
+            }
             System.out.println("RF_ALARM_RESULT_"+id+"_"+(error==null?result.name():"THREW")
                     +"_owner="+(Thread.currentThread()==owner));
         });

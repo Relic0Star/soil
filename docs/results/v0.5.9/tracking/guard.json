@@ -1,0 +1,160 @@
+{
+  "sha256": {
+    "Clumps-forge-1.20.1-12.0.0.4.jar": "8af01712c0dc32cebaff31795ca6d223fddff2ea9b1f5efbd9c3a586a0dacbc0",
+    "ferritecore-6.0.1-forge.jar": "9c2c9396a49e796d88497758caa4637d2bcbb433c318e2dd9cebcffbaf0f6c54",
+    "modernfix-forge-5.29.0+mc1.20.1.jar": "df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
+    "regionforge-1.20.1-0.5.9.jar": "fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563"
+  },
+  "mode": "guard",
+  "observations": [
+    [
+      "extended",
+      "102,103,104"
+    ],
+    [
+      "near",
+      "101,102,103,104"
+    ],
+    [
+      "far",
+      "102,103,104"
+    ],
+    [
+      "outside view",
+      ""
+    ],
+    [
+      "re-enter view",
+      "102,103,104"
+    ],
+    [
+      "passenger removed",
+      "104"
+    ],
+    [
+      "approach",
+      "101,102,103,104"
+    ],
+    [
+      "remount",
+      "102,103,104"
+    ],
+    [
+      "entity moved away",
+      "102,103,104"
+    ],
+    [
+      "entity returned",
+      "101,102,103,104"
+    ],
+    [
+      "old pairs removed",
+      ""
+    ],
+    [
+      "new tracker",
+      "105"
+    ],
+    [
+      "replacement tracker",
+      "101,102,103,104"
+    ],
+    [
+      "outside range again",
+      "102,103,104"
+    ]
+  ],
+  "changes": [
+    {
+      "label": "initial",
+      "health": 7.5,
+      "glowing": true
+    },
+    {
+      "label": "updated",
+      "health": 6.5,
+      "glowing": false
+    }
+  ],
+  "initial": {
+    "dataIndex": false,
+    "entries": 0,
+    "active": false,
+    "empty": 0,
+    "mounted": 0,
+    "builds": 0,
+    "visits": 0,
+    "skips": 0,
+    "health": [
+      {
+        "window": 100,
+        "samples": 34,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.09,
+        "intervalP95": 85.87,
+        "intervalMax": 211.1,
+        "intervalOver100": 1,
+        "workMs": 24.82,
+        "workP95": 85.22,
+        "workMax": 195.58,
+        "workOver56": 3
+      },
+      {
+        "window": 1200,
+        "samples": 34,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.09,
+        "intervalP95": 85.87,
+        "intervalMax": 211.1,
+        "intervalOver100": 1,
+        "workMs": 24.82,
+        "workP95": 85.22,
+        "workMax": 195.58,
+        "workOver56": 3
+      }
+    ]
+  },
+  "final": {
+    "dataIndex": false,
+    "entries": 0,
+    "active": false,
+    "empty": 0,
+    "mounted": 0,
+    "builds": 0,
+    "visits": 0,
+    "skips": 0,
+    "health": [
+      {
+        "window": 100,
+        "samples": 100,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 50.01,
+        "intervalP95": 50.75,
+        "intervalMax": 52.06,
+        "intervalOver100": 0,
+        "workMs": 4.33,
+        "workP95": 11.45,
+        "workMax": 30.23,
+        "workOver56": 0
+      },
+      {
+        "window": 1200,
+        "samples": 220,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.86,
+        "intervalP95": 54.78,
+        "intervalMax": 279.93,
+        "intervalOver100": 2,
+        "workMs": 9.57,
+        "workP95": 23.67,
+        "workMax": 260.94,
+        "workOver56": 4
+      }
+    ]
+  },
+  "passed": true
+}

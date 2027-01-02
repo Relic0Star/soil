@@ -23,6 +23,7 @@ public final class Compatibility {
         "modernfix","df4e60251b15156d095e54a053aac5570efca32ab56db986c7b6702c7ea30120",
         "mixinextras","9d48cb0a40299d283248fdad8b02c6d175c45b27f9bec48ef63d7ee8a4ee3066");
     private final EnumMap<Feature,SortedSet<String>> missing = new EnumMap<>(Feature.class);
+    private final SortedMap<String,String> inventory;
     private final String profile;
 
     public record Review(boolean utility, Map<Feature,Set<String>> approved) {
@@ -59,6 +60,16 @@ public final class Compatibility {
         ids.removeAll(Set.of("minecraft","forge","regionforge"));
         boolean exact = review.utility() && ids.equals(UTILITY.keySet()) && UTILITY.equals(digests);
         profile = !review.utility() ? "strict" : exact ? "utility" : "mismatch";
+        // Explain an exact-set mismatch without retaining a path or digest.
+        // The inventory is descriptive only. A single match grants no access.
+        var entries = new TreeMap<String,String>();
+        for (String id : ids) entries.put(id, review.utility() ? "extra" : "unchecked");
+        if (review.utility()) UTILITY.forEach((id, expected) -> {
+            String actual = digests.get(id);
+            entries.put(id, !ids.contains(id) ? "missing" : actual == null ? "unreadable"
+                    : expected.equals(actual) ? "match" : "different");
+        });
+        inventory = Collections.unmodifiableSortedMap(entries);
         for (Feature feature : Feature.values()) {
             var rest = new TreeSet<>(settings.untrusted(installed));
             rest.removeAll(review.approved().getOrDefault(feature,Set.of()));
@@ -70,6 +81,7 @@ public final class Compatibility {
     public boolean allows(Feature feature) { return missing.get(feature).isEmpty(); }
     public SortedSet<String> blocked(Feature feature) { return missing.get(feature); }
     public String profile() { return profile; }
+    public SortedMap<String,String> inventory() { return inventory; }
     public static Set<String> profileIds() { return UTILITY.keySet(); }
     public List<String> explain() {
         var result=new ArrayList<String>();

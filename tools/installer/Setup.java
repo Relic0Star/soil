@@ -89,6 +89,94 @@ public final class Setup {
         }
     }
 
+    @FunctionalInterface
+    interface RangeReader {
+        byte[] read(Artifact a, int start, int end, int tries) throws IOException, InterruptedException;
+    }
+
+    static void ranges(Artifact a, ExecutorService parts, Path tmp, Path dir, RangeReader read) throws Exception {
+        Files.createDirectories(dir);
+        List<Path> ordered = new ArrayList<>();
+        List<Callable<Void>> calls = new ArrayList<>();
+        var failed = new java.util.concurrent.atomic.AtomicReference<IOException>();
+        var progress = new AtomicInteger();
+        boolean tested = false;
+        for (int i = 0; i < a.size; i += PART) {
+            final int pos = i, end = Math.min(a.size, i + PART);
+            Path file = dir.resolve(Integer.toString(pos));
+            ordered.add(file);
+            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) == end - pos) {
+                progress.incrementAndGet();
+                continue;
+            }
+            // Check the first missing range before queuing the rest. Otherwise
+            // a rejected TLS handshake can turn into hundreds of retries.
+            if (!tested) {
+                Files.write(file, read.read(a, pos, end, 2), StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                        StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+                tested = true;
+                progress.incrementAndGet();
+                continue;
+            }
+            calls.add(() -> {
+                if (failed.get() != null) return null;
+                try {
+                    Files.write(file, read.read(a, pos, end, 7), StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                            StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+                } catch (IOException failure) {
+                    failed.compareAndSet(null, failure);
+                    return null;
+                }
+                int n = progress.incrementAndGet();
+                if (n % 32 == 0) System.out.println("[RegionForge] " + a.name() + " " + n + "/" + ((a.size + PART - 1) / PART));
+                return null;
+            });
+        }
+        for (var result : parts.invokeAll(calls)) result.get();
+        if (failed.get() != null) throw failed.get();
+        try (var out = Files.newOutputStream(tmp)) {
+            for (var file : ordered) Files.copy(file, out);
+        }
+        try { a.accept(tmp); }
+        finally {
+            // A corrupt piece must never poison subsequent installation attempts.
+            for (var file : ordered) Files.deleteIfExists(file);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    static boolean officialObject(String url) {
+        return url != null && url.matches("https://piston-data\\.mojang\\.com/v1/objects/[0-9a-f]{40}/server\\.(jar|txt)");
+    }
+
+    static Path systemCurl() {
+        if (!WINDOWS) return Path.of("/usr/bin/curl");
+        String root = System.getenv("SystemRoot");
+        if (root == null || !Path.of(root).isAbsolute()) return null;
+        return Path.of(root, "System32", "curl.exe");
+    }
+
+    static void retryObject(Artifact a, Path tmp, IOException original) throws IOException, InterruptedException {
+        if (!officialObject(a.url)) throw original;
+        Path curl = systemCurl();
+        if (curl == null || !Files.isRegularFile(curl) || !Files.isExecutable(curl)) throw original;
+        System.out.println("[RegionForge] Java range request failed. Retrying verified HTTPS download with system curl: " + a.name());
+        try {
+            // No shell, user curl config, redirect or custom certificate bypass.
+            // The expected content and length still come from libraries.tsv.
+            int exit = new ProcessBuilder(curl.toString(), "--disable", "--proto", "=https",
+                    "--fail", "--silent", "--show-error", "--connect-timeout", "12", "--max-time", "150",
+                    "--max-filesize", Integer.toString(a.size), "--output", tmp.toString(), a.url)
+                    .redirectError(ProcessBuilder.Redirect.INHERIT).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start().waitFor();
+            if (exit != 0) throw new IOException("System curl exit " + exit + " for " + a.name());
+            a.accept(tmp);
+        } catch (IOException failure) {
+            failure.addSuppressed(original);
+            throw failure;
+        }
+    }
+
     static void download(Artifact a, ExecutorService parts) throws Exception {
         Files.createDirectories(a.file.getParent());
         if (a.valid(a.file)) return;
@@ -106,34 +194,63 @@ public final class Setup {
                 }
             }
             var dir = CACHE.resolve("parts").resolve(a.sha);
-            Files.createDirectories(dir);
-            List<Callable<Path>> calls = new ArrayList<>();
-            var progress = new AtomicInteger();
-            for (int i = 0; i < a.size; i += PART) {
-                final int pos = i, end = Math.min(a.size, i + PART);
-                calls.add(() -> {
-                    Path file = dir.resolve(Integer.toString(pos));
-                    if (!Files.isRegularFile(file) || Files.size(file) != end - pos) {
-                        Files.write(file, fetch(a, pos, end, 7));
-                    }
-                    int n = progress.incrementAndGet();
-                    if (n % 32 == 0) System.out.println("[RegionForge] " + a.name() + " " + n + "/" + ((a.size + PART - 1) / PART));
-                    return file;
-                });
-            }
-            var results = parts.invokeAll(calls);
-            List<Path> ordered = new ArrayList<>();
-            for (var result : results) ordered.add(result.get());
-            try (var out = Files.newOutputStream(tmp)) {
-                for (var file : ordered) Files.copy(file, out);
-            }
-            try { a.accept(tmp); }
-            finally {
-                // A corrupt piece must never poison subsequent installation attempts.
-                for (var file : ordered) Files.deleteIfExists(file);
-                Files.deleteIfExists(dir);
+            try {
+                ranges(a, parts, tmp, dir, Setup::fetch);
+            } catch (IOException failure) {
+                retryObject(a, tmp, failure);
             }
         } finally { Files.deleteIfExists(tmp); }
+    }
+
+    static final Path SERVER_MAPPINGS = LIBS.resolve(
+            "net/minecraft/server/1.20.1-20230612.114412/server-1.20.1-20230612.114412-mappings.txt");
+
+    static void checkMappings(Artifact mappings) throws IOException {
+        if (!mappings.file.equals(SERVER_MAPPINGS) || !Files.isRegularFile(mappings.file, LinkOption.NOFOLLOW_LINKS)
+                || !mappings.valid(mappings.file))
+            throw new IOException("Missing or incorrect official server mappings: " + SERVER_MAPPINGS);
+    }
+
+    // The pinned installer still invokes DOWNLOAD_MOJMAPS with --offline.
+    // Its skipIfExists option only checks existence. Verify the lock before
+    // enabling it, and again after the child has exited. The temporary
+    // class path entry contains one JSON resource, no classes or game data.
+    static void writeProfile(Path resource, String original) throws IOException {
+        String task = "\"DOWNLOAD_MOJMAPS\",";
+        int at = original.indexOf(task);
+        if (at < 0 || original.lastIndexOf(task) != at || original.contains("\"--skipIfExists\""))
+            throw new IOException("Unexpected Forge server mappings processor");
+        int after = at + task.length();
+        String profile = original.substring(0, after) + " \"--skipIfExists\"," + original.substring(after);
+        try (var output = new JarOutputStream(Files.newOutputStream(resource,
+                StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS))) {
+            output.putNextEntry(new JarEntry("install_profile.json"));
+            output.write(profile.getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+        }
+    }
+
+    static int runInstaller() throws Exception {
+        if (!INSTALLER.valid(INSTALLER.file)) throw new IOException("Forge installer verification failed");
+        var mappings = readLock("libraries.tsv").stream().filter(a -> a.file.equals(SERVER_MAPPINGS))
+                .findFirst().orElseThrow(() -> new IOException("Server mappings missing from the download lock"));
+        checkMappings(mappings);
+        String profile;
+        try (var jar = new JarFile(INSTALLER.file.toFile());
+             var input = jar.getInputStream(Objects.requireNonNull(jar.getJarEntry("install_profile.json")))) {
+            profile = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        Path resource = Files.createTempFile(CACHE, "rf-install-profile-", ".jar");
+        try {
+            writeProfile(resource, profile);
+            System.out.println("[RegionForge] Using verified server mappings from the download lock.");
+            int exit = new ProcessBuilder(JAVA, "-XX:ActiveProcessorCount=4", "-Xmx1536m",
+                    "-cp", resource + File.pathSeparator + INSTALLER.file,
+                    "net.minecraftforge.installer.SimpleInstaller", "--offline", "--installServer", ".")
+                    .inheritIO().start().waitFor();
+            checkMappings(mappings);
+            return exit;
+        } finally { Files.deleteIfExists(resource); }
     }
 
     static void install() throws Exception {
@@ -168,8 +285,7 @@ public final class Setup {
             }
         } finally { pool.shutdownNow(); parts.shutdownNow(); }
         System.out.println("[RegionForge] Running the verified Forge installer ...");
-        int exit = new ProcessBuilder(JAVA, "-XX:ActiveProcessorCount=4", "-Xmx1536m", "-jar",
-                INSTALLER.file.toString(), "--offline", "--installServer", ".").inheritIO().start().waitFor();
+        int exit = runInstaller();
         if (exit != 0) throw new IOException("Forge installer exit code " + exit);
         verify();
     }

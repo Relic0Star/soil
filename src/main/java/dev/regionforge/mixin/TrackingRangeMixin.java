@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -24,11 +25,12 @@ import dev.regionforge.runtime.TrackingWindow;
  * Only bypass that walk here, where the result is consumed synchronously.
  * The vanilla range, visibility, updates to seenBy and packets are unchanged.
  */
-@Mixin(targets = "net.minecraft.server.level.ChunkMap$TrackedEntity", remap = false)
+@Mixin(targets = "net.minecraft.server.level.ChunkMap$TrackedEntity", remap = false, priority = 900)
 abstract class TrackingRangeMixin implements TrackingWindow.Row {
     @Shadow @Final private ChunkMap f_140470_;
     @Shadow @Final private Entity f_140472_;
     @Shadow public abstract void m_140485_(ServerPlayer player);
+    @Shadow public abstract void m_140497_(ServerPlayer player);
 
     @Shadow @Final private Set<ServerPlayerConnection> f_140475_;
     @Unique private int regionforge$slot = -1;
@@ -60,25 +62,32 @@ abstract class TrackingRangeMixin implements TrackingWindow.Row {
         }
     }
 
-    // Vanilla caps the effective tracking radius (including all passengers)
-    // at this ChunkMap's actual view distance. Preserve the unpairing path:
-    // a player may just have moved out of view, including on teleports.
-    @Inject(method = "m_140497_", at = @At("HEAD"), cancellable = true, require = 0)
-    private void regionforge$outsideView(ServerPlayer player, CallbackInfo ci) {
-        if (player == f_140472_) return;
+    // Apply the outer bound at call sites. Direct calls to vanilla updatePlayer
+    // have no cancellable HEAD injection or extra callback object.
+    @Override public void regionforge$update(ServerPlayer player) {
         var engine = RegionForge.engine();
-        if (engine == null || !engine.trackingPolicy()) return;
-        double limit = ((TrackingMapAccess) f_140470_).regionforge$trackingView() * 16.0;
-        var p = player.position();
-        var t = f_140472_.position();
-        double dx = p.x - t.x, dz = p.z - t.z;
-        if (limit > 0.0 && dx * dx + dz * dz > limit * limit) {
-            if (regionforge$viewers == -1L || player.connection == null
-                    || TrackingFrame.mightSee(regionforge$viewers, player.connection))
+        if (engine != null && engine.trackingPolicy() && player != f_140472_) {
+            var p = player.position();
+            var t = f_140472_.position();
+            double limit = ((TrackingMapAccess) f_140470_).regionforge$trackingView() * 16.0;
+            var action = TrackingFrame.update(p.x - t.x, p.z - t.z, limit, regionforge$viewers, player.connection);
+            if (action == TrackingFrame.Update.ABSENT) {
+                engine.trackingAbsent();
+                return;
+            }
+            if (action == TrackingFrame.Update.REMOVE) {
                 m_140485_(player);
-            else engine.trackingAbsent();
-            ci.cancel();
+                return;
+            }
         }
+        m_140497_(player);
+    }
+
+    // The owner class is private to ChunkMap. Coerce only the receiver.
+    @Redirect(method = "m_140487_", require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ChunkMap$TrackedEntity;m_140497_(Lnet/minecraft/server/level/ServerPlayer;)V"))
+    private void regionforge$updateList(@Coerce Object row, ServerPlayer player) {
+        ((TrackingWindow.Row) row).regionforge$update(player);
     }
 
     @Redirect(method = "m_140496_", require = 0,

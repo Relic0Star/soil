@@ -1,0 +1,47 @@
+{
+  "mode": "disabled",
+  "world": "rf-drybox-r57-drybox-off",
+  "profile": "r57-drybox-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.7.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.7.jar": "994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f"
+  },
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "before": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "after": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "topDry": 4,
+          "topWet": 4,
+          "checked": 0,
+          "dryVolumes": 0,
+          "dryRegional": 0,
+          "dryFallback": 0,
+          "dryBlocks": 0,
+          "animalTicks": 224,
+          "wetFallback": 0
+        }
+      ]
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "dry-section-filter=false"
+  ]
+}

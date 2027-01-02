@@ -1,4 +1,4 @@
-RegionForge 0.3.9  ·  Minecraft Java 1.20.1  ·  Forge 47.4.32
+RegionForge 0.5.9  ·  Minecraft Java 1.20.1  ·  Forge 47.4.32
 
 首次开服
 1. 阅读 https://aka.ms/MinecraftEULA 。如果同意，把同目录 eula.txt 里的 eula=false 改为 eula=true。
@@ -15,6 +15,8 @@ RegionForge 本身只装在服务端。其他模组遵循各自的客户端要�
 相邻区域会合并。玩家、所有模组机器和全部世界逻辑并没有各自的独立时钟。
 未知模组会收紧并行范围。不要直接信任整个模组列表。先备份，再在存档副本验证。
 
+集中进服排查请用 regionforge logins 和 regionforge health。登录并发修复默认生效。
+另有分批选项 login-approvals-per-tick，默认 0 关闭，修改后重启。填写 1 至 16 可增加登录等待。
 运行时可输入 regionforge safe 收紧并行范围，regionforge auto 恢复配置。
 启动冲突可改用 start-forge-only.bat 跳过 RegionForge 的注入和线程池，保留其他模组。
 详细设置见 docs/OPERATIONS.md，验证范围见 docs/VALIDATION.md。离线图表在 docs/BENCHMARK.html。

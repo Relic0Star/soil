@@ -1,0 +1,32 @@
+{
+  "mode": "baseline",
+  "world": "rf-drybox-r58-drybox-base",
+  "profile": "r58-drybox-base",
+  "mods": [],
+  "sha256": {},
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "before": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "after": {
+            "feet": 4,
+            "top": 4,
+            "edge": 4,
+            "slab": 4,
+            "control": 32
+          },
+          "topDry": 4,
+          "topWet": 4
+        }
+      ]
+    }
+  ]
+}

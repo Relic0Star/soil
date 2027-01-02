@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="MIT"
+[[mods]]
+modId="soildropcompat"
+version="1.0.0"
+displayName="Soil competing drop redirect (test only)"
+description='''Claims the Forge item friction callback for an isolated compatibility check.'''
+[[dependencies.soildropcompat]]
+modId="regionforgeprobe"
+mandatory=true
+versionRange="[1.0.0,2)"
+ordering="AFTER"
+side="SERVER"

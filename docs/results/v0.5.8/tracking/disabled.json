@@ -1,0 +1,157 @@
+{
+  "sha256": {
+    "regionforge-1.20.1-0.5.8.jar": "07d364073f014d2126a6568410aab016e6c8492194a874ba341a0fe73d1bf089"
+  },
+  "mode": "disabled",
+  "observations": [
+    [
+      "extended",
+      "102,103,104"
+    ],
+    [
+      "near",
+      "101,102,103,104"
+    ],
+    [
+      "far",
+      "102,103,104"
+    ],
+    [
+      "outside view",
+      ""
+    ],
+    [
+      "re-enter view",
+      "102,103,104"
+    ],
+    [
+      "passenger removed",
+      "104"
+    ],
+    [
+      "approach",
+      "101,102,103,104"
+    ],
+    [
+      "remount",
+      "102,103,104"
+    ],
+    [
+      "entity moved away",
+      "102,103,104"
+    ],
+    [
+      "entity returned",
+      "101,102,103,104"
+    ],
+    [
+      "old pairs removed",
+      ""
+    ],
+    [
+      "new tracker",
+      "105"
+    ],
+    [
+      "replacement tracker",
+      "101,102,103,104"
+    ],
+    [
+      "outside range again",
+      "102,103,104"
+    ]
+  ],
+  "changes": [
+    {
+      "label": "initial",
+      "health": 7.5,
+      "glowing": true
+    },
+    {
+      "label": "updated",
+      "health": 6.5,
+      "glowing": false
+    }
+  ],
+  "initial": {
+    "dataIndex": false,
+    "entries": 0,
+    "active": false,
+    "empty": 0,
+    "mounted": 0,
+    "builds": 0,
+    "visits": 0,
+    "skips": 0,
+    "health": [
+      {
+        "window": 100,
+        "samples": 26,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.36,
+        "intervalP95": 51.48,
+        "intervalMax": 94.64,
+        "intervalOver100": 0,
+        "workMs": 16.28,
+        "workP95": 44.09,
+        "workMax": 87.49,
+        "workOver56": 1
+      },
+      {
+        "window": 1200,
+        "samples": 26,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.36,
+        "intervalP95": 51.48,
+        "intervalMax": 94.64,
+        "intervalOver100": 0,
+        "workMs": 16.28,
+        "workP95": 44.09,
+        "workMax": 87.49,
+        "workOver56": 1
+      }
+    ]
+  },
+  "final": {
+    "dataIndex": false,
+    "entries": 0,
+    "active": false,
+    "empty": 0,
+    "mounted": 0,
+    "builds": 0,
+    "visits": 0,
+    "skips": 0,
+    "health": [
+      {
+        "window": 100,
+        "samples": 100,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 50,
+        "intervalP95": 51.09,
+        "intervalMax": 51.57,
+        "intervalOver100": 0,
+        "workMs": 2.12,
+        "workP95": 3.12,
+        "workMax": 4.89,
+        "workOver56": 0
+      },
+      {
+        "window": 1200,
+        "samples": 208,
+        "gaps": 0,
+        "tps": 20,
+        "intervalMs": 49.93,
+        "intervalP95": 51.46,
+        "intervalMax": 94.64,
+        "intervalOver100": 0,
+        "workMs": 5.15,
+        "workP95": 15.27,
+        "workMax": 87.49,
+        "workOver56": 2
+      }
+    ]
+  },
+  "passed": true
+}

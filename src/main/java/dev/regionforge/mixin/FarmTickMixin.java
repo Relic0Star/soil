@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -18,7 +19,7 @@ abstract class FarmTickMixin {
     private static boolean regionforge$ticket(LevelReader level, BlockPos pos) {
         var scope = LivePhase.scope();
         return scope == null ? FarmlandWaterManager.hasBlockWaterTicket(level, pos)
-                : scope.call(() -> FarmlandWaterManager.hasBlockWaterTicket(level, pos));
+                : scope.call(FARMLAND_WATER, () -> FarmlandWaterManager.hasBlockWaterTicket(level, pos));
     }
 
     @Inject(method = "m_269406_", at = @At("HEAD"), cancellable = true)
@@ -26,7 +27,7 @@ abstract class FarmTickMixin {
         var scope = LivePhase.scope();
         if (scope == null) return;
         scope.check(level);
-        scope.perform(() -> FarmBlock.turnToDirt(entity, state, level, pos));
+        scope.perform(FARMLAND_DIRT, () -> FarmBlock.turnToDirt(entity, state, level, pos));
         ci.cancel();
     }
 }

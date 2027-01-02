@@ -3,14 +3,19 @@ package dev.regionforge.api;
 import dev.regionforge.RegionForge;
 import dev.regionforge.core.RegionMailbox;
 import dev.regionforge.core.IndependentRegions;
+import dev.regionforge.mixin.EntityStateAccess;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.entity.EntityInLevelCallback;
+import net.minecraftforge.common.util.FakePlayer;
 
 import java.util.*;
 import java.util.function.*;
@@ -42,7 +47,7 @@ public final class RegionScheduler {
         Objects.requireNonNull(player);
         Objects.requireNonNull(action);
         var engine = RegionForge.engine();
-        if (engine == null || !engine.belongsTo(player.getServer())) return RegionMailbox.stopped();
+        if (engine == null) return RegionMailbox.stopped();
         return engine.players.after(player, ticks, action);
     }
 
@@ -62,7 +67,7 @@ public final class RegionScheduler {
         Objects.requireNonNull(step);
         Objects.requireNonNull(commit);
         var engine = RegionForge.engine();
-        if (engine == null || !engine.belongsTo(player.getServer())) return RegionMailbox.stopped();
+        if (engine == null) return RegionMailbox.stopped();
         return engine.players.simulate(player, ticks, initial, step, commit);
     }
 
@@ -131,6 +136,50 @@ public final class RegionScheduler {
         return engine.blockJobs.simulate(target,ticks,initial,step,commit);
     }
 
+    /**
+     * On the server owner, snapshot a loaded block entity's item handler on
+     * one explicit face. A regional clock computes a non-null, detached result.
+     * Do not capture game objects or mutable state in plan. On the owner the
+     * binding, block state, handler and serialized slot contents are checked
+     * again immediately before delivery. An observed change retires the plan.
+     * The caller must still check permissions, other inventories, energy,
+     * recipes and any non-serialized state, and handle partial transfers.
+     * Requires stable, side-effect-free reads and serialization. This is
+     * a comparison of visible state, not an atomic transaction or revision.
+     * Nothing is inserted or extracted by this API. No work survives a restart.
+     */
+    public static <B extends BlockEntity,R> RegionTask planInventory(B target, Direction side,
+            Function<InventorySnapshot,R> plan, BiConsumer<B,R> commit) {
+        Objects.requireNonNull(target);
+        Objects.requireNonNull(side);
+        Objects.requireNonNull(plan);
+        Objects.requireNonNull(commit);
+        var engine = RegionForge.engine();
+        if (engine == null) return RegionMailbox.stopped();
+        return engine.blockJobs.planInventory(target,side,plan,commit);
+    }
+
+    /**
+     * Read a loaded block entity's energy capability on the server owner.
+     * Only the detached readings and pure plan function go to a regional
+     * worker. Return a non-null immutable result and never capture live objects.
+     * The owner rechecks the target, block state, sided provider and all four
+     * readings before delivery. Requires stable, side-effect-free getters.
+     * This method never transfers energy. The caller must check permissions,
+     * other endpoints and actual accepted amounts during commit. Readings
+     * cannot detect changes that were reversed between observations.
+     */
+    public static <B extends BlockEntity,R> RegionTask planEnergy(B target, Direction side,
+            Function<EnergySnapshot,R> plan, BiConsumer<B,R> commit) {
+        Objects.requireNonNull(target);
+        Objects.requireNonNull(side);
+        Objects.requireNonNull(plan);
+        Objects.requireNonNull(commit);
+        var engine = RegionForge.engine();
+        if (engine == null) return RegionMailbox.stopped();
+        return engine.blockJobs.planEnergy(target,side,plan,commit);
+    }
+
     public static <S, R> RegionTask submit(MinecraftServer server, ResourceKey<Level> dimension,
             int chunkX, int chunkZ, Function<ServerLevel, S> capture, Function<S, R> compute,
             BiConsumer<ServerLevel, R> commit) {
@@ -194,22 +243,54 @@ public final class RegionScheduler {
         RegionMailbox.Work<ResourceKey<Level>> work = new RegionMailbox.Work<>() {
             private ServerLevel level;
             private Entity entity;
+            private EntityInLevelCallback registration;
+            private ServerGamePacketListenerImpl session;
             private LevelChunk chunk;
             private int x = chunkX, z = chunkZ;
             private S snapshot;
             private R result;
             private boolean started;
+            private boolean currentSession(ServerPlayer player) {
+                return server.getPlayerList().getPlayer(entityId) == player && player.connection == session
+                        && session.player == player && session.isAcceptingMessages()
+                        && session.connection.getPacketListener() == session
+                        && player.connection == session && session.player == player;
+            }
+            private boolean sameRegistration() {
+                if (registration == null || registration == EntityInLevelCallback.NULL
+                        || ((EntityStateAccess) entity).regionforge$levelCallback() != registration) return false;
+                if (!(entity instanceof ServerPlayer player) || player instanceof FakePlayer) return true;
+                if (session == null) return server.getPlayerList().getPlayer(entityId) == null;
+                if (!currentSession(player) || player.hasDisconnected()) return false;
+                // A modded disconnect check can remove, move or rebind the player before returning.
+                if (server.getLevel(dimension) != level || level.getChunkSource().getChunkNow(x, z) != chunk
+                        || level.getEntity(entityId) != player || player.isRemoved() || !entityId.equals(player.getUUID())
+                        || !currentSession(player)) return false;
+                var access = (EntityStateAccess) player;
+                var position = access.regionforge$rawChunkPosition();
+                return access.regionforge$levelCallback() == registration && access.regionforge$rawLevel() == level
+                        && position != null && position.x == x && position.z == z;
+            }
             @Override public RegionMailbox.Location<ResourceKey<Level>> capture() {
                 level = server.getLevel(dimension);
                 if (level == null) return null;
                 if (entityId != null) {
                     entity = level.getEntity(entityId);
-                    if (entity == null || entity.isRemoved()) return null;
+                    if (entity == null) return null;
+                    registration = ((EntityStateAccess) entity).regionforge$levelCallback();
+                    if (entity.isRemoved() || entity.level() != level
+                            || !entityId.equals(entity.getUUID())) return null;
+                    // Bind listed players at capture. Forge fake players and unlisted NPCs use entity rules.
+                    if (entity instanceof ServerPlayer player && !(player instanceof FakePlayer)
+                            && server.getPlayerList().getPlayer(entityId) == player) {
+                        session = player.connection;
+                        if (session == null) return null;
+                    }
                     x = entity.chunkPosition().x;
                     z = entity.chunkPosition().z;
                 }
                 chunk = level.getChunkSource().getChunkNow(x, z);
-                if (chunk == null) return null;
+                if (chunk == null || (entityId != null && !sameRegistration())) return null;
                 snapshot = capture.apply(level, entity);
                 return new RegionMailbox.Location<>(dimension, x, z);
             }
@@ -220,8 +301,9 @@ public final class RegionScheduler {
             }
             @Override public boolean commit() {
                 if (server.getLevel(dimension) != level || level.getChunkSource().getChunkNow(x, z) != chunk) return false;
-                if (entityId != null && (entity.isRemoved() || entity.level() != level || level.getEntity(entityId) != entity
-                        || entity.chunkPosition().x != x || entity.chunkPosition().z != z)) return false;
+                if (entityId != null && (entity.isRemoved() || entity.level() != level
+                        || !entityId.equals(entity.getUUID()) || level.getEntity(entityId) != entity
+                        || entity.chunkPosition().x != x || entity.chunkPosition().z != z || !sameRegistration())) return false;
                 commit.accept(level, entity, result);
                 return true;
             }

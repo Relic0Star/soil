@@ -1,0 +1,119 @@
+{
+  "mode": "disabled",
+  "world": "rf-viewers-r57-viewers-off",
+  "profile": "r57-viewers-off",
+  "mods": [
+    "regionforge-1.20.1-0.5.7.jar"
+  ],
+  "sha256": {
+    "regionforge-1.20.1-0.5.7.jar": "994511f07eba7faf51edb3ee4687bb4936e33b1264178292ab0c33b08b49c65f"
+  },
+  "runs": [
+    {
+      "rounds": [
+        {
+          "policy": "auto",
+          "locations": [
+            0,
+            1,
+            2,
+            0
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "safe",
+          "locations": [
+            2,
+            0,
+            1,
+            2
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "auto",
+          "locations": [
+            1,
+            1,
+            0,
+            0
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "off",
+          "locations": [
+            0,
+            2,
+            2,
+            1
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "auto",
+          "locations": [
+            2,
+            1,
+            0,
+            2
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        },
+        {
+          "policy": "auto",
+          "locations": [
+            1,
+            0,
+            2,
+            1
+          ],
+          "visible": [
+            36,
+            36,
+            36,
+            36
+          ],
+          "absent": 0
+        }
+      ],
+      "reconnected": 1,
+      "errors": 0
+    }
+  ],
+  "policy": [
+    "workers=4",
+    "tracking-window=false"
+  ]
+}

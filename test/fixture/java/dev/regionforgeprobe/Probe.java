@@ -18,25 +18,48 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Separate mod with no access to internal RegionForge classes. Disposable worlds only. */
+/** Disposable test mod. The reentry regression also exercises the owner tick directly. */
 @Mod("regionforgeprobe")
 public final class Probe {
     public Probe() {
         MinecraftForge.EVENT_BUS.addListener(this::commands);
         new ActorProbe();
+        new SpawnTableProbe();
         new StepProbe();
+        new ClimbProbe();
         new ClockProbe();
         new ResidentProbe();
+        new SessionProbe();
+        new RespawnProbe();
+        new ForgeActorProbe();
+        new PlayerReentryProbe();
         new EntityJobProbe();
         new BlockJobProbe();
         new PhysicsProbe();
+        new FallingProbe();
         new VillageProbe();
         new PlantProbe();
         new CircuitProbe();
         new HopperProbe();
+        new InventoryProbe();
+        new InventoryPlanProbe();
+        new InventoryGuardProbe();
+        new EnergyPlanProbe();
+        new RealEnergyProbe();
+        new FurnaceAdmissionProbe();
+        new FurnacePulseProbe();
+        new CampfirePulseProbe();
+        new QueueReplacementProbe();
+        new MachinePowerProbe();
+        new StorageNetworkProbe();
+        new PartialInventoryProbe();
+        new ModInventoryProbe();
+        new RecipeProbe();
     }
     private void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("rfprobe").requires(src -> src.hasPermission(4))
+                .then(Commands.literal("flush").requires(s -> s.getEntity()==null && s.withSource(s.getServer())==s)
+                        .executes(ctx -> FlushProbe.run(ctx.getSource().getServer())))
                 .executes(ctx -> { submit(ctx.getSource().getServer()); return 1; }));
     }
 
