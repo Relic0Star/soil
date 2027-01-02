@@ -1,5 +1,7 @@
 # Soil 0.5.9 · 多线程 Forge 服务端
 
+> **main 当前为实验构建 s228。** 下方下载链接和历史性能数据对应已发布的 0.5.9。s228 在一次实体盘冷启动测试中停服超过 85 秒，发行校验也因测试记录与当前构建的摘要不一致而未通过。请使用存档副本验证。
+
 Soil 从全新 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 安装起步，为同一世界内相距较远的区域并行处理部分更新。此分支用于公开发布通用版，优先兼容常用 Forge 模组和 Bukkit、Spigot、Paper 插件。项目处于实验阶段，建议先用存档副本测试。
 
 **[下载 0.5.9 空服 ZIP](https://github.com/Relic0Star/soil/releases/download/v0.5.9/Soil-1.20.1-0.5.9-server.zip)**　[发行说明](https://github.com/Relic0Star/soil/releases/tag/v0.5.9)　[兼容范围与实测](docs/PROGRESS.md#复核结果)

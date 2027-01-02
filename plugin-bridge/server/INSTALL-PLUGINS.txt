@@ -40,4 +40,4 @@ permissionHandler = "soilplugins:bridge"
 集中进服时可从控制台查看 regionforge logins。分批放行默认关闭，详情见 docs/OPERATIONS.md。
 
 安装说明、版本实测和开发接口
-https://github.com/Relic0Star/soil/tree/develop/plugin-bridge
+https://github.com/Relic0Star/soil/tree/main/plugin-bridge
