@@ -30,6 +30,21 @@ final class PluginLibraries {
         var jar=plugin.jar();
         var urls=new ArrayList<URL>();
         urls.add(jar.toUri().toURL());
+        if (CmiNms.candidate(plugin)) {
+            var parent=jar.toAbsolutePath().getParent().getParent().resolve("soil-libs");
+            var folder=parent.resolve("cmi");
+            // Use only the existing AuthMe profile's pinned SQLite artifact, in CMI's own loader.
+            if (Files.exists(folder,LinkOption.NOFOLLOW_LINKS)) {
+                if (!Files.isDirectory(parent,LinkOption.NOFOLLOW_LINKS) ||
+                        !Files.isDirectory(folder,LinkOption.NOFOLLOW_LINKS) || !CmiNms.verifiedBinding(plugin))
+                    throw new IOException("Unverified CMI SQLite binding or library directory");
+                var file=folder.resolve("sqlite-jdbc-3.55.0.0.jar");
+                if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS) ||
+                        !sha(file).equals("e3c658125a6faf6399baa84bb4418c739f4eab8266be9648c0c1a0df97ec2c0f"))
+                    throw new IOException("Missing or altered CMI library "+file.getFileName());
+                urls.add(file.toUri().toURL());
+            }
+        }
         if (!plugin.key().equals("authme")) return urls.toArray(URL[]::new);
         var profiles=new Properties();
         try (var in=resource("authme.properties")) { profiles.load(in); }

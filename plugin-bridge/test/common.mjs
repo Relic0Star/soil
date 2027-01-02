@@ -11,8 +11,16 @@ import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 import {followTeleports} from '../../test/integration/teleport.mjs';
 import {authDiagnostics} from './auth-diagnostics.mjs';
+import {readEvents} from './event-proof.mjs';
+import {observeCommands,observeAuthCommandCounts,assertBalanceCommands} from './command-visibility.mjs';
+import {exerciseAuthOnly,verifyAuthOnly} from './authme-only.mjs';
+import {authCommandProof,verifyAuthCommandProof} from './auth-command-proof.mjs';
+import {observeExperience,exerciseExperience,verifyExperience} from './essentials-experience.mjs';
+import {exerciseCmiGui,verifyCmiGui} from './cmilib-gui.mjs';
+import {verifyDisposalGui} from './disposal-gui.mjs';
+import {exerciseAfkPickup,verifyAfkPickup,withAfkPickupConfig} from './afk-pickup-proof.mjs';
 
-import {loadTrials,profiles,guarded,withLibrary,withChat,inventory,receipt,nativePermissions,dualLogin,authConfig,knownPlatform} from './common-profiles.mjs';
+import {loadTrials,profiles,guarded,withLibrary,withChat,inventory,receipt,nativePermissions,dualLogin,authConfig,authOnly,knownPlatform} from './common-profiles.mjs';
 
 const moduleRoot=fileURLToPath(new URL('../',import.meta.url));
 const read=p=>fs.readFileSync(path.join(moduleRoot,p),'utf8');
@@ -88,7 +96,8 @@ async function test(folder,requested,settleBeforeStop) {
         const {authFailures}=await import('./auth-failures.mjs');
         return authFailures({root,original,inspect,regular,read,run});
     }
-    const newAuthSetup=Boolean(load)||mode==='authme'||mode==='authme-legacy';
+    const isolatedAuth=authOnly(mode);
+    const newAuthSetup=Boolean(load)||isolatedAuth||mode==='authme'||mode==='authme-legacy';
     if(newAuthSetup) {
         // Match the public launcher's first-install setting. Keep the other
         // combinations as controls with the original AuthMe cache enabled.
@@ -102,6 +111,7 @@ async function test(folder,requested,settleBeforeStop) {
         fs.mkdirSync(file('world/serverconfig'),{recursive:true});
         fs.writeFileSync(file('world/serverconfig/forge-server.toml'),'[server]\npermissionHandler = "luckperms:permission_handler"\n',{flag:'wx'});
     }
+    let afkPickup;
     async function server(restart) {
         inspect();
         const port=await freePort();
@@ -112,7 +122,9 @@ async function test(folder,requested,settleBeforeStop) {
         for (const key of ['server-ip=127.0.0.1','server-port='+port,'online-mode=false','enable-rcon=false',
                 'enable-query=false','level-name=world']) assert.ok(properties.split(/\r?\n/).includes(key));
         let child,exit,output='',closed=false,code=-1;
-        const errors=[],clients=new Set(),checks=[];
+        const errors=[],clients=new Set(),checks=[],authSelections=[],commandVisibility=[];
+        let cmiGui,disposalGui,experienceProof,authOnlyProof;
+        const authTrees=!load && (mode==='authme' || mode==='authme-legacy') ? authCommandProof(restart,wait) : null;
         const diagnostic=auth&&!load?authDiagnostics(file('test-results/auth-failure.json'),restart):null;
         const check=label=>{assert.ok(!checks.includes(label));checks.push(label)};
         const safe=s=>[...secrets.values()].reduce((v,secret)=>v.replaceAll(secret,'[private]'),s).replaceAll(/§./g,'');
@@ -155,11 +167,15 @@ async function test(folder,requested,settleBeforeStop) {
             return {ticks,elapsedMs,players:0,pending:0,deferred:0,bytes:0};
         }
         async function connect(name,flow='join') {
-            const c={name,text:[],received:[],chat:[],rendered:[],overlays:[],positions:[],slots:[],
+            const c={name,text:[],received:[],chat:[],rendered:[],overlays:[],positions:[],slots:[],selected:[],
                 keeps:0,chunks:0,done:false,leaving:false};
             diagnostic?.begin(flow,name===alice?1:2,c);
             const bot=mc.createClient({host:'127.0.0.1',port,version:'1.20.1',username:name,auth:'offline',hideErrors:true});
             c.bot=bot;
+            authTrees?.observe(bot);
+            if (isolatedAuth) c.authCommands=observeAuthCommandCounts(bot);
+            if (mode==='essentials') c.experience=observeExperience(bot);
+            if (mode==='essentials' || mode==='essentials-play') c.commands=observeCommands(bot);
             bot.on('keep_alive',()=>c.keeps++);
             bot.on('map_chunk',()=>c.chunks++);
             function inventorySlot(item) {
@@ -168,6 +184,7 @@ async function test(folder,requested,settleBeforeStop) {
             }
             bot.on('window_items',p=>{if(p.windowId===0)inventorySlot(p.items[36])});
             bot.on('set_slot',p=>{if(p.windowId===0 && p.slot===36)inventorySlot(p.item)});
+            bot.on('held_item_slot',p=>c.selected.push(p.slot));
             clients.add(c);
             bot.on('error',()=>{if(!c.leaving)errors.push('protocol error '+name)});
             bot.on('end',()=>{c.done=true;if(!c.leaving)errors.push('disconnected '+name)});
@@ -229,6 +246,7 @@ async function test(folder,requested,settleBeforeStop) {
             await reply(c,'balance',new RegExp('^Balance: \\$'+n+'(?:\\.00)?$'),'balance '+n);
         }
         async function restrictions(c,stage) {
+            await authTrees?.locked(stage);
             diagnostic.step('locked-inventory');
             if (stage!=='logout') assert.ok(c.slots.length>0 && c.slots.every(v=>v===null),'initial hotbar masked');
             assert.equal(c.slots.at(-1),null,'hidden hotbar');
@@ -245,13 +263,15 @@ async function test(folder,requested,settleBeforeStop) {
             await position(c,3.5,3.5);
             diagnostic.step('locked-item');
             await consoleReply('item replace entity '+c.name+' hotbar.0 with minecraft:glass 4','Replaced a slot on '+c.name);
-            c.bot.write('held_item_slot',{slotId:0});
+            c.selectionStart=c.selected.length;
+            c.bot.write('held_item_slot',{slotId:4});
             await delay(130);
             const put=()=>c.bot.write('block_place',{hand:0,location:{x:3,y:-61,z:5},direction:1,
                 cursorX:0.5,cursorY:1,cursorZ:0.5,insideBlock:false,sequence:17});
             put();
             await delay(320);
             await consoleReply('execute if block 3 -60 5 minecraft:air run say SoilPlaceBlocked','SoilPlaceBlocked');
+            await consoleReply('data get entity '+c.name+' SelectedItemSlot','following entity data: 0');
             await consoleReply('data get entity '+c.name+' SelectedItem.Count','following entity data: 4b');
             assert.equal(c.slots.at(-1),null,'hidden held item');
             assert.ok(c.slots.slice(cursor).every(v=>v===null),'locked inventory remains hidden');
@@ -263,21 +283,48 @@ async function test(folder,requested,settleBeforeStop) {
             check(stage+'-commands-motion-item-chat-masked');
         }
         async function unlock(c,first) {
+            async function selectionCount(expected) {
+                const rows=await readEvents({say,until:wait,log:()=>output},false);
+                const held=rows.find(row=>row.event==='PlayerItemHeldEvent');
+                assert.ok(held.registered>0,'missing selection listener in authentication profile');
+                assert.deepEqual([held.dispatched,held.cancelled,held.failed],[expected,0,0]);
+                return held.dispatched;
+            }
+            const before=await selectionCount(authSelections.length*2);
             diagnostic.step(first?'register':'login');
             const secret=secrets.get(c.name);
             assert.ok(secret);
             const alias=pair && c.name===bob;
             const label=first?(alias?'reg':'register'):(alias?'l':'login');
+            authTrees?.beforeUnlock(first);
             await reply(c,label+' '+secret+(first?' '+secret:''),/Successful login!/i,'authentication complete');
             if(first) {
                 diagnostic.step('registration-notice');
                 assert.ok(c.text.some(t=>/Successfully registered/i.test(t)));
             }
             diagnostic.step('unlocked-command');
+            await authTrees?.unlocked();
             await reply(c,'list',/^commands\.list\.players/i,'vanilla allowed');
             // Minecraft 1.20.1 glass in hotbar slot zero. The native stack never left the server.
             diagnostic.step('restore-inventory');
             await wait(()=>c.slots.at(-1)?.[0]===166 && c.slots.at(-1)[1]===4,'held stack restored');
+            const corrections=c.selected.slice(c.selectionStart);
+            assert.equal(corrections.at(-1),0,'locked selection was not reconciled on authentication');
+            // Query the authoritative slot after each real change. Console and
+            // play packets can enter the server thread on different ticks.
+            for (const slotId of [4,0]) {
+                const start=output.length;
+                c.bot.write('held_item_slot',{slotId});
+                let next=0;
+                await wait(()=>{
+                    if (output.slice(start).replaceAll('\r\n','\n').includes(
+                            c.name+' has the following entity data: '+slotId+'\n')) return true;
+                    if (Date.now()>=next) {say('data get entity '+c.name+' SelectedItemSlot');next=Date.now()+150;}
+                    return false;
+                },'authenticated selection '+slotId);
+            }
+            const after=await selectionCount(before+2);
+            authSelections.push({locked:0,corrected:corrections.at(-1),unlocked:[4,0],before,after});
         }
         async function ordinary(c) {
             await place(c,3.5,3.5);
@@ -316,6 +363,7 @@ async function test(folder,requested,settleBeforeStop) {
                     await reply(c,'soilcmiprobe '+part,new RegExp('^SoilLibraryOK '+part+'$'),'CMILib API '+part);
                 await wait(()=>c.overlays.includes('SoilLibraryOverlay'),'action bar packet');
                 check('external-consumer-player-item-nbt-head-overlay');
+                cmiGui=await exerciseCmiGui({c,version,reply,wait,say,plain,output:()=>output});
             }
         }
         async function exerciseChat(c,observers) {
@@ -392,10 +440,16 @@ async function test(folder,requested,settleBeforeStop) {
             await reply(c,'feed',/appetite was sated/i,'feed');
             await reply(c,'whois '+c.name,/Health: 20\/20/,'whois');
             check('heal-clears-slowness-feed-whois');
+            const visibility=mode==='essentials'?c.commands:null;
+            if (visibility) commandVisibility.push(await assertBalanceCommands(visibility,wait,'baseline'));
+            const beforeRevoke=visibility?.count;
             await grant(c,'balance',false);
             await reply(c,'balance',/do not have access/i,'explicit deny');
+            if (visibility) commandVisibility.push(await assertBalanceCommands(visibility,wait,'revoked',beforeRevoke));
+            const beforeGrant=visibility?.count;
             await grant(c,'balance');
             await balance(c,transfers&&restart?55:75);
+            if (visibility) commandVisibility.push(await assertBalanceCommands(visibility,wait,'restored',beforeGrant));
             check('revoke-regrant');
             if (transfers) {
                 const receiver=await connect(bob);
@@ -467,7 +521,9 @@ async function test(folder,requested,settleBeforeStop) {
                 check('four-mod-strict-dimension-guard');
             }
             if (!mode.startsWith('cmilib')) {
-                if(forge) {
+                if (isolatedAuth) {
+                    assert.equal(count,1,'only the pinned AuthMe plugin may be loaded');
+                } else if(forge) {
                     assert.ok(output.includes('Active Forge permission handler luckperms:permission_handler'));
                     assert.ok(output.includes('Using superperms-based permissions.'));
                 } else {
@@ -475,9 +531,10 @@ async function test(folder,requested,settleBeforeStop) {
                     assert.ok(output.includes('Resolved configuration value from system property: luckperms.auto-install-translations = false'));
                 }
                 if(chat) assert.ok(output.includes('Enabled EssentialsChat v2.21.2'));
-                await wait(()=>output.includes('Essentials found a compatible payment resolution method: Vault Compatibility Layer'),'Vault economy hook');
+                if (!isolatedAuth) await wait(()=>output.includes('Essentials found a compatible payment resolution method: Vault Compatibility Layer'),'Vault economy hook');
                 if(auth) {
-                    assert.ok(output.includes('SQLite Setup finished') && output.includes('Hooked successfully into Essentials'));
+                    assert.ok(output.includes('SQLite Setup finished'));
+                    assert.equal(output.includes('Hooked successfully into Essentials'),!isolatedAuth);
                     const prepared=output.indexOf('AuthMe registration services ready');
                     assert.ok(prepared>=0 && prepared<output.indexOf('Soil plugins 0.1.5 | enabled='),'registration before admission');
                     check('registration-services-ready');
@@ -500,10 +557,22 @@ async function test(folder,requested,settleBeforeStop) {
             }
             if(load) {
                 run.load.push(await load.exerciseCrowd({connect,disconnect,say,wait,output:()=>output,secrets,reply,check,restart}));
+            } else if(isolatedAuth) {
+                authOnlyProof=await exerciseAuthOnly({restart,alice,connect,reply,wait,say,log:()=>output,
+                    leave:disconnect,secret:secrets.get(alice),check});
+                diagnostic.finish();
             } else if(mode==='essentials-play') {
                 const {exerciseEssentials}=await import('./essentials-play.mjs');
-                await exerciseEssentials({connect,disconnect,reply,consoleReply,wait,say,grant,check,
-                    restart,alice,bob,output:()=>output});
+                // Reuse the last connected player after all existing restart checks.
+                async function leave(c) {
+                    if(restart&&c.name===alice) {
+                        assert.equal(clients.size,1);
+                        afkPickup=await exerciseAfkPickup({c,say,wait,output:()=>output});
+                    }
+                    await disconnect(c);
+                }
+                disposalGui=await exerciseEssentials({connect,disconnect:leave,reply,consoleReply,wait,say,grant,check,
+                    restart,alice,bob,output:()=>output,commandVisibility});
             } else {
                 let c=await connect(alice);
                 if (auth) {
@@ -515,6 +584,7 @@ async function test(folder,requested,settleBeforeStop) {
                     diagnostic.finish();
                 }
                 if (!mode.startsWith('cmilib')) await essentials(c);
+                if (mode==='essentials') experienceProof=await exerciseExperience({c,restart,say,wait,output:()=>output});
                 if (auth && !restart) {
                     diagnostic.begin('relogin',1,c);
                     if(mode==='full-utility') {
@@ -529,6 +599,7 @@ async function test(folder,requested,settleBeforeStop) {
                         check('player-password-changed');
                     }
                     diagnostic.step('logout');
+                    await authTrees?.beforeLogout();
                     await reply(c,'logout',/Logged out successfully/i,'logout');
                     await restrictions(c,'logout');
                     await unlock(c,false);
@@ -585,10 +656,44 @@ async function test(folder,requested,settleBeforeStop) {
             }
         }
         const warnings=output.split(knownPlatform).length-1;
-        assert.equal(warnings,mode.startsWith('cmilib')?0:1,'upstream platform warning count');
+        assert.equal(warnings,mode.startsWith('cmilib')||isolatedAuth?0:1,'upstream platform warning count');
         const faults=output.replace(knownPlatform,'').split(/\r?\n/).filter(l=>
             /\/ERROR\]|^SEVERE:|^Exception in thread|^Caused by:|^java\..*(Error|Exception):|Plugin async tasks still running after shutdown timeout|did not accept the stop command|Soil does not implement|AuthMe state unavailable|[eE]rror occurred while enabling/.test(l));
         assert.equal(faults.length,0,'Unexpected server error. Inspect local test-results.');
+        if (mode==='essentials-play' && !restart) {
+            verifyDisposalGui(disposalGui);
+            fs.writeFileSync(file('test-results/disposal-gui.json'),JSON.stringify(disposalGui,null,2)+'\n',{flag:'wx'});
+        }
+        if (mode.startsWith('cmilib')) {
+            verifyCmiGui(cmiGui,output);
+            fs.writeFileSync(file('test-results/gui-'+(restart?'restart':'initial')+'.json'),
+                JSON.stringify(cmiGui,null,2)+'\n',{flag:'wx'});
+        }
+        if (isolatedAuth) {
+            verifyAuthOnly(authOnlyProof,restart);
+            fs.writeFileSync(file('test-results/authme-only-'+(restart?'restart':'initial')+'.json'),
+                JSON.stringify(authOnlyProof,null,2)+'\n',{flag:'wx'});
+        } else if (auth && !load) {
+            assert.equal(authSelections.length,(restart?1:3)+(pair?1:0));
+            fs.writeFileSync(file('test-results/held-'+(restart?'restart':'initial')+'.json'),
+                JSON.stringify(authSelections,null,2)+'\n',{flag:'wx'});
+        }
+        if (mode==='essentials') {
+            verifyExperience(experienceProof,restart);
+            fs.writeFileSync(file('test-results/experience-'+(restart?'restart':'initial')+'.json'),
+                JSON.stringify(experienceProof,null,2)+'\n',{flag:'wx'});
+        }
+        if (authTrees) {
+            const proof=authTrees.finish();
+            verifyAuthCommandProof(proof,restart);
+            fs.writeFileSync(file('test-results/auth-commands-'+(restart?'restart':'initial')+'.json'),
+                JSON.stringify(proof,null,2)+'\n',{flag:'wx'});
+        }
+        if (mode==='essentials' || (mode==='essentials-play' && restart)) {
+            assert.equal(commandVisibility.length,mode==='essentials'?3:2);
+            fs.writeFileSync(file('test-results/commands-'+(restart?'restart':'initial')+'.json'),
+                JSON.stringify(commandVisibility,null,2)+'\n',{flag:'wx'});
+        }
         check('clean-stop');
         run.starts.push({restart,checks,platformWarnings:warnings,code});
         console.log('PASS',mode,restart?'restart':'initial',checks.length,'milestones, platform warnings:',warnings);
@@ -610,10 +715,12 @@ async function test(folder,requested,settleBeforeStop) {
         const upgrades='plugins/Essentials/upgrades-done.yml';
         assert.doesNotMatch(regular(upgrades).toString(),/^updateUsersMailList: true/m);
         fs.appendFileSync(file(legacy),'\nmail:\n- SoilLegacyLetter\n');
-        await server(true);
+        await withAfkPickupConfig(file,regular,()=>server(true));
         assert.match(regular(upgrades).toString(),/^updateUsersMailList: true/m);
         assert.match(regular(legacy).toString(),/^mail:\s*\n- legacy: true\r?$/m);
         assert.ok(!regular(original).toString().includes('SoilSavedLetter'),'cleared mailbox was saved');
+        verifyAfkPickup(afkPickup);
+        fs.writeFileSync(file('test-results/afk-pickup.json'),JSON.stringify(afkPickup,null,2)+'\n',{flag:'wx'});
     } else if(mode==='essentials-chat') {
         const name='plugins/Essentials/config.yml';
         const originalConfig=regular(name);

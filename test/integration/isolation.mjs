@@ -50,7 +50,16 @@ await session(async ({batch,until,wait,text,delay})=>{
         // Keep the blocking calculation live through several more ticks.
         // No new arrivals, hence no additional wakeup or conflict.
         await delay(225);
-        const still=read(await batch(report));
+        const flushed=await batch(['save-all flush',...report]);
+        assert.match(flushed,/Saved the game/);
+        const still=read(flushed);
+        assert.equal(still.saveFlushCount,held.saveFlushCount+1);
+        assert.equal(still.saveTimingDropped,0);
+        assert.match(still.proof,/held=true wrongOwner=false/);
+        assert.doesNotMatch(still.proof,/adjacent=|slow=|moved=/);
+        assert.doesNotMatch(flushed,/\[Server\] RF_(DIAMOND|EMERALD)/);
+        assert.deepEqual([still.apples,still.local,still.remote,still.steps],[64,16,24,8]);
+        held.flushWhileBlocked={count:still.saveFlushCount,lastUs:still.saveFlushLastUs,proof:still.proof};
         assert.equal(still.clockParked,1);
         assert.equal(still.clockConflicts,held.clockConflicts);
         assert.equal(still.clockHandoffs,held.clockHandoffs);

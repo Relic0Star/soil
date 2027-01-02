@@ -22,8 +22,16 @@ final class ChatEvents {
     private static final int MAX_COMPONENT=65535, MAX_FORMATTED=16384;
     private static final Chat KEEP=new Chat(false,null), DROP=new Chat(true,null);
     private final PluginRuntime runtime;
+    private final ThreadLocal<Boolean> reading=new ThreadLocal<>();
     private final AtomicBoolean warned=new AtomicBoolean(), rendererWarned=new AtomicBoolean();
     ChatEvents(PluginRuntime runtime) { this.runtime=runtime; }
+    boolean reading() { return reading.get()!=null; }
+    private void notifyListeners(org.bukkit.event.Event event) {
+        if (!event.isAsynchronous() || reading()) { runtime.callEvent(event);return; }
+        reading.set(true);
+        try { runtime.callEvent(event); }
+        finally { reading.remove(); }
+    }
     private Chat unsupported() {
         if (warned.compareAndSet(false,true))
             PluginAccess.LOG.warning("Chat blocked because a listener requested an unsupported audience or format.");
@@ -123,7 +131,7 @@ final class ChatEvents {
             var input=new Recipients<>(players);
             var old=new AsyncPlayerChatEvent(async,player,raw,input);
             var format=old.getFormat();
-            runtime.callEvent(old);
+            notifyListeners(old);
             cancelled=old.isCancelled();
             var recipients=new ArrayList<>(old.getRecipients());
             if (!subset(players,recipients)) return unsupported();
@@ -147,7 +155,7 @@ final class ChatEvents {
             var event=new AsyncChatEvent(async,player,input,renderer,
                     message,original,SignedMessage.system(raw,original));
             event.setCancelled(cancelled);
-            runtime.callEvent(event);
+            notifyListeners(event);
             cancelled=event.isCancelled();
             var selected=new ArrayList<>(event.viewers());
             if (!subset(viewers,selected)) return unsupported();

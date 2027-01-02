@@ -19,6 +19,81 @@ final class InterconnectTest {
         }
         throw new AssertionError("Expected "+expected.getName());
     }
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> CompletableFuture<byte[]> failStage(Throwable problem) throws T {
+        throw (T) problem;
+    }
+
+    private static void failedRegistration(BridgeTest host,Interconnect bus,Endpoint port,Endpoint mod) {
+        var failure=new Throwable("direct handler failure");
+        var retained=new ArrayList<String>();
+        for (boolean attaching : new boolean[]{false,true}) {
+            try (var broken=mod.listenAsync("broken",(sender,data)->{
+                if (!attaching) return failStage(failure);
+                return new CompletableFuture<byte[]>() {
+                    @Override public CompletableFuture<byte[]> whenComplete(
+                            java.util.function.BiConsumer<? super byte[],? super Throwable> action) {
+                        return failStage(failure);
+                    }
+                };
+            }); var echo=mod.listen("sibling",(sender,data)->data)) {
+                host.require(bus.channelsIdle(),"previous reservation still active");
+                var bad=port.request("mod:soilcheck/broken",new byte[0]);
+                var next=port.request("mod:soilcheck/sibling",new byte[]{7});
+                host.require(bus.beginTick()==2,"unexpected channel batch");
+                // Stay in one tick. The next beginTick would reap the leaked reservation.
+                bus.drain(1);
+                bus.drain(1);
+                host.require(bad.isCompletedExceptionally() && bad.handle((v,t)->t==failure).join()
+                        && Arrays.equals(next.getNow(null),new byte[]{7}),"failed handler affected another request");
+                if (!bus.channelsIdle()) retained.add(attaching ? "whenComplete" : "handle");
+            }
+        }
+        host.require(retained.isEmpty(),"deferred reservations retained "+retained);
+    }
+    private static void fatalRequests(BridgeTest host,Interconnect bus,Endpoint port,Endpoint mod,Plugin plugin) {
+        var failures=new ArrayList<String>();
+        var previous=Thread.currentThread().getContextClassLoader();
+        var senderLoader=plugin.getClass().getClassLoader();
+        try (var echo=mod.listen("after_fatal",(sender,data)->data)) {
+            for (String phase : List.of("sync","handle","whenComplete")) {
+                var marker=new InternalError("synthetic fatal "+phase);
+                var late=new CompletableFuture<byte[]>() {
+                    @Override public CompletableFuture<byte[]> whenComplete(
+                            java.util.function.BiConsumer<? super byte[],? super Throwable> action) {
+                        super.whenComplete(action);
+                        throw marker;
+                    }
+                };
+                try (var broken=phase.equals("sync") ? mod.listen("fatal",(sender,data)->{ throw marker; }) :
+                        mod.listenAsync("fatal",(sender,data)->{
+                            if (phase.equals("handle")) throw marker;
+                            return late;
+                        })) {
+                    var bad=port.request("mod:soilcheck/fatal",new byte[]{1});
+                    var observed=bad.handle((v,t)->t==marker && host.primary() &&
+                            Thread.currentThread().getContextClassLoader()==senderLoader);
+                    host.require(bus.beginTick()==1 && !bad.isDone(),"fatal request entry "+phase);
+                    try { bus.drain(1); throw new AssertionError("suppressed fatal "+phase); }
+                    catch (InternalError actual) {
+                        host.require(actual==marker && Thread.currentThread().getContextClassLoader()==previous,
+                                "fatal identity or loader "+phase);
+                    }
+                    // A later tick can mask a retained reservation. Never wait on the failed request.
+                    if (!bad.isDone()) failures.add(phase);
+                    else if (!observed.getNow(false)) failures.add(phase+" wrong delivery");
+                    host.require(bus.channelsIdle(),"fatal reservation retained "+phase);
+                    if (phase.equals("whenComplete")) late.complete(new byte[]{9});
+                    var next=port.request("mod:soilcheck/after_fatal",new byte[]{7});
+                    host.require(bus.beginTick()==1,"unexpected delivery after fatal "+phase);
+                    bus.drain(1);
+                    host.require(Arrays.equals(next.getNow(null),new byte[]{7}) && bus.channelsIdle(),
+                            "channel blocked after fatal "+phase);
+                }
+            }
+        }
+        host.require(failures.isEmpty(),"unfinished fatal requests "+failures);
+    }
     private static void channelShutdown(BridgeTest host,PluginRuntime bridge,Endpoint port,Endpoint mod) throws Exception {
         var bus=bridge.bus;
         var response=new CompletableFuture<byte[]>();
@@ -61,11 +136,13 @@ final class InterconnectTest {
         var previous=Thread.currentThread().getContextClassLoader();
         var loader=plugin.getClass().getClassLoader();
         var binding=new AtomicReference<Subscription>();
-        Handler rotating=new Handler() {
+        var rotating=new Handler() {
+            Runnable afterRotation=()->{};
             public byte[] handle(String sender,byte[] data) {
                 if (data[0]==0) {
                     binding.get().close();
                     binding.set(mod.listen("rotate",this));
+                    afterRotation.run();
                 }
                 return data;
             }
@@ -75,6 +152,20 @@ final class InterconnectTest {
         host.cycle(bridge);
         host.require(stale.isCancelled(),"re-registering the same handler cancels its in-flight reply");
         fails(CancellationException.class,()->port.call("mod:soilcheck/rotate",new byte[]{0}));
+        var failure=new IllegalArgumentException("handler failed");
+        rotating.afterRotation=()->{ throw failure; };
+        var staleFailure=port.request("mod:soilcheck/rotate",new byte[]{0});
+        host.cycle(bridge);
+        host.require(staleFailure.isCancelled(),"a replaced handler cannot deliver its failure to a queued request");
+        fails(CancellationException.class,()->port.call("mod:soilcheck/rotate",new byte[]{0}));
+        var fatal=new InternalError("synthetic fatal handler error");
+        rotating.afterRotation=()->{ throw fatal; };
+        fails(InternalError.class,()->port.call("mod:soilcheck/rotate",new byte[]{0}));
+        var staleFatal=port.request("mod:soilcheck/rotate",new byte[]{0});
+        try { bridge.bus.drain(bridge.bus.beginTick()); throw new AssertionError("swallowed fatal after rotation"); }
+        catch (InternalError thrown) { host.require(thrown==fatal,"changed fatal after rotation"); }
+        host.require(staleFatal.isCancelled() && bridge.bus.channelsIdle(),"retired channel delivered a fatal reply");
+        host.require(port.call("mod:soilcheck/rotate",new byte[]{1})[0]==1,"direct calls reach the new registration");
         var fresh=port.request("mod:soilcheck/rotate",new byte[]{1});
         host.cycle(bridge);
         host.require(fresh.get(1,TimeUnit.SECONDS)[0]==1,"the new registration accepts fresh requests");
@@ -85,8 +176,8 @@ final class InterconnectTest {
         binding.get().close();
         host.require(onCancel.get(1,TimeUnit.SECONDS) && Thread.currentThread().getContextClassLoader()==previous,
                 "cancellation uses the sender loader and restores the closer's loader");
-        var failure=new IllegalArgumentException("handler failed");
         var throwing=mod.listen("throwing",(sender,data)->{ throw failure; });
+        fails(IllegalArgumentException.class,()->port.call("mod:soilcheck/throwing",new byte[0]));
         var onFailure=port.request("mod:soilcheck/throwing",new byte[0]).handle((v,t)->t==failure &&
                 host.primary() && Thread.currentThread().getContextClassLoader()==loader);
         host.cycle(bridge);
@@ -114,12 +205,45 @@ final class InterconnectTest {
         });
         var lookup=active.hasPermissionAsync(host.user,"case.retire");
         host.cycle(bridge);
-        source.close();
         host.require(Soil.plugin(plugin)!=active && lookup.isCancelled(),
                 "a permission result cannot cross the requesting plugin's disable");
+        var direct=Soil.plugin(plugin);
+        boolean effective=direct.hasPermission(host.user,"case.retire");
+        var explicit=Soil.plugin(plugin);
+        var decision=explicit.explicitPermission(host.user,"case.retire");
+        source.close();
+        host.require(direct!=explicit && Soil.plugin(plugin)!=explicit && !effective && decision==Decision.DENY,
+                "retired requester effective="+effective+" explicit="+decision);
         var replacement=Soil.plugin(plugin).hasPermissionAsync(host.user,"check.allowed");
         host.cycle(bridge);
         host.require(replacement.get(1,TimeUnit.SECONDS),"permission requests resume with the new port");
+    }
+    private static void exportOwnerLifetime(BridgeTest host,PluginRuntime bridge,Endpoint mod,Plugin plugin) {
+        var leaked=new ArrayList<String>();
+        for (boolean restart:new boolean[]{false,true}) {
+            var previous=Soil.plugin(plugin);
+            int[] calls={0};
+            boolean granted;
+            try (var source=mod.permissions((id,node)->{
+                if (!host.user.equals(id) || !node.equals("soil.welcome")) return Decision.UNSET;
+                bridge.disablePlugin(plugin);
+                if (restart) bridge.enablePlugin(plugin);
+                calls[0]++;
+                return Decision.ALLOW;
+            })) {
+                granted=bridge.pluginPermission(host.user,"soil.welcome");
+            }
+            host.require(calls[0]==1 && plugin.isEnabled()==restart,
+                    "export owner transition restart="+restart+" calls="+calls[0]);
+            if (!restart) {
+                host.require(!bridge.pluginPermission(host.user,"soil.welcome"),"disabled export owner");
+                bridge.enablePlugin(plugin);
+            }
+            host.require(Soil.plugin(plugin)!=previous && bridge.pluginPermission(host.user,"soil.welcome"),
+                    "new export owner cycle grants a fresh query");
+            if (granted) leaked.add(restart ? "restart" : "disable");
+        }
+        host.require(leaked.isEmpty(),"stale export owner grants="+leaked);
     }
     private static void providerLifetime(BridgeTest host,PluginRuntime runtime,Endpoint plugin,Endpoint mod) throws Exception {
         var stale=new AtomicReference<Subscription>();
@@ -151,6 +275,24 @@ final class InterconnectTest {
         replaced.get().close();
         host.require(!runtime.bus.hasProviders() && mod.explicitPermission(host.user,"case.source")==Decision.UNSET,
                 "last unsubscribe clears callback and published provider state");
+        var self=new AtomicReference<Subscription>();
+        self.set(mod.permissions((id,node)->{
+            self.get().close();
+            return Decision.ALLOW;
+        }));
+        var withdrawn=plugin.explicitPermission(host.user,"case.withdrawn");
+        var earlier=mod.permissions((id,node)->Decision.ALLOW);
+        var closer=plugin.permissions((id,node)->{ earlier.close();return Decision.UNSET; });
+        var revoked=mod.explicitPermission(host.user,"case.revoked");
+        closer.close();
+        self.set(mod.permissions((id,node)->{ self.get().close();return Decision.DENY; }));
+        var denied=plugin.explicitPermission(host.user,"case.denied");
+        host.require(withdrawn==Decision.UNSET && revoked==Decision.UNSET && denied==Decision.DENY,
+                "provider lifetime withdrawn="+withdrawn+" revoked="+revoked+" denied="+denied);
+        var other=mod.permissions((id,node)->Decision.ALLOW);
+        self.set(plugin.permissions((id,node)->{ self.get().close();return Decision.ALLOW; }));
+        host.require(mod.explicitPermission(host.user,"case.other")==Decision.ALLOW,"independent live grant survives");
+        other.close();
     }
     // Providers may install a different PermissibleBase and later restore the
     // original one. Only the owner thread may re-index a delegate's attachments.
@@ -272,6 +414,8 @@ final class InterconnectTest {
             var player=Bukkit.getPlayer(host.user);
             var port=Soil.plugin(plugin);
             var mod=Soil.mod("soilcheck");
+            failedRegistration(host,bridge.bus,port,mod);
+            fatalRequests(host,bridge.bus,port,mod,plugin);
             channelShutdown(host,bridge,port,mod);
             providerLifetime(host,bridge,port,mod);
             var grant=player.addAttachment(plugin,"soil.welcome",true);
@@ -494,6 +638,26 @@ final class InterconnectTest {
             var next=Bukkit.getPlayer(host.user);
             host.require(next!=player && !player.isOnline() && mod.hasPermission(host.user,"check.allowed") &&
                     !mod.hasPermission(host.user,"case.original"),"fresh login does not inherit retired attachments");
+            bridge.enablePlugin(plugin);
+            exportOwnerLifetime(host,bridge,mod,plugin);
+            host.require(bridge.pluginPermission(host.user,"soil.welcome"),"export is active before reentrant quit");
+            var leave=mod.permissions((id,node)->{
+                if (!node.equals("case.depart") && !node.equals("soil.welcome")) return Decision.UNSET;
+                bridge.quit(id);
+                Bukkit.getPlayer(id);
+                return Decision.ALLOW;
+            });
+            boolean oldGrant=next.hasPermission("case.depart");
+            var rebound=Bukkit.getPlayer(host.user);
+            boolean exported=bridge.pluginPermission(host.user,"soil.welcome");
+            var last=Bukkit.getPlayer(host.user);
+            boolean wasSet=last.isPermissionSet("case.depart");
+            leave.close();
+            host.require(!oldGrant && !exported && !next.isOnline() && !rebound.isOnline() && rebound!=next
+                    && Bukkit.getPlayer(host.user)!=rebound && mod.hasPermission(host.user,"check.allowed"),
+                    "permission crossed a reconnect player="+oldGrant+" exported="+exported);
+            host.require(!last.isOnline() && Bukkit.getPlayer(host.user)!=last && !wasSet,
+                    "permission metadata crossed a reconnect set="+wasSet);
             mod.listenAsync("held",(s,v)->new CompletableFuture<>());
             List<CompletableFuture<byte[]>> held=new ArrayList<>();
             for (int i=0;i<64;i++) held.add(mod.request("mod:soilcheck/held",new byte[0]));

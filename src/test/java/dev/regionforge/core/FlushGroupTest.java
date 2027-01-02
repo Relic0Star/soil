@@ -73,6 +73,7 @@ final class FlushGroupTest {
             check(!pool.run(List.of(ok,b),count::incrementAndGet));
             check(count.get()==4);
         }
+        closeDuringFailure(group);
         // Different dimension mailboxes may begin a durable synchronization
         // concurrently. A busy group cannot claim a second native queue.
         try (var pool=new FlushGroup(2,group)) {
@@ -142,9 +143,86 @@ final class FlushGroupTest {
             check(pool.run(List.of(a,b),()->{}));
             check(calls.get()==4 && !pool.healthy());
         }
+        launchFailure(false,true);
+        for (boolean fatal:new boolean[]{false,true}) checkedNotifications(group,fatal);
         return checks;
     }
+    private void closeDuringFailure(ThreadGroup group) throws Exception {
+        var owner=Thread.currentThread();
+        var entered=new CountDownLatch(1);
+        var claims=new AtomicInteger();
+        var calls=new AtomicIntegerArray(2);
+        var replies=new ArrayList<Integer>();
+        var failure=new IOException("write failed during shutdown");
+        var closer=Executors.newSingleThreadExecutor();
+        try (var pool=new FlushGroup(2,group)) {
+            var closing=closer.submit(()->{
+                if (!entered.await(5,TimeUnit.SECONDS)) throw new AssertionError("writer did not start");
+                pool.close();
+                return null;
+            });
+            var first=new FlushGroup.Write(1,()->calls.incrementAndGet(0),error->{
+                check(Thread.currentThread()==owner && error==null && pool.status().endsWith("writeErrors=1"));
+                replies.add(0);
+            });
+            var second=new FlushGroup.Write(2,()->{
+                if (Thread.currentThread()==owner) throw new AssertionError("missing helper");
+                calls.incrementAndGet(1);
+                entered.countDown();
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                while (pool.healthy() && System.nanoTime()-deadline<0) Thread.sleep(1);
+                if (pool.healthy() || closing.isDone()) throw new AssertionError("close missed active write");
+                throw failure;
+            },error->{
+                check(Thread.currentThread()==owner && error==failure);
+                replies.add(1);
+            });
+            var jobs=List.of(first,second);
+            check(pool.run(jobs,claims::incrementAndGet));
+            closing.get(5,TimeUnit.SECONDS);
+            check(replies.equals(List.of(0,1)));
+            check(!pool.run(jobs,claims::incrementAndGet));
+            check(claims.get()==1 && calls.get(0)==1 && calls.get(1)==1);
+        } finally { closer.shutdownNow(); }
+    }
+    // JVM callbacks can throw a checked exception despite the Java interface.
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> void raise(Throwable failure) throws T {
+        throw (T)failure;
+    }
+    private void checkedNotifications(ThreadGroup group,boolean fatal) {
+        var owner=Thread.currentThread();
+        var claims=new AtomicInteger();
+        var counts=new AtomicIntegerArray(4);
+        var replies=new ArrayList<Integer>();
+        var checked=new IOException("checked notification");
+        var severe=new AssertionError("later notification error");
+        try (var pool=new FlushGroup(4,group)) {
+            var jobs=new ArrayList<FlushGroup.Write>();
+            for (int i=0;i<counts.length();i++) {
+                int id=i;
+                jobs.add(new FlushGroup.Write(id,()->counts.incrementAndGet(id),err->{
+                    check(err==null && Thread.currentThread()==owner);
+                    for (int j=0;j<counts.length();j++) check(counts.get(j)==1);
+                    replies.add(id);
+                    if (id==0) raise(checked);
+                    if (id==1 && fatal) throw severe;
+                    if (id==2) throw new IllegalStateException("later notification failure");
+                }));
+            }
+            Throwable thrown=null;
+            try { pool.run(jobs,claims::incrementAndGet); }
+            catch (Throwable failure) { thrown=failure; }
+            check(fatal ? thrown==severe : thrown instanceof CompletionException && thrown.getCause()==checked);
+            check(!pool.healthy() && !pool.run(jobs,claims::incrementAndGet) && claims.get()==1);
+            check(replies.equals(List.of(0,1,2,3)));
+            for (int i=0;i<counts.length();i++) check(counts.get(i)==1);
+        }
+    }
     private void launchFailure(boolean fatal) {
+        launchFailure(fatal,false);
+    }
+    private void launchFailure(boolean fatal,boolean checked) {
         var owner=Thread.currentThread();
         var claims=new AtomicInteger();
         var launches=new AtomicInteger();
@@ -155,6 +233,7 @@ final class FlushGroupTest {
         var failure=new AssertionError("simulated thread launch error");
         try (var pool=new FlushGroup(4,job->{
             if (launches.incrementAndGet()==2) {
+                if (checked) raise(new IOException("checked worker launch"));
                 if (fatal) throw failure;
                 throw new IllegalStateException("simulated thread launch failure");
             }

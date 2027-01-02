@@ -6,7 +6,7 @@ GitHub 空服包只包含服务端和待启用的兼容模块。启动器只准�
 
 本地开发包可选安装器的 `--essentials` 和 `--common` 仅在服主选择后下载指定公开原件，清单见 [public-plugins.lock](public-plugins.lock)。常用插件的其他测试版本见 [test/common-plugins.json](test/common-plugins.json)。AuthMe 的运行库独立存放，两个版本分别见 [5.7.0 清单](runtime-resources/META-INF/soil-profiles/authme-5.7.0.lock)与 [6.1.0 Spigot Legacy 清单](runtime-resources/META-INF/soil-profiles/authme-6.1.0-spigot-legacy.lock)。每一条均列出文件名、摘要和下载地址。
 
-[EssentialsX 2.21.2](https://github.com/EssentialsX/Essentials/releases/tag/2.21.2)、[AuthMe](https://github.com/AuthMe/AuthMeReloaded) 和 [CMILib](https://www.zrips.net/cmilib/) 均由各自上游发行。CMILib 适配器及 EssentialsX 2.20.1 与 2.21.2 的兼容调整仅用于校验过的原件，不改变磁盘文件，不提供上游支持承诺。未打包、下载或测试付费 CMI 本体。
+[EssentialsX 2.21.2](https://github.com/EssentialsX/Essentials/releases/tag/2.21.2)、[AuthMe](https://github.com/AuthMe/AuthMeReloaded) 和 [CMILib](https://www.zrips.net/cmilib/) 均由各自上游发行。CMILib 适配器及 EssentialsX 2.20.1 与 2.21.2 的兼容调整仅用于校验过的原件，不改变磁盘文件，不提供上游支持承诺。[CMI 与 CMIEInjector 隔离测试](CMI.md)使用服主自备原件。公开包、源码包及安装器均不提供或下载这两个插件。
 
 | 输入 | 用途与来源 |
 | --- | --- |

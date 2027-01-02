@@ -16,6 +16,7 @@ import org.bukkit.block.*;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.configuration.serialization.ConfigurationSerialization;
 import net.md_5.bungee.api.chat.BaseComponent;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
@@ -33,8 +34,28 @@ final class GameApi {
     // Forge adds a player to PlayerList before PlayerLoggedInEvent. During Bukkit's
     // PlayerLoginEvent the candidate must not appear as an existing online session.
     private final Set<UUID> pendingLogins=ConcurrentHashMap.newKeySet();
-    void entering(UUID id) { owner();pendingLogins.add(id); }
-    void admitted(UUID id) { owner();pendingLogins.remove(id); }
+    private final Set<UUID> retiring=new HashSet<>();
+    boolean entering(UUID id) {
+        owner();
+        var view=sessions.get(id);
+        if (view==null || view.awaitingJoin || !pendingLogins.add(id)) return false;
+        view.awaitingJoin=true;
+        return true;
+    }
+    void loginEventDone(UUID id) { owner();pendingLogins.remove(id); }
+    Player joining(UUID id) {
+        if (pendingLogins.contains(id)) return null;
+        var player=player(id);
+        if (player!=null) sessions.get(id).awaitingJoin=false;
+        return player;
+    }
+    boolean abortLogin(UUID id) {
+        // Forge can post logout after login checks but before the join callback.
+        var view=sessions.get(id);
+        if (view==null || !view.awaitingJoin) return false;
+        retire(id);
+        return true;
+    }
     private final OfflineDirectory profiles;
     private final Map<String,WorldView> dimensions=new LinkedHashMap<>();
     private volatile Map<String,World> worldIndex=Map.of();
@@ -44,6 +65,7 @@ final class GameApi {
     private final TickRates rates=new TickRates();
     private final Registries registries;
     final PluginHelp help=new PluginHelp();
+    final Menus menus=new Menus(this);
     final ItemAdapter items;
     final BlockAdapter blocks;
     final TagIndex tags;
@@ -94,6 +116,8 @@ final class GameApi {
         // Paper Criteria constants ask the initialized Bukkit server for their definition.
         teams=new TeamViews(this);
         Effects.initialize(host.effectTypes());
+        if (ConfigurationSerialization.getClassByAlias("ItemMeta")==null)
+            ConfigurationSerialization.registerClass(SerializedItemMeta.class,"ItemMeta");
         runtime.commands=new PluginCommands(runtime,server);
         manager=new org.bukkit.plugin.SimplePluginManager(server,runtime.commands);
         manager.paperPluginManager=runtime;
@@ -164,6 +188,8 @@ final class GameApi {
     }
     void clear() {
         stopping();
+        if (ConfigurationSerialization.getClassByAlias("ItemMeta")==SerializedItemMeta.class)
+            ConfigurationSerialization.unregisterClass("ItemMeta");
         for (UUID id:List.copyOf(sessions.keySet())) retire(id);
         if (console!=null) console.clear();
         worldIndex=Map.of();
@@ -212,10 +238,13 @@ final class GameApi {
     }
     Player player(UUID id) {
         if (!host.primary()) return current(id);
+        if (retiring.contains(id)) return null;
         User user=host.user(id);
         if (user==null) return null;
         var view=sessions.get(id);
         if (view==null) {
+            // A later login listener must not recreate a synchronously disconnected candidate.
+            if (pendingLogins.contains(id)) return null;
             profiles.seen(user);
             view=new SenderView(this,user,null);
             sessions.put(id,view);
@@ -232,12 +261,32 @@ final class GameApi {
     }
     void loginSnapshot(Player player,boolean enable) {
         var session=sessions.get(player.getUniqueId());
-        if (session!=null && session.handle==player) session.loginSnapshot(enable);
+        if (session!=null && session.handle==player) {
+            if (enable) menus.retire(player.getUniqueId());
+            session.loginSnapshot(enable);
+        }
+    }
+    void retireAfterQuit(Player player) {
+        var id=player.getUniqueId();
+        var view=sessions.get(id);
+        if (view==null || view.handle!=player) return;
+        try {
+            if (!stopping) view.snapshotQuit();
+        } finally {
+            if (sessions.get(id)==view) retire(id);
+        }
     }
     void retire(UUID id) {
-        pendingLogins.remove(id);
-        var view=sessions.remove(id);
-        if (view!=null) { profiles.left(id);view.clear(); }
+        try { menus.retire(id); }
+        finally {
+            var view=sessions.remove(id);
+            if (view!=null) {
+                // Forge still lists this connection while retirement callbacks run.
+                retiring.add(id);
+                try { menus.left((Player)view.handle);profiles.left(id);view.clear(); }
+                finally { retiring.remove(id); }
+            }
+        }
     }
     List<Player> players() {
         var ids=host.primary() ? host.online().stream() : sessions.keySet().stream();
@@ -288,27 +337,32 @@ final class GameApi {
         return PluginAccess.proxy(type,"SoilEntity{"+view.key()+" "+view.id()+"}",(target,m,a)->{
             owner();
             return switch (m.getName()) {
-                case "getUniqueId" -> view.id();
-                case "getEntityId" -> view.numericId();
-                case "getWorld" -> world(view.position().world());
-                case "getLocation" -> {
-                    Location loc=location(view.position());
-                    if (a.length==0) yield loc;
-                    if (a[0]==null) yield null;
-                    var dest=(Location)a[0];
-                    dest.setWorld(loc.getWorld());dest.setX(loc.getX());dest.setY(loc.getY());dest.setZ(loc.getZ());
-                    dest.setYaw(loc.getYaw());dest.setPitch(loc.getPitch());
-                    yield dest;
-                }
                 case "getShooter" -> view.shooter()==null ? null : current(view.shooter());
-                case "getVelocity" -> new org.bukkit.util.Vector(view.dx(),view.dy(),view.dz());
-                case "getType" -> Arrays.stream(org.bukkit.entity.EntityType.values())
-                        .filter(t->t!=org.bukkit.entity.EntityType.UNKNOWN && t.getKey().toString().equals(view.key()))
-                        .findFirst().orElse(org.bukkit.entity.EntityType.UNKNOWN);
                 case "eject" -> host.eject(view.id());
-                default -> PluginAccess.fallback(target,m,a);
+                default -> entityValue(view,target,m,a);
             };
         });
+    }
+    Object entityValue(EntityInfo view,Object target,Method m,Object[] a) throws Throwable {
+        return switch (m.getName()) {
+            case "getUniqueId" -> view.id();
+            case "getEntityId" -> view.numericId();
+            case "getWorld" -> world(view.position().world());
+            case "getLocation" -> {
+                Location loc=location(view.position());
+                if (a.length==0) yield loc;
+                if (a[0]==null) yield null;
+                var dest=(Location)a[0];
+                dest.setWorld(loc.getWorld());dest.setX(loc.getX());dest.setY(loc.getY());dest.setZ(loc.getZ());
+                dest.setYaw(loc.getYaw());dest.setPitch(loc.getPitch());
+                yield dest;
+            }
+            case "getVelocity" -> new org.bukkit.util.Vector(view.dx(),view.dy(),view.dz());
+            case "getType" -> Arrays.stream(org.bukkit.entity.EntityType.values())
+                    .filter(t->t!=org.bukkit.entity.EntityType.UNKNOWN && t.getKey().toString().equals(view.key()))
+                    .findFirst().orElse(org.bukkit.entity.EntityType.UNKNOWN);
+            default -> PluginAccess.fallback(target,m,a);
+        };
     }
     Location location(Position p) {
         return new Location(Objects.requireNonNull(world(p.world()),p.world()),p.x(),p.y(),p.z(),p.yaw(),p.pitch());
@@ -326,12 +380,17 @@ final class GameApi {
         var block=block(pos);
         return dimensions.get(pos.world()).state(block,previous.state());
     }
+    StackData encode(org.bukkit.inventory.ItemStack item) {
+        if (item==null || item.getAmount()<=0 || item.getType().isAir()) return StackData.EMPTY;
+        if (!item.getType().isItem()) throw new IllegalArgumentException("No item for "+item.getType());
+        return new StackData(item.getType().getKey().toString(),item.getAmount(),items.tag(item));
+    }
     org.bukkit.inventory.ItemStack stack(StackData data) {
         if (data.amount()<=0) return null;
         var type=itemType(data);
         if (type==null) throw new UnsupportedOperationException("No lossless Bukkit item for "+data.key());
         var result=new org.bukkit.inventory.ItemStack(type,data.amount());
-        if (!data.tag().isEmpty()) result.setItemMeta(items.meta(data.tag()));
+        if (!data.tag().isEmpty()) result.setItemMeta(items.meta(type,data.tag()));
         return result;
     }
     private static Material exactMaterial(String name) {
@@ -414,6 +473,7 @@ final class GameApi {
             case "getHelpMap" -> help;
             case "getItemFactory" -> items.factory;
             case "createBlockData" -> blocks.create(a);
+            case "createInventory" -> menus.create(a);
             case "getTag" -> tags.get((String)a[0],(NamespacedKey)a[1],(Class<?>)a[2]);
             case "getTags" -> tags.values((String)a[0],(Class<?>)a[1]);
             case "getPluginCommand" -> runtime.commands.getCommand((String)a[0]) instanceof PluginCommand c ? c : null;
@@ -466,6 +526,11 @@ final class GameApi {
     private Object unsafeCall(Object target,Method m,Object[] a) throws Throwable {
         return switch(m.getName()) {
             case "getDataVersion" -> 3465;
+            case "getMaterial" -> {
+                SerializedItemMeta.checkVersion((int)a[1]);
+                var type=Material.getMaterial((String)a[0]);
+                yield type==null || type.isLegacy() ? null : type;
+            }
             case "getProtocolVersion" -> 763;
             case "isSupportedApiVersion" -> a[0] instanceof String s && s.matches("1\\.(?:1[3-9]|20)");
             case "componentFlattener" -> ComponentFlattener.basic();

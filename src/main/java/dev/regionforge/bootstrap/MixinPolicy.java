@@ -2,6 +2,7 @@ package dev.regionforge.bootstrap;
 
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.extensibility.*;
 import java.util.*;
 import dev.regionforge.core.BootMixins;
@@ -83,6 +84,9 @@ public final class MixinPolicy implements IMixinConfigPlugin {
                                 "wallAir", "wallSuffocates", "wallShape"))
                     target.interfaces.add("dev/regionforge/runtime/ActorTicks$ProtectedMotion");
                 else System.out.println("[RegionForge] Movement hooks incomplete. Keeping entity ticks on the level owner.");
+                if (routed(target, "m_20098_", "()F", 2, "jumpFactor"))
+                    target.interfaces.add("dev/regionforge/runtime/ActorTicks$ProtectedJump");
+                else System.out.println("[RegionForge] Jump factor hooks incomplete. Keeping living ticks on the level owner.");
             }
             case "dev.regionforge.mixin.ActorCollisionMixin" -> {
                 if (routed(target, "computeNext", "()Ljava/lang/Object;", "shape"))
@@ -97,6 +101,10 @@ public final class MixinPolicy implements IMixinConfigPlugin {
                         && routed(target, "m_7023_", travel, "travelType", "travelFluid", "travelFriction"))
                     target.interfaces.add("dev/regionforge/runtime/ActorTicks$ProtectedTravel");
                 else System.out.println("[RegionForge] Living travel hooks incomplete. Keeping entity ticks on the level owner.");
+                if (routed(target, "m_6147_", "()Z", "ladder") && routed(target, "m_6135_", "()V", "jumpEvent")
+                        && routed(target, "m_21297_", "(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", "scaffold"))
+                    target.interfaces.add("dev/regionforge/runtime/ActorTicks$ProtectedClimb");
+                else System.out.println("[RegionForge] Climbing hooks incomplete. Keeping living ticks on the level owner.");
             }
             case "dev.regionforge.mixin.ActorPathMixin" -> {
                 String type = "Lnet/minecraft/world/level/pathfinder/BlockPathTypes;";
@@ -126,11 +134,29 @@ public final class MixinPolicy implements IMixinConfigPlugin {
             if (!method.name.equals(caller) || !method.desc.equals(desc)) continue;
             for (var insn : method.instructions) {
                 if (!(insn instanceof MethodInsnNode call) || !call.owner.equals(target.name)) continue;
-                for (int i = 0; i < hooks.length; i++)
-                    if (call.name.endsWith("regionforge$" + hooks[i])) count[i]++;
+                for (int i = 0; i < hooks.length; i++) {
+                    String name = "regionforge$" + hooks[i];
+                    if (!call.name.equals(name) && !call.name.endsWith("$" + name)) continue;
+                    if (!linked(target, call)) return false;
+                    count[i]++;
+                }
             }
         }
         for (int n : count) if (n != expected) return false;
         return true;
+    }
+
+    // A competing transformation can leave a stale call or a same-suffix
+    // method. Require a concrete handler with the exact invocation contract.
+    private static boolean linked(ClassNode target, MethodInsnNode call) {
+        int opcode = call.getOpcode();
+        if (call.itf || (opcode != Opcodes.INVOKESTATIC && opcode != Opcodes.INVOKEVIRTUAL
+                && opcode != Opcodes.INVOKESPECIAL)) return false;
+        for (var method : target.methods) {
+            if (!method.name.equals(call.name) || !method.desc.equals(call.desc)) continue;
+            return (method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0
+                    && ((method.access & Opcodes.ACC_STATIC) != 0) == (opcode == Opcodes.INVOKESTATIC);
+        }
+        return false;
     }
 }

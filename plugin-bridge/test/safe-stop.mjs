@@ -283,12 +283,36 @@ async function run(folder) {
         await second.leave();
         checks.push('admitted login cancelled wait');
         const final=await start();
+        const held=output.length;
+        await command('soilhello checkSafeStop hold','WITNESS stop worker entered');
+        const waiting=performance.now();
+        await wait(()=>output.includes('WITNESS stop 65 ticks',held)&&performance.now()-waiting>=3100,
+            'held worker survived both quiet thresholds');
+        await safe('status','waiting');
+        check(!output.includes(prefix+'shutdown',final.from),'shutdown during managed async work');
+        await command('soilhello checkSafeStop release','WITNESS stop owner returned');
         await wait(()=>output.includes(prefix+'shutdown',final.from),'timed shutdown',50000);
         const observedMs=Math.floor(performance.now()-final.before);
         await wait(()=>closed,'normal server shutdown',120000);
         const match=/Soil safe stop: shutdown ticks=(\d+) elapsedMs=(\d+)\b/.exec(output.slice(final.from));
         check(match&&Number(match[1])>=60&&Number(match[2])>=3000&&Number(match[2])<45000&&observedMs>=3000,
             'quiet period duration');
+        const handoff=output.slice(held);
+        const heldId=/WITNESS stop worker id=([1-9][0-9]*)\r?$/m.exec(handoff);
+        const status=/Soil safe stop: waiting ticks=(\d+) elapsedMs=(\d+) snapshot=running taskId=([1-9][0-9]*) kind=BUKKIT\r?$/m.exec(handoff);
+        check(heldId && status && heldId[1]===status[3] && Number(status[3])<=2147483647 &&
+            Number.isSafeInteger(Number(status[1])) && Number(status[1])>=65 && Number(status[1])<=Number(match[1]) &&
+            Number(status[2])>=3100 && Number(status[2])<=Number(match[2]),'held worker snapshot');
+        const markers=['WITNESS stop worker id=','WITNESS stop worker entered','WITNESS stop 65 ticks',prefix+'waiting','WITNESS stop worker released',
+            'WITNESS stop owner returned',prefix+'shutdown','WITNESS disable','Soil plugin runtime closed'];
+        let seen=-1;
+        for(const marker of markers){
+            const at=handoff.indexOf(marker);
+            check(at>seen&&at===handoff.lastIndexOf(marker),'order and uniqueness of '+marker);
+            seen=at;
+        }
+        check(Number(match[1])>=65,'owner handoff before shutdown');
+        checks.push('managed worker and one owner return before shutdown');
         timing={ticks:Number(match[1]),elapsedMs:Number(match[2]),observedMs};
     } finally {
         for(const client of clients)client.end('cleanup');
@@ -315,7 +339,7 @@ async function run(folder) {
         'one native stop and one save per accepted start');
     for(const marker of ['WITNESS disable','Soil plugin runtime closed','All dimensions are saved'])
         check(output.includes(marker),'shutdown marker '+marker);
-    check(!/\/(?:ERROR|FATAL)\]|^SEVERE:|^Exception in thread|^Caused by:|^java\..*(Error|Exception):|Plugin async tasks still running after shutdown timeout|slow shutdown|did not accept the stop command/m.test(output),
+    check(!/\/(?:ERROR|FATAL)\]|^SEVERE:|^Exception in thread|^Caused by:|^java\..*(Error|Exception):|IllegalPluginAccessException|Plugin async tasks still running after shutdown timeout|slow shutdown|did not accept the stop command/m.test(output),
         'unexpected server errors');
     checks.push('automatic saves verified','one native shutdown');
     const summary={checks,saves,dispatches:1,...timing,code};

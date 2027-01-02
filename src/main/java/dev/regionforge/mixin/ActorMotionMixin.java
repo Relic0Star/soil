@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
@@ -29,7 +30,7 @@ abstract class ActorMotionMixin {
         var scope = LivePhase.scope();
         if (scope == null || state == Blocks.AIR.defaultBlockState() || scope.stockState(state)) return state.isAir();
         scope.check(((Entity) (Object) this).level());
-        return scope.call(state::isAir);
+        return scope.call(MOTION_AIR, state, state::isAir);
     }
 
     @Redirect(method = "lambda$isInWall$11(Lnet/minecraft/world/phys/AABB;Lnet/minecraft/core/BlockPos;)Z",
@@ -39,7 +40,7 @@ abstract class ActorMotionMixin {
         var scope = LivePhase.scope();
         if (scope == null || scope.stockState(state)) return state.isSuffocating(world, pos);
         scope.check(((Entity) (Object) this).level());
-        return scope.call(() -> state.isSuffocating(world, pos));
+        return scope.call(SUFFOCATION, state, () -> state.isSuffocating(world, pos));
     }
 
     @Redirect(method = "lambda$isInWall$11(Lnet/minecraft/world/phys/AABB;Lnet/minecraft/core/BlockPos;)Z",
@@ -49,7 +50,7 @@ abstract class ActorMotionMixin {
         var scope = LivePhase.scope();
         if (scope == null || scope.stockState(state)) return state.getCollisionShape(world, pos);
         scope.check(((Entity) (Object) this).level());
-        return scope.call(() -> state.getCollisionShape(world, pos));
+        return scope.call(COLLISION_SHAPE, state, () -> state.getCollisionShape(world, pos));
     }
 
     // These are two independent predicates: playing the extinguish sound
@@ -70,7 +71,7 @@ abstract class ActorMotionMixin {
             return;
         }
         scope.check(entity.level());
-        scope.perform(() -> block.updateEntityAfterFallOn(world, entity));
+        scope.perform(LANDING_RESPONSE, () -> block.updateEntityAfterFallOn(world, entity));
     }
 
     @Redirect(method = "m_6041_()F", require = 0, at = @At(value = "INVOKE", target =
@@ -79,7 +80,18 @@ abstract class ActorMotionMixin {
         var scope = LivePhase.scope();
         if (scope == null || scope.stockBlock(block)) return block.getSpeedFactor();
         scope.check(((Entity) (Object) this).level());
-        return scope.call(block::getSpeedFactor);
+        return scope.call(SPEED_FACTOR, block, block::getSpeedFactor);
+    }
+
+    // Keep both vanilla queries and their order, including the support block
+    // lookup even when the first factor will take precedence.
+    @Redirect(method = "m_20098_()F", require = 0, at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/world/level/block/Block;m_49964_()F"))
+    private float regionforge$jumpFactor(Block block) {
+        var scope = LivePhase.scope();
+        if (scope == null || scope.stockBlock(block)) return block.getJumpFactor();
+        scope.check(((Entity) (Object) this).level());
+        return scope.call(JUMP_FACTOR, block, block::getJumpFactor);
     }
 
     // Eye immersion is computed outside the body and current scans. The
@@ -90,7 +102,7 @@ abstract class ActorMotionMixin {
         var scope = LivePhase.scope();
         if (scope == null || state == Fluids.EMPTY.defaultFluidState()) return state.getHeight(world, pos);
         scope.check(((Entity) (Object) this).level());
-        return scope.call(() -> state.getHeight(world, pos));
+        return scope.call(FLUID_HEIGHT, state, () -> state.getHeight(world, pos));
     }
 
     @Redirect(method = "m_20323_()V", require = 0, at = @At(value = "INVOKE", target =

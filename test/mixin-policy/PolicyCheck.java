@@ -20,7 +20,8 @@ public final class PolicyCheck {
 
     private record Site(String caller, String desc, String hook) {}
 
-    private enum Change { INTACT, OMIT, DUPLICATE, FOREIGN_OWNER, WRONG_OVERLOAD, OTHER_METHOD, OTHER_HOOK }
+    private enum Change { INTACT, OMIT, DUPLICATE, FOREIGN_OWNER, WRONG_OVERLOAD, OTHER_METHOD, OTHER_HOOK,
+        MISSING_HANDLER, WRONG_SIGNATURE, WRONG_OPCODE, LOOKALIKE, ABSTRACT_HANDLER, NATIVE_HANDLER, INTERFACE_CALL }
 
     private static MethodNode method(ClassNode target, String name, String desc) {
         for (var candidate : target.methods)
@@ -57,17 +58,23 @@ public final class PolicyCheck {
             String handler = "regionforge$" + site.hook;
             String signature = Objects.requireNonNull(signatures.get(handler), mixin + "." + handler);
             String hook = "redirect$abc000$" + handler;
+            if (edit == Change.LOOKALIKE) hook = "redirect$abc000$other" + handler;
             // Leave the merged handler in place even if the invocation is lost.
-            method(node, hook, signature);
+            var declared = method(node, hook, signature);
+            if (edit == Change.ABSTRACT_HANDLER) declared.access |= Opcodes.ACC_ABSTRACT;
+            if (edit == Change.NATIVE_HANDLER) declared.access |= Opcodes.ACC_NATIVE;
             MethodNode caller = method(node, site.caller, site.desc);
             if (edit == Change.OMIT) continue;
             if (edit == Change.WRONG_OVERLOAD) caller = method(node, site.caller, "(I" + site.desc.substring(1));
             if (edit == Change.OTHER_METHOD) caller = method(node, "otherCaller", site.desc);
             if (edit == Change.OTHER_HOOK) hook += "Other";
+            if (edit == Change.MISSING_HANDLER) hook = "redirect$lost$" + handler;
+            if (edit == Change.WRONG_SIGNATURE) signature = "(I" + signature.substring(1);
             String receiver = edit == Change.FOREIGN_OWNER ? "test/OtherOwner" : owner;
+            boolean isStatic = WALK.equals(owner) ^ (edit == Change.WRONG_OPCODE);
             for (int n = 0; n < (edit == Change.DUPLICATE ? 2 : 1); n++)
-                caller.instructions.add(new MethodInsnNode(WALK.equals(owner) ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
-                        receiver, hook, signature, false));
+                caller.instructions.add(new MethodInsnNode(isStatic ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+                        receiver, hook, signature, edit == Change.INTERFACE_CALL));
         }
         policy.postApply(owner.replace('/', '.'), node, "dev.regionforge.mixin." + mixin, null);
         var expected = change == Change.INTACT ? List.of(KEEP, marker.contains("/") ? marker : MARKER + marker) : List.of(KEEP);
@@ -85,7 +92,7 @@ public final class PolicyCheck {
             check(policy, owner, mixin, marker, signatures, sites, i, change);
             count++;
         }
-        System.out.println("PASS " + mixin + " " + count + " cases");
+        System.out.println("PASS " + mixin + " " + count + " cases " + marker);
     }
 
     public static void main(String[] args) throws IOException {
@@ -115,6 +122,8 @@ public final class PolicyCheck {
                 new Site("m_77607_", adjacent, "adjacentBlock"), new Site("m_77607_", adjacent, "adjacentFluid")));
         var fire = new Site("m_6478_", MOVE, "moveFire");
         var speed = new Site("m_6041_", "()F", "speed");
+        var jump = new Site("m_20098_", "()F", "jumpFactor");
+        suite(policy, ENTITY, "ActorMotionMixin", "Jump", List.of(jump, jump));
         suite(policy, ENTITY, "ActorMotionMixin", "Motion", List.of(
                 new Site("m_6478_", MOVE, "afterFall"), fire, fire, speed, speed,
                 new Site("m_20323_", "()V", "eyeHeight"), new Site("m_20323_", "()V", "eyeType"),
@@ -123,6 +132,10 @@ public final class PolicyCheck {
         suite(policy, "net/minecraft/world/level/BlockCollisions", "ActorCollisionMixin", "Collision",
                 List.of(new Site("computeNext", "()Ljava/lang/Object;", "shape")));
         var fluidCheck = new Site("m_7023_", TRAVEL, "travelCheck");
+        suite(policy, "net/minecraft/world/entity/LivingEntity", "ActorTravelMixin", "Climb", List.of(
+                new Site("m_6147_", "()Z", "ladder"),
+                new Site("m_21297_", "(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", "scaffold"),
+                new Site("m_6135_", "()V", "jumpEvent")));
         suite(policy, "net/minecraft/world/entity/LivingEntity", "ActorTravelMixin", "Travel", List.of(
                 new Site("m_8119_", "()V", "equipment"),
                 new Site("m_6075_", "()V", "livingFire"), new Site("m_6075_", "()V", "livingBreathe"),

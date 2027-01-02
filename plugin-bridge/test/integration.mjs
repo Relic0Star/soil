@@ -11,6 +11,37 @@ import {followTeleports} from '../../test/integration/teleport.mjs';
 import {verifyAudience} from './viewer-proof.mjs';
 import {verifyRegistry,storedItems,verifySealedLoot,verifyEditedContainers} from './registry-proof.mjs';
 import {verifyInteractions} from './interaction-proof.mjs';
+import {exerciseGui,verifyGui} from './gui-proof.mjs';
+import {exerciseNativeChest,verifyNativeChest} from './native-chest-proof.mjs';
+import {exerciseNativeViewers,verifyNativeViewers} from './native-viewers-proof.mjs';
+import {exerciseHopperMove,verifyHopperMove} from './hopper-move-proof.mjs';
+import {exerciseHopperPickup,verifyHopperPickup} from './hopper-pickup-proof.mjs';
+import {exerciseBucket,verifyBucket} from './bucket-proof.mjs';
+import {exerciseEntityUse,verifyEntityUse} from './entity-use-proof.mjs';
+import {exerciseMove,verifyMove} from './move-proof.mjs';
+import {exerciseMenuClose,verifyMenuClose} from './menu-close-proof.mjs';
+import {exerciseSharedMenu,verifySharedMenu} from './shared-menu-proof.mjs';
+import {exerciseSleep,verifySleep} from './sleep-proof.mjs';
+import {exerciseRespawn,verifyRespawn,observeAudienceCommands,verifyAudienceLogin} from './respawn-proof.mjs';
+import {exerciseMenuReentry,verifyMenuReentry} from './menu-reentry-proof.mjs';
+import {exerciseBlockCallbacks,verifyBlockCallbacks} from './block-callback-proof.mjs';
+import {exerciseBreakDrops,verifyBreakDrops} from './break-drops-proof.mjs';
+import {exercisePickup,verifyPickup} from './pickup-proof.mjs';
+import {exerciseForgePickup,verifyForgePickup} from './pickup-forge-proof.mjs';
+import {exerciseDrop,verifyDrop} from './drop-proof.mjs';
+import {exerciseSwap,verifySwap} from './swap-proof.mjs';
+import {exerciseForgeHands,verifyForgeHands} from './forge-hands-proof.mjs';
+import {exerciseHeld,verifyHeld} from './held-proof.mjs';
+import {exerciseHeldForge,verifyHeldForge} from './held-forge-proof.mjs';
+import {exerciseCommandTree,verifyCommandTree} from './command-tree-proof.mjs';
+import {exerciseCommandPermission,verifyCommandPermission} from './command-permission-proof.mjs';
+import {exerciseDimensionCommands,verifyDimensionCommands} from './dimension-command-proof.mjs';
+import {exerciseSlashCommand,verifySlashCommand} from './slash-command-proof.mjs';
+import {exerciseExperience,verifyExperience} from './experience-proof.mjs';
+import {observeCommandRefresh,exerciseCommandRefresh,verifyCommandRefresh} from './command-refresh-proof.mjs';
+import {readEvents,verifyEvents} from './event-proof.mjs';
+import {exerciseBlockChanges,verifyBlockChanges} from './block-change-proof.mjs';
+import {exerciseMenuPreview,verifyMenuPreview} from './menu-preview-proof.mjs';
 import {openTestSave} from '../../test/integration/anvil.mjs';
 
 // Reuse the core test suite's locked client instead of requiring a global install.
@@ -40,7 +71,12 @@ function inventory() {
 const installed=inventory();
 const quiet=Boolean(installed['plugins/soilquietstop-plugin.jar']);
 if (quiet) assert.ok(mode==='forgeperms'&&phase==='normal');
-let quietStop,asyncChunks,viewerTrace;
+let quietStop,asyncChunks,viewerTrace,guiProof,menuCloseProof,sharedMenuProof,reentryProof,blockChangeProof,menuPreview;
+let nativeChestProof,nativeViewersProof;
+let hopperMoveProof,hopperPickupProof,bucketProof,entityUseProof,moveProof;
+let blockCallbackProof,breakDropsProof,pickupProof,forgePickupProof,sleepProof,sessionExitProof,respawnProof,permissionSessionProof;
+let dropProof,swapProof,forgeHandsProof,heldProof,heldForgeProof,commandTreeProof,commandRefreshProof,eventProof;
+let slashCommandProof,experienceProof,commandSourceProof,commandPermissionProof,dimensionCommandProof,cloneCommandProof;
 const display=Boolean(installed['plugins/soilplaceholders-plugin.jar']);
 const displayChecks=[];
 if (display) assert.ok(['group-store','group-restore'].includes(phase),'Use a permission group phase');
@@ -63,7 +99,27 @@ if (paced) {
 }
 // Offline UUID of the fixed, isolated protocol client used by this test.
 const testPlayer='5bdfd81d-9077-31af-9659-2b9583d43cf0';
-const returning=fs.existsSync(file('world/playerdata/'+testPlayer+'.dat'));
+const playerFile=file('world/playerdata/'+testPlayer+'.dat');
+const playerDigest=()=>crypto.createHash('sha256').update(fs.readFileSync(playerFile)).digest('hex');
+const returning=fs.existsSync(playerFile);
+const nativeProbe=mode==='bridge'&&!paced;
+let loadedPlayerSha256;
+if (nativeProbe && ['first','initial','returning','restart'].includes(run))
+    assert.equal(returning,run==='returning'||run==='restart','bridge phase does not match player save');
+// The second pass clears the fixture inventory. Never consume a failed or changed first save.
+if (nativeProbe && returning) {
+    loadedPlayerSha256=playerDigest();
+    const name=run==='restart'?'initial':run==='returning'?'first':null;
+    const receipts=name?['plugin-'+name+'.json']:fs.readdirSync(file('test-results'))
+        .filter(n=>/^plugin-[A-Za-z0-9_-]{1,64}\.json$/.test(n));
+    const matches=receipts.map(n=>JSON.parse(read('test-results/'+n)))
+        .filter(r=>r.mode==='bridge'&&r.returning===false&&r.savedPlayerSha256===loadedPlayerSha256);
+    assert.equal(matches.length,1,'expected one first-pass receipt matching this player save');
+    const first=matches[0];
+    assert.deepEqual([first.mode,first.phase,first.returning,first.code,first.errors,first.bad,first.reason],
+        ['bridge','normal',false,0,[],[],undefined],'need a clean first pass');
+    assert.deepEqual(first.sha256,installed,'different test installation');
+}
 assert.ok(!oldOps||!JSON.parse(oldOps).some(o=>o.name?.toLowerCase()==='soiltester'),'test user must start without op');
 const restore=(name,contents)=>{
     if (contents!==undefined) fs.writeFileSync(file(name),contents);
@@ -121,6 +177,12 @@ async function freshReply(command,expected) {
     await send(command);
     await until(()=>chat.slice(start).some(c=>c.text.includes(expected)),expected);
 }
+function sessionExitEvents(log) {
+    return [...log.matchAll(/^(?:INFO: |\[\d\d:\d\d:\d\d\] \[Server thread\/(?:INFO|ERROR)\] \[SoilCheck\/\]: )(WITNESS session exit (?:armed|replaced)|SOIL_SESSION_EXIT_[^\r\n]+)\r?$/gm)].map(m=>m[1]);
+}
+function commandSourceEvents(log) {
+    return [...log.matchAll(/^\[\d\d:\d\d:\d\d\] \[Server thread\/(?:INFO|ERROR)\] \[SoilCheck\/\]: (SOIL_COMMAND_SOURCE_[^\r\n]+)\r?$/gm)].map(m=>m[1]);
+}
 // Prove recipient selection at the protocol boundary. The final public line
 // is a per-sender ordering barrier, including for messages that were dropped.
 async function checkChatViewers() {
@@ -138,6 +200,7 @@ async function checkChatViewers() {
     mark.push('oversized Bukkit, Paper and private changes stopped before delivery');
     const index=playerChat.length,logStart=serverLog.length;
     const spectator=mc.createClient({host:'127.0.0.1',port,username:'SoilAudience',version:'1.20.1',auth:'offline',hideErrors:true});
+    const first=observeAudienceCommands(spectator);
     let closing=false,ended=false,ready=false;
     const received=[],system=[];
     spectator.on('error',e=>{if(!closing)errors.push(e.message)});
@@ -173,15 +236,32 @@ async function checkChatViewers() {
         assert.doesNotMatch(log,/soil-chat-(?:only-me|bukkit-private|reopen|foreign|no-viewers|render-private)|Private Soil|View-Soil/);
         assert.doesNotMatch(log,/soil-chat-render-(?:failure|null|large)|Incomplete audience/);
         mark.push('two-player Paper audience, renderer and console isolation');
+        verifyAudienceLogin(first);
         mark.push('broken and oversized renderer discarded before delivery, next message arrived');
+        sharedMenuProof=await exerciseSharedMenu({bot,peer:spectator,say,send,until,chat,plain,log:()=>serverLog});
+        sleepProof=await exerciseSleep({peer:spectator,say,send,until,chat,log:()=>serverLog});
+        nativeViewersProof=await exerciseNativeViewers({bot,peer:spectator,say,send,until,plain,log:()=>serverLog});
+        async function samplePermissions(stage,marker) {
+            const start=serverLog.length;
+            say('soilpermprobe '+stage);
+            await until(()=>serverLog.slice(start).includes('SOIL_PERMISSION_'+marker+' owner='),
+                'Forge permissions '+marker,12000,false);
+        }
+        await samplePermissions('keep','KEEP');
+        respawnProof=await exerciseRespawn({peer:spectator,say,send,until,chat,log:()=>serverLog});
+        await samplePermissions('keep','RESPAWN');
+        await send('soilinterop sessionexit');
+        await until(()=>serverLog.slice(logStart).includes('WITNESS session exit armed'),'arm late logout',12000,false);
         // Keep the old private render pending until the same UUID has a new connection.
         await sendLine('soil-chat-held');
         await until(()=>serverLog.slice(logStart).includes('WITNESS holding private renderer'),'hold audience',12000,false);
         closing=true;
         spectator.end('switch connection');
         await until(()=>ended&&serverLog.slice(logStart).includes('WITNESS quit SoilAudience'),'original observer quit',15000,false);
+        await samplePermissions('left','LEFT');
         const retryStart=serverLog.length;
         const next=mc.createClient({host:'127.0.0.1',port,username:'SoilAudience',version:'1.20.1',auth:'offline',hideErrors:true});
+        const rejoined=observeAudienceCommands(next);
         const fresh=[];
         let online=false,stopping=false,gone=false;
         next.on('error',e=>{if(!stopping)errors.push(e.message)});
@@ -192,6 +272,7 @@ async function checkChatViewers() {
         try {
             await until(()=>online&&serverLog.slice(retryStart).includes('WITNESS private renderer resumed'),
                 'replacement connection joined',20000,false);
+            await samplePermissions('check','CHECK');
             await sendLine('soil-chat-resumed');
             await until(()=>[fresh,playerChat].every(lines=>lines.some(p=>p.raw==='soil-chat-resumed'))&&
                 serverLog.slice(retryStart).includes('soil-chat-resumed'),'new chat fence',15000,false);
@@ -201,6 +282,9 @@ async function checkChatViewers() {
         }
         await until(()=>gone&&serverLog.slice(retryStart).includes('WITNESS quit SoilAudience'),
             'replacement observer quit',15000,false);
+        sessionExitProof=sessionExitEvents(serverLog);
+        respawnProof.commands.connections={first,rejoined};
+        commandSourceProof=commandSourceEvents(serverLog);
         const copies=system.concat(chat.slice(systemStart).map(p=>p.text))
             .filter(line=>/soil-chat-|Private Soil|View-Soil|Previous session only|Incomplete audience|Oversized (?:Bukkit|Paper|direct)/.test(line)).length;
         viewerTrace={observer:packets(received),replacement:packets(fresh),systemCopies:copies};
@@ -219,7 +303,6 @@ function chatLine(p) {
 }
 // Only the disposable bridge witness registers the extra item, block and capability.
 // Reuse one datapack across both JVMs to verify reload and persisted tag bindings.
-const nativeProbe=mode==='bridge'&&!paced;
 const tagBefore=returning?'dirt':'stone',tagAfter=returning?'stone':'dirt';
 const tagFolder='world/datapacks/soilcheck/data/soilcheck/tags/blocks';
 const tagFile=tagFolder+'/fixture.json';
@@ -294,12 +377,18 @@ async function main() {
     if (nativeProbe) args.unshift('-Dsoilcheck.clicks=true');
     if (mode==='worldedit'||mode==='extras') args.unshift('-Dworldedit.bukkit.adapter=dev.soil.worldedit.SoilAdapter');
     child=spawn(java,args,{cwd:dir,windowsHide:true,stdio:['pipe','pipe','pipe']});
-    const append=chunk=>{fs.writeSync(logfd,chunk);serverLog+=chunk.toString('utf8')};
+    let logFailed=false;
+    const append=chunk=>{
+        serverLog+=chunk.toString('utf8');
+        if (logFailed) return;
+        try { assert.equal(fs.writeSync(logfd,chunk),chunk.length,'short server log write'); }
+        catch(e) { logFailed=true;errors.push('server log: '+e.message); }
+    };
     child.stdout.on('data',append);
     child.stderr.on('data',append);
     child.stdin.on('error',e=>{if (!leaving) errors.push(e.message)});
     exit=new Promise(resolve=>{
-        child.on('error',e=>{closed=true;errors.push(e.message);resolve()});
+        child.on('error',e=>errors.push(e.message));
         child.once('close',n=>{code=n;closed=true;resolve()});
     });
     await see('Done (',120000);
@@ -327,7 +416,9 @@ async function main() {
     say('soiladmincheck');
     await see('Hello CONSOLE rehearsal online=0');
     await see('WITNESS admin CONSOLE');
+    if (nativeProbe) eventProof={initial:await readEvents({say,until,log:()=>serverLog},true)};
     bot=mc.createClient({host:'127.0.0.1',port,username:'SoilTester',version:'1.20.1',auth:'offline',hideErrors:true});
+    const refreshObserver=nativeProbe && observeCommandRefresh(bot);
     bot.on('error',e=>{if(!leaving)errors.push(e.message)});
     bot.on('end',reason=>{connection=String(reason);if(!leaving)errors.push('disconnected')});
     bot.on('kick_disconnect',p=>{connection=JSON.stringify(p)});
@@ -346,6 +437,11 @@ async function main() {
     await see('WITNESS login SoilTester');
     await message('WITNESS join SoilTester');
     await message('WITNESS adventure SoilTester');
+    if (nativeProbe) commandRefreshProof=await exerciseCommandRefresh({
+        observer:refreshObserver,say,send,chat,until,log:()=>serverLog,read
+    });
+    if (nativeProbe) experienceProof=await exerciseExperience({bot,say,send,until,chat,log:()=>serverLog});
+    if (nativeProbe) commandPermissionProof=await exerciseCommandPermission({bot,say,send,chat,until,log:()=>serverLog});
     await until(()=>chat.some(p=>p.overlay&&p.text.includes('WITNESS actionbar')),'Paper actionbar');
     if (phase==='group-restore') {
         await message('WITNESS alias=false direct=false unresolved=false');
@@ -409,8 +505,36 @@ async function main() {
         }
         await checkTags();
     }
-    say('clear SoilTester');
+    if (!nativeProbe || returning) say('clear SoilTester');
     if (nativeProbe) {
+        say('execute unless data entity SoilTester Inventory[0] run say SOIL_FIXTURE_EMPTY');
+        await until(()=>serverLog.includes('SOIL_FIXTURE_EMPTY'),'expected an empty fixture inventory',5000,false);
+    }
+    let sequence=5;
+    if (nativeProbe) {
+        // The previous save was checked above. Exercise the empty inventory
+        // before installing Forge stacks that cannot round-trip through Bukkit.
+        guiProof=await exerciseGui({bot,say,send,until,chat,plain,log:()=>serverLog});
+        menuCloseProof=await exerciseMenuClose({bot,say,send,until,chat,plain,log:()=>serverLog});
+        reentryProof=await exerciseMenuReentry({bot,say,send,until,chat,plain,log:()=>serverLog});
+        bot.write('held_item_slot',{slotId:0});
+        blockCallbackProof=await exerciseBlockCallbacks({bot,say,until,positions,log:()=>serverLog});
+        nativeChestProof=await exerciseNativeChest({bot,say,send,until,chat,positions,plain,
+            nextSequence:()=>++sequence,log:()=>serverLog});
+        hopperPickupProof=await exerciseHopperPickup({say,send,until,chat,positions,log:()=>serverLog});
+        hopperMoveProof=await exerciseHopperMove({say,send,until,positions,log:()=>serverLog});
+        bucketProof=await exerciseBucket({bot,say,send,chat,until,positions,nextSequence:()=>++sequence,log:()=>serverLog});
+        entityUseProof=await exerciseEntityUse({bot,say,send,chat,until,positions,log:()=>serverLog});
+        breakDropsProof=await exerciseBreakDrops({bot,say,chat,until,positions,nextSequence:()=>++sequence,log:()=>serverLog});
+        pickupProof=await exercisePickup({say,chat,until,positions,testPlayer,log:()=>serverLog});
+        forgePickupProof=await exerciseForgePickup({say,chat,until,positions,log:()=>serverLog});
+        dropProof=await exerciseDrop({bot,say,chat,until,positions,nextSequence:()=>++sequence,log:()=>serverLog});
+        swapProof=await exerciseSwap({bot,say,chat,until,positions,nextSequence:()=>++sequence,log:()=>serverLog});
+        forgeHandsProof=await exerciseForgeHands({bot,say,send,chat,until,positions,nextSequence:()=>++sequence,log:()=>serverLog});
+        heldProof=await exerciseHeld({bot,say,send,chat,until,log:()=>serverLog});
+        heldForgeProof=await exerciseHeldForge({bot,say,send,chat,until,nextSequence:()=>++sequence,log:()=>serverLog});
+        commandTreeProof=await exerciseCommandTree({bot,say,send,chat,until,log:()=>serverLog});
+        dimensionCommandProof=await exerciseDimensionCommands({bot,say,send,chat,until,log:()=>serverLog});
         // Do not issue setblock on an existing chest. Minecraft can clear its
         // contents before deciding that the block state did not change.
         if (!returning) {
@@ -419,8 +543,8 @@ async function main() {
             say('setblock 9 82 3 minecraft:chest{Items:[{Slot:3b,id:"minecraft:brick",Count:2b}]}');
             say('setblock 13 82 3 minecraft:barrel[facing=up]'+sealedTag);
         }
-        say('setblock 11 82 3 minecraft:chest{Items:[{Slot:3b,id:"minecraft:stone",Count:2b}]}');
-        say('execute if data block 5 82 3 Items[{Slot:5b,id:"soilcheck:gear",Count:9b,tag:{probe:51}}] if data block 9 82 3 Items[{Slot:3b,id:"minecraft:brick",Count:2b}] if data block 11 82 3 Items[{Slot:3b,id:"minecraft:stone",Count:2b}] if '+sealedAt('13 82 3',returning?'east':'up')+' run say SOIL_NATIVE_READY');
+        say('setblock 11 82 3 minecraft:chest{Items:[{Slot:3b,id:"minecraft:stone",Count:2b,tag:{soil_probe:811}}]}');
+        say('execute if data block 5 82 3 Items[{Slot:5b,id:"soilcheck:gear",Count:9b,tag:{probe:51}}] if data block 9 82 3 Items[{Slot:3b,id:"minecraft:brick",Count:2b}] if data block 11 82 3 Items[{Slot:3b,id:"minecraft:stone",Count:2b,tag:{soil_probe:811}}] if '+sealedAt('13 82 3',returning?'east':'up')+' run say SOIL_NATIVE_READY');
         await see('SOIL_NATIVE_READY');
         say('item replace entity SoilTester hotbar.8 with soilcheck:gear{probe:42} 7');
     }
@@ -430,6 +554,12 @@ async function main() {
     await see('SOIL_ITEM_SETUP');
     if (nativeProbe) {
         await freshReply('soilinterop native','WITNESS native inventory and block preserved');
+        // Replacing the ordinary chest drops its stack onto the lower menu
+        // fixture. Account for exactly this drop before it can survive a restart.
+        say('execute store result storage soilcheck:proof ordinary int 1 run kill @e[type=item,nbt={Item:{id:"minecraft:stone",Count:2b,tag:{soil_probe:811}}}]');
+        say('execute if data storage soilcheck:proof {ordinary:1} unless entity @e[type=item,nbt={Item:{tag:{soil_probe:811}}}] run say SOIL_ORDINARY_SETTLED');
+        await until(()=>serverLog.includes('SOIL_ORDINARY_SETTLED'),'ordinary chest drop',10000,false);
+        say('data remove storage soilcheck:proof ordinary');
         await nativeStacks('SOIL_NATIVE_SET');
     }
     await send('soilinterop items');
@@ -450,11 +580,12 @@ async function main() {
     }
     say('setblock 7 64 1 minecraft:stone');
     say('setblock 8 64 1 minecraft:stone');
+    const platformStart=positions.length;
     say('tp SoilTester 7.5 64 0.5');
-    await until(()=>positions.some(p=>p.y===64&&p.x===7.5),'plugin test platform');
+    await until(()=>positions.slice(platformStart).some(p=>p.y===64&&p.x===7.5&&p.z===0.5),'plugin test platform');
     await delay(350);
     for(const x of nativeProbe?[5,6,7,8]:[7,8]) {
-        bot.write('block_dig',{status:0,location:{x,y:64,z:1},face:2,sequence:x});
+        bot.write('block_dig',{status:0,location:{x,y:64,z:1},face:2,sequence:nativeProbe?++sequence:x});
         if (nativeProbe) await see('WITNESS click left '+x);
         if (x>=7) await see(x===7?'WITNESS protected STONE':'WITNESS allowed 8');
         await delay(120);
@@ -470,7 +601,7 @@ async function main() {
     say('item replace entity SoilTester weapon.offhand with minecraft:glass 3');
     bot.write('held_item_slot',{slotId:0});
     await delay(350);
-    let sequence=14;
+    sequence=Math.max(sequence,14);
     function useTop(x,z=-1,y=63,hand=0) {
         bot.write('block_place',{hand,location:{x,y,z},direction:1,cursorX:0.5,cursorY:1,cursorZ:0.5,
             insideBlock:false,sequence:++sequence});
@@ -514,6 +645,7 @@ async function main() {
             await delay(250);
         }
         mark.push('SOIL_NATIVE_PLACE');
+        blockChangeProof=await exerciseBlockChanges({bot,say,useTop,nextSequence:()=>++sequence,until,log:()=>serverLog});
         const opened=[],closedWindows=[];
         const onWindow=packet=>opened.push(packet.windowId);
         const onClose=packet=>closedWindows.push(packet.windowId);
@@ -627,10 +759,14 @@ async function main() {
         assert.equal(stats.released,stats.completed);
         asyncChunks=stats;
         mark.push('all temporary chunk tickets released');
-        say('tp SoilTester 7.5 64 0.5');
-        await delay(350);
+        const returningAt=positions.length;
+        say('tp SoilTester 7.5 64 0.5 0 0');
+        await until(()=>positions.slice(returningAt).some(p=>p.flags===0 && p.y===64 && p.x===7.5 && p.z===0.5 &&
+                p.yaw===0 && p.pitch===0),
+            'terrain return arrival',5000,false);
         say('execute as SoilTester at @s if entity @s[x=7.5,y=64,z=0.5,distance=..0.05] run say SOIL_RETURN_PROOF');
         await see('SOIL_RETURN_PROOF',5000);
+        moveProof=await exerciseMove({bot,say,send,until,positions,log:()=>serverLog});
     }
     if (mode==='regional') {
         await see('mod:soilregioncheck/sum');
@@ -650,6 +786,7 @@ async function main() {
         say('regionforge status');
         await see('clockPeak=2');
         await see('clockCommitted=6');
+        menuPreview=await exerciseMenuPreview({bot,chat,send,say,until,plain,log:()=>serverLog});
         say('forceload remove 512 0');
     }
     if (mode==='common'||mode==='luckperms'||mode==='forgeperms') await common();
@@ -662,6 +799,8 @@ async function main() {
             say('fill 9 64 1 9 64 2 minecraft:air');
             const start=chat.length;
             for (const cmd of ['worldedit version','/pos1 9,64,1','/pos2 9,64,2','/set glass']) {
+                if (mode==='worldedit' && cmd==='/set glass')
+                    slashCommandProof=await exerciseSlashCommand({say,send,chat,until,log:()=>serverLog});
                 await send(cmd);
                 await delay(350);
             }
@@ -715,6 +854,7 @@ async function main() {
     leaving=true;
     bot.end('complete');
     await see('WITNESS quit SoilTester');
+    if (nativeProbe) eventProof.final=await readEvents({say,until,log:()=>serverLog},false);
     async function quietCommand(action,expected) {
         const from=serverLog.length;
         say('soilquietstop '+action);
@@ -917,65 +1057,138 @@ async function common() {
     }
 }
 let failure;
+function cleanup(label,operation) {
+    try { operation(); }
+    catch(e) { errors.push(label+': '+e.message); }
+}
 try { await main(); }
 catch(e) { failure=e; }
 finally {
     leaving=true;
-    if (bot && !connection) bot.end('cleanup');
+    if (bot && !connection) cleanup('client close',()=>bot.end('cleanup'));
     if (child && !closed) {
-        say('stop');
-        const kill=setTimeout(()=>{errors.push('shutdown timeout');child.kill()},90000);
+        cleanup('stop',()=>say('stop'));
+        const kill=setTimeout(()=>{errors.push('shutdown timeout');cleanup('terminate',()=>child.kill())},90000);
+        const force=setTimeout(()=>cleanup('force stop test JVM',()=>child.kill('SIGKILL')),110000);
         await exit;
         clearTimeout(kill);
+        clearTimeout(force);
     }
-    fs.closeSync(logfd);
-    restore('server.properties',original);
-    restore(config,oldConfig);
-    restore(aliases,oldAliases);
-    restore('ops.json',oldOps);
-    if (paced) {
+    cleanup('log close',()=>fs.closeSync(logfd));
+    for (const [name,contents] of [['server.properties',original],[config,oldConfig],[aliases,oldAliases],['ops.json',oldOps]])
+        cleanup('restore '+name,()=>restore(name,contents));
+    if (paced) cleanup('restore '+loginConfig,()=>{
         restore(loginConfig,previousLoginConfig);
         assert.deepEqual(fs.existsSync(file(loginConfig))?fs.readFileSync(file(loginConfig)):undefined,previousLoginConfig);
-    }
+    });
 }
-const bad=serverLog.split(/\r?\n/).filter(line=>/Plugin async tasks still running after shutdown timeout|^SEVERE:|^Exception in thread|^Caused by:|\/ERROR\]|^java\..*(Error|Exception):/.test(line));
+const bad=serverLog.split(/\r?\n/).filter(line=>/Plugin async tasks still running after shutdown timeout|^SEVERE:|^Exception in thread|^Caused by:|\/(?:ERROR|FATAL)\]|^java\..*(Error|Exception):/.test(line));
 if (!closed || !serverLog.includes('Soil plugin runtime closed') || !serverLog.includes('All dimensions are saved'))
     errors.push('missing clean shutdown');
 if (display && !serverLog.includes('Soil placeholders unregistered')) errors.push('expansion still registered');
 try { assert.deepEqual(inventory(),installed); } catch { errors.push('test JARs changed during run'); }
-let nativeItems,editedContainers,savedPaper;
-if (!failure && mode==='worldedit' && closed && code===0) {
-    editedContainers=verifyEditedContainers(openTestSave(dir,'world').read('','region',0,0));
-    mark.push('saved WorldEdit gear, glass and unopened loot container');
-}
-if (!failure && asyncChunks && closed && code===0) {
-    const {read,inventorySlots}=openTestSave(dir,'world');
-    if (nativeProbe) {
-        verifySealedLoot(read('','region',0,0),13,82,3);
-        const slots=inventorySlots(testPlayer,[6,7,8,29]);
-        savedPaper=slots.pop();
-        assert.deepEqual(savedPaper,{Slot:29,id:'minecraft:paper',Count:4,tag:{soil_probe:100,CustomModelData:725,
-            HideFlags:9,Unbreakable:0,Damage:0,display:{Name:'{"text":"SoilEdited"}',Lore:[]}}});
-        nativeItems=storedItems(slots);
-        mark.push('saved native slots and capability');
-        verifyRegistry({returning,mark,chat,nativeItems},serverLog);
-        verifyInteractions({mark,clickWindows,chat},serverLog);
+let nativeItems,editedContainers,savedPaper,savedPlayerSha256;
+if (!/WITNESS disable/.test(serverLog)) errors.push('missing plugin disable witness');
+// Keep the first failure and still write a receipt if a post-shutdown verifier fails.
+try {
+    if (!failure && mode==='regional' && closed && code===0) verifyMenuPreview(menuPreview,serverLog,chat);
+    if (!failure && mode==='worldedit' && closed && code===0) {
+        verifySlashCommand(slashCommandProof,serverLog,chat);
+        editedContainers=verifyEditedContainers(openTestSave(dir,'world').read('','region',0,0));
+        mark.push('saved WorldEdit gear, glass and unopened loot container');
     }
-    const chunk=read('','region',40,40);
-    assert.equal(chunk.Status,'minecraft:full');
-    assert.equal(chunk.xPos,40);
-    assert.equal(chunk.zPos,40);
-    assert.ok(chunk.sections.find(s=>s.Y===4).block_states.palette.some(b=>b.Name==='minecraft:emerald_block'));
-    assert.equal(read('','region',53,53),undefined,'no-generate lookup created a region entry');
-    mark.push('stored FULL terrain, absent region entry unchanged');
+    if (!failure && nativeProbe && closed && code===0) assert.ok(asyncChunks,'missing bridge completion evidence');
+    if (!failure && asyncChunks && closed && code===0) {
+        const {read,inventorySlots}=openTestSave(dir,'world');
+        if (nativeProbe) {
+            verifySealedLoot(read('','region',0,0),13,82,3);
+            const slots=inventorySlots(testPlayer,[6,7,8,29]);
+            savedPaper=slots.pop();
+            assert.deepEqual(savedPaper,{Slot:29,id:'minecraft:paper',Count:4,tag:{soil_probe:100,CustomModelData:725,
+                HideFlags:9,Unbreakable:0,Damage:0,display:{Name:'{"text":"SoilEdited"}',Lore:[]}}});
+            nativeItems=storedItems(slots);
+            mark.push('saved native slots and capability');
+            verifyRegistry({returning,mark,chat,nativeItems},serverLog);
+            verifyInteractions({mark,clickWindows,chat},serverLog);
+            verifyGui(guiProof,serverLog);
+            verifyNativeChest(nativeChestProof,serverLog);
+            verifyNativeViewers(nativeViewersProof,serverLog);
+            verifyHopperPickup(hopperPickupProof,serverLog);
+            verifyHopperMove(hopperMoveProof,serverLog);
+            verifyBucket(bucketProof,serverLog);
+            verifyEntityUse(entityUseProof,serverLog);
+            verifyMove(moveProof,serverLog);
+            verifyMenuClose(menuCloseProof,serverLog);
+            verifySharedMenu(sharedMenuProof,serverLog);
+            verifySleep(sleepProof,serverLog);
+            verifyRespawn(respawnProof,serverLog);
+            permissionSessionProof=[...serverLog.matchAll(/^\[\d\d:\d\d:\d\d\] \[Server thread\/INFO\] \[SoilCheck\/\]: (SOIL_PERMISSION_[^\r\n]+)\r?$/gm)].map(m=>m[1]);
+            assert.deepEqual(permissionSessionProof,[
+                'SOIL_PERMISSION_EARLY owner=true listed=true grant=true build=false',
+                'SOIL_PERMISSION_KEEP owner=true exported=true build=true',
+                'SOIL_PERMISSION_HANDOFF owner=true listenerOld=true oldExported=false oldBuild=false freshExported=true freshBuild=true',
+                'SOIL_PERMISSION_RESPAWN owner=true replaced=true shared=true oldExported=false oldBuild=false freshExported=true freshBuild=true',
+                'SOIL_PERMISSION_LEFT owner=true exported=false build=false offlineBuild=false offlineExported=false limit=37 allowed=true blocked=false',
+                'SOIL_PERMISSION_EARLY owner=true listed=true grant=true build=false',
+                'SOIL_PERMISSION_ACTORS owner=true defaultGrant=true defaultDeny=false aliasExported=false aliasBuild=false aliasGrant=false',
+                'SOIL_PERMISSION_PROVIDER owner=true calls=1 allowed=false restored=true',
+                'SOIL_PERMISSION_DRIFT owner=true granted=false restored=true defaultBuild=false',
+                'SOIL_PERMISSION_CHECK owner=true replaced=true oldExported=false oldBuild=false freshExported=true freshBuild=true offlineBuild=true offlineExported=true offlineLimit=37'
+            ]);
+            cloneCommandProof=[...serverLog.matchAll(/\[SoilCheck\/\]: (SOIL_CLONE_COMMAND [^\r\n]+)\r?$/gm)].map(m=>m[1]);
+            assert.deepEqual(cloneCommandProof,['SOIL_CLONE_COMMAND removed=true old=false replacement=false cancelled=true']);
+            assert.deepEqual(sessionExitProof,['WITNESS session exit armed','SOIL_SESSION_EXIT_HIDDEN','WITNESS session exit replaced']);
+            assert.deepEqual(sessionExitEvents(serverLog),sessionExitProof);
+            assert.deepEqual(commandSourceProof,['SOIL_COMMAND_SOURCE_CAPTURED',
+                'SOIL_COMMAND_SOURCE_VERIFIED old=false fresh=true result=0 cancelled=true rewritten=true']);
+            assert.deepEqual(commandSourceEvents(serverLog),commandSourceProof);
+            assert.ok(serverLog.indexOf(commandSourceProof[0])<serverLog.indexOf(sessionExitProof[0]) &&
+                serverLog.indexOf(sessionExitProof[2])<serverLog.indexOf(commandSourceProof[1]));
+            verifyMenuReentry(reentryProof,serverLog);
+            verifyBlockCallbacks(blockCallbackProof,serverLog);
+            verifyBreakDrops(breakDropsProof,serverLog);
+            verifyPickup(pickupProof,serverLog);
+            verifyForgePickup(forgePickupProof,serverLog);
+            verifyDrop(dropProof,serverLog);
+            verifySwap(swapProof,serverLog);
+            verifyForgeHands(forgeHandsProof,serverLog);
+            verifyHeld(heldProof,serverLog);
+            verifyHeldForge(heldForgeProof,serverLog);
+            verifyCommandTree(commandTreeProof,serverLog);
+            verifyCommandRefresh(commandRefreshProof,serverLog);
+            verifyCommandPermission(commandPermissionProof,serverLog);
+            verifyDimensionCommands(dimensionCommandProof,serverLog);
+            verifyExperience(experienceProof,serverLog);
+            verifyEvents(eventProof,serverLog);
+            verifyBlockChanges(blockChangeProof,serverLog);
+            savedPlayerSha256=playerDigest();
+        }
+        const chunk=read('','region',40,40);
+        assert.equal(chunk.Status,'minecraft:full');
+        assert.equal(chunk.xPos,40);
+        assert.equal(chunk.zPos,40);
+        assert.ok(chunk.sections.find(s=>s.Y===4).block_states.palette.some(b=>b.Name==='minecraft:emerald_block'));
+        assert.equal(read('','region',53,53),undefined,'no-generate lookup created a region entry');
+        mark.push('stored FULL terrain, absent region entry unchanged');
+    }
+} catch (e) {
+    if (failure) errors.push('post-shutdown verification: '+e.message);
+    else failure=e;
 }
-const result={mode,phase,pacing,quietStop,asyncChunks,viewerTrace,nativeItems,editedContainers,savedPaper,clickWindows,...(display?{displayChecks}:{}),returning,code,checks:mark.length,mark,status,
-    errors,bad,chat,playerChat,sha256:installed,reason:failure?.message};
+const result={mode,phase,pacing,quietStop,asyncChunks,viewerTrace,nativeItems,editedContainers,savedPaper,loadedPlayerSha256,savedPlayerSha256,clickWindows,
+    guiProof,nativeChestProof,nativeViewersProof,hopperPickupProof,hopperMoveProof,bucketProof,menuCloseProof,sharedMenuProof,
+    reentryProof,blockChangeProof,blockCallbackProof,breakDropsProof,entityUseProof,moveProof,
+    pickupProof,forgePickupProof,sleepProof,sessionExitProof,permissionSessionProof,commandSourceProof,respawnProof,dropProof,swapProof,forgeHandsProof,
+    heldProof,heldForgeProof,commandTreeProof,commandRefreshProof,slashCommandProof,experienceProof,eventProof,menuPreview,
+    commandPermissionProof,dimensionCommandProof,cloneCommandProof,...(display?{displayChecks}:{}),
+    returning,code,checks:mark.length,mark,status,
+    errors,bad,chat,playerChat,sha256:installed,nativeChestEvidence:failure?.nativeChestEvidence,
+    entityUseEvidence:failure?.entityUseEvidence,moveEvidence:failure?.moveEvidence,
+    reason:failure?.message??errors[0]??(code!==0?'server exit '+code:undefined)};
 fs.writeFileSync(file(base+'.json'),JSON.stringify(result,null,2)+'\n');
 if (failure) throw failure;
 assert.equal(code,0);
 assert.deepEqual(errors,[]);
 assert.deepEqual(bad,[]);
-assert.match(serverLog,/WITNESS disable/);
 assert.match(serverLog,/Soil plugin runtime closed/);
 console.log('PASS dedicated Forge',mode,mark.length,'milestones, clean shutdown');

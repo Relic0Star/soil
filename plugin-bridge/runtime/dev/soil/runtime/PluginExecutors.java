@@ -16,15 +16,18 @@ public final class PluginExecutors {
     private final Set<ExecutorService> pools=Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Timer> timers=Collections.newSetFromMap(new WeakHashMap<>());
     private boolean closed;
+    static ExtensionLoader caller() {
+        return WALKER.walk(frames->frames.map(f->f.getDeclaringClass().getClassLoader())
+                .filter(ExtensionLoader.class::isInstance).map(ExtensionLoader.class::cast).findFirst().orElse(null));
+    }
     public static final class OwnedTimer extends Timer {
         public OwnedTimer() { super();register(); }
         public OwnedTimer(boolean daemon) { super(daemon);register(); }
         public OwnedTimer(String name) { super(name);register(); }
         public OwnedTimer(String name,boolean daemon) { super(name,daemon);register(); }
         private void register() {
-            var loader=WALKER.walk(frames->frames.map(f->f.getDeclaringClass().getClassLoader())
-                    .filter(ExtensionLoader.class::isInstance).findFirst());
-            loader.ifPresent(cl->((ExtensionLoader)cl).executors.timer(this));
+            var loader=caller();
+            if (loader!=null) loader.executors.timer(this);
         }
     }
     private synchronized void timer(Timer value) {

@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Mob;
@@ -48,14 +49,14 @@ abstract class ActorPathMixin {
     private static BlockPathTypes regionforge$pathBlock(BlockState state, BlockGetter world, BlockPos pos, Mob mob) {
         var scope = regionforge$pathState(state, world);
         if (scope == null) return state.getBlockPathType(world, pos, mob);
-        return scope.call(() -> state.getBlockPathType(world, pos, mob));
+        return scope.call(PATH_BLOCK, state, () -> state.getBlockPathType(world, pos, mob));
     }
 
     @Redirect(method = "m_77643_", require = 0, at = @At(value = "INVOKE", target =
             "Lnet/minecraft/world/level/block/state/BlockState;m_60795_()Z"))
     private static boolean regionforge$pathAir(BlockState state, BlockGetter world, BlockPos pos) {
         var scope = regionforge$pathState(state, world);
-        return scope == null ? state.isAir() : scope.call(state::isAir);
+        return scope == null ? state.isAir() : scope.call(PATH_BLOCK, state, state::isAir);
     }
 
     @Redirect(method = "m_77643_", require = 0, at = @At(value = "INVOKE", target =
@@ -63,7 +64,7 @@ abstract class ActorPathMixin {
     private static boolean regionforge$pathFindable(BlockState state, BlockGetter world, BlockPos pos, PathComputationType kind) {
         var scope = regionforge$pathState(state, world);
         if (scope == null) return state.isPathfindable(world, pos, kind);
-        return scope.call(() -> state.isPathfindable(world, pos, kind));
+        return scope.call(PATH_BLOCK, state, () -> state.isPathfindable(world, pos, kind));
     }
 
     @Redirect(method = "m_77643_", require = 0, at = @At(value = "INVOKE", target =
@@ -71,7 +72,7 @@ abstract class ActorPathMixin {
     private static BlockPathTypes regionforge$pathFluid(FluidState state, BlockGetter world, BlockPos pos, Mob mob, boolean passable) {
         var scope = regionforge$pathLiquid(state, world);
         if (scope == null) return state.getBlockPathType(world, pos, mob, passable);
-        return scope.call(() -> state.getBlockPathType(world, pos, mob, passable));
+        return scope.call(PATH_FLUID, state, () -> state.getBlockPathType(world, pos, mob, passable));
     }
 
     @Redirect(method = "m_77607_", require = 0, at = @At(value = "INVOKE", target =
@@ -79,7 +80,7 @@ abstract class ActorPathMixin {
     private static BlockPathTypes regionforge$adjacentBlock(BlockState state, BlockGetter world, BlockPos pos, Mob mob, BlockPathTypes type) {
         var scope = regionforge$pathState(state, world);
         if (scope == null) return state.getAdjacentBlockPathType(world, pos, mob, type);
-        return scope.call(() -> state.getAdjacentBlockPathType(world, pos, mob, type));
+        return scope.call(PATH_BLOCK, state, () -> state.getAdjacentBlockPathType(world, pos, mob, type));
     }
 
     @Redirect(method = "m_77607_", require = 0, at = @At(value = "INVOKE", target =
@@ -87,6 +88,6 @@ abstract class ActorPathMixin {
     private static BlockPathTypes regionforge$adjacentFluid(FluidState state, BlockGetter world, BlockPos pos, Mob mob, BlockPathTypes type) {
         var scope = regionforge$pathLiquid(state, world);
         if (scope == null) return state.getAdjacentBlockPathType(world, pos, mob, type);
-        return scope.call(() -> state.getAdjacentBlockPathType(world, pos, mob, type));
+        return scope.call(PATH_FLUID, state, () -> state.getAdjacentBlockPathType(world, pos, mob, type));
     }
 }

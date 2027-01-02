@@ -45,6 +45,11 @@ public final class TickHealth {
         ended = true;
     }
 
+    /** Last complete START-to-END sample, excluding idle time. Zero after a gap. */
+    public long lastWorkNanos() {
+        return count == 0 ? 0 : work[next == 0 ? HISTORY - 1 : next - 1];
+    }
+
     /** No global reset. Multiple operators may measure overlapping intervals. */
     public long mark() { return sequence; }
 

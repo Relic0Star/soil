@@ -34,6 +34,11 @@ public final class TickQueueGuardTest {
         check(!PreparedQueue.supportsTickQueues(new LinkedList<>(), order, nativeCallbacks), "replacement container");
         check(!PreparedQueue.supportsTickQueues(nativeContainers, order, new LinkedList<>()), "replacement callback queue");
         Comparator<Integer> replacement = (left, right) -> { throw new AssertionError("ran comparator"); };
+        check(PreparedQueue.stockHeap(nativeContainers, order) == nativeContainers, "lost stock heap identity");
+        check(PreparedQueue.stockHeap(new ModContainers(order), order) == null, "entered a modded inner heap");
+        check(PreparedQueue.stockHeap(new PriorityQueue<>(replacement), order) == null, "custom inner order");
+        check(PreparedQueue.stockHeap(null, order) == null, "absent inner heap");
+        check(PreparedQueue.stockHeap(new PriorityQueue<Integer>(), null) == null, "null order matched");
         check(!PreparedQueue.supportsTickQueues(new PriorityQueue<>(replacement), order, nativeCallbacks), "custom order");
         check(!PreparedQueue.supportsTickQueues(new PriorityQueue<Integer>(), null, nativeCallbacks), "unknown order");
         check(!PreparedQueue.supportsTickQueues(null, order, nativeCallbacks), "missing containers");

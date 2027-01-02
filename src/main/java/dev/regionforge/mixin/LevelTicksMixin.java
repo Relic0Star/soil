@@ -4,6 +4,7 @@ import dev.regionforge.RegionForge;
 import dev.regionforge.core.PreparedQueue;
 import dev.regionforge.runtime.TickPreparation;
 import dev.regionforge.runtime.ScheduledCallbacks;
+import dev.regionforge.runtime.OperationHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.ticks.*;
 import org.spongepowered.asm.mixin.*;
@@ -35,6 +36,7 @@ abstract class LevelTicksMixin<T> {
         var engine = RegionForge.engine();
         var prepared = engine == null || !regionforge$stockQueues(self)
                 ? null : ScheduledCallbacks.plan(engine, self, f_193205_);
+        if (engine != null) visitor = OperationHooks.scheduled(engine, self, visitor);
         if (prepared == null) {
             m_193272_(visitor);
             return;
@@ -56,8 +58,8 @@ abstract class LevelTicksMixin<T> {
             target = "Lnet/minecraft/world/ticks/LevelTicks;m_193218_(JI)V"))
     private void regionforge$drain(LevelTicks<T> self, long time, int limit) {
         var engine = RegionForge.engine();
-        if (engine == null || !engine.regionsEnabled() || !regionforge$stockQueues(self)
-                || f_193204_.size() < 2) {
+        if (engine == null || !engine.tracksTickQueues() || !regionforge$stockQueues(self)
+                || f_193204_.isEmpty()) {
             m_193218_(time, limit);
             return;
         }

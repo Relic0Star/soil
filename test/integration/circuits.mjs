@@ -1,6 +1,7 @@
 // 84 separate channels per dimension. Verify all three outputs on every frame.
 import assert from 'node:assert/strict';
 import {lab,nums} from './lab.mjs';
+import {readFrozen as readActivity} from './compat-activity.mjs';
 const [root,profile,mode='probe']=process.argv.slice(2);
 assert.ok(['probe','guard','safe'].includes(mode));
 const {session,save,results}=lab(root,profile,mode,'circuits');
@@ -9,6 +10,7 @@ const dims=['overworld','the_nether','the_end'];
 const cells=dims.flatMap(d=>[[-384,-384],[384,-384],[-384,384],[384,384]].map(([x,z])=>({x,z,p:'execute in minecraft:'+d+' '})));
 const ready=cells.map(({x,z,p},i)=>p+'if loaded '+x+' 99 '+z+' run say RF_READY_'+i+'_OK');
 const report=['rfcircuit report','regionforge status','regionforge regions'];
+const activity='regionforge compat activity';
 const read=out=>({...nums(out),proof:out.split(/\r?\n/).find(l=>l.startsWith('RF_CIRCUIT_RESULT '))});
 async function exercise({n,batch,until,delay}){
     if(mode==='safe')await batch('regionforge safe');
@@ -30,7 +32,7 @@ async function exercise({n,batch,until,delay}){
             assert.ok(r.changes>0);
             waves.push(r);
         };
-        await batch('rfcircuit repeaters');
+        await batch([activity+' start','rfcircuit repeaters']);
         await delay(700);
         await wave('on');
         await wave('off');
@@ -51,7 +53,22 @@ async function exercise({n,batch,until,delay}){
     await delay(650);
     const last=read(await batch(report));
     check(last,true);
-    return {waves,last};
+    if(n)return {waves,last};
+    await batch(activity+' stop');
+    const {head,features,operations}=await readActivity(batch);
+    assert.equal(head.dropped,0);
+    assert.ok(features.every(f=>f.unexpected===0&&f.failures===0));
+    const summary=features.find(f=>f.feature==='scheduled');
+    const route=mode==='probe'?'REGION':'OWNER';
+    const subjects=operations.filter(o=>o.feature==='scheduled'&&o.operation==='dispatch-block');
+    // Per channel: three repeater edges, both pulse edges and two delayed lamp turn-offs.
+    for(const [block,edges] of [['repeater',3],['observer',2],['redstone_lamp',2]]){
+        const id='minecraft:'+block;
+        const matching=subjects.filter(o=>o.subject===id&&o.route===route&&(mode!=='guard'||o.reason==='mod-review'));
+        assert.ok(matching.reduce((sum,o)=>sum+o.count,0)>=252*edges,route+' '+id);
+    }
+    if(mode!=='probe')assert.equal(summary.region+summary.handoff,0);
+    return {waves,last,activity:{head,summary,subjects}};
 }
 await session(exercise);
 await session(exercise);

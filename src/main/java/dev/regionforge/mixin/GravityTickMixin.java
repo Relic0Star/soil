@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.ActorTicks;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.BlockPos;
@@ -37,6 +38,6 @@ abstract class GravityTickMixin {
         var scope = LivePhase.scope();
         if (scope == null) return FallingBlockEntity.fall(level, pos, state);
         scope.check(level);
-        return scope.call(() -> FallingBlockEntity.fall(level, pos, state));
+        return scope.call(FALLING_SPAWN, () -> FallingBlockEntity.fall(level, pos, state));
     }
 }

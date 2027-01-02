@@ -5,15 +5,19 @@ import dev.soil.contract.Bridge.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
 
 class BridgeTest implements Host {
     final Thread owner = Thread.currentThread();
@@ -23,20 +27,39 @@ class BridgeTest implements Host {
     final List<String> messages = new CopyOnWriteArrayList<>();
     Set<String> labels = Set.of();
     int age, checks;
+    boolean userOp;
     BridgeTest(Path base) { this.base=base; }
     public boolean primary() { return Thread.currentThread()==owner; }
     public Path root() { return base; }
     public ServerInfo info() { return new ServerInfo("Test", "", 25565, 40, 6, 3, true, false,"survival"); }
-    public List<UUID> online() { return List.of(user); }
+    private User chestGuest;
+    private static final UUID TAB_GUEST=new UUID(0,83);
+    private List<UUID> viewerIds;
+    private int viewerReads;
+    public List<UUID> online() { return chestGuest==null ? List.of(user) : List.of(user,chestGuest.id()); }
     public User user(UUID id) {
+        if (chestGuest!=null && id.equals(chestGuest.id())) return chestGuest;
         if (!id.equals(user)) return null;
-        return new User(id,"SoilTester",false,new Position("minecraft:overworld",0,70,0,0,0),19,0,20,20,"survival","127.0.0.1");
+        return new User(id,"SoilTester",userOp,new Position("minecraft:overworld",0,70,0,0,0),19,0,20,20,"survival","127.0.0.1");
+    }
+    @Override public Abilities abilities(UUID id) {
+        if (!primary()) throw new AssertionError("worker read native flight state");
+        if (!TAB_GUEST.equals(id)) return Host.super.abilities(id);
+        int level=user(id).level();
+        return new Abilities(level>=7,level==7,0.2F,0.1F);
+    }
+    @Override public List<UUID> chestViewers(ClosedChest chest) {
+        menuOwner(chest.player());
+        viewerReads++;
+        return viewerIds==null ? Host.super.chestViewers(chest) : viewerIds;
     }
     private final List<CompletableFuture<Boolean>> delayed=new ArrayList<>();
-    public TeamInfo team(String name,boolean entry) {
-        if (!primary()) throw new AssertionError("off-thread scoreboard");
-        if (!name.equals(entry?"SoilTester":"SoilTeam")) return null;
-        return new TeamInfo("SoilTeam","\"Team\"","\"[Soil]\"","\"!\"","gold",Set.of("SoilTester"));
+    private final TeamTest scoreboard=new TeamTest(this);
+    @Override public TeamInfo team(String key,boolean entry) { return scoreboard.lookup(key,entry); }
+    @Override public List<TeamInfo> teams() { return scoreboard.all(); }
+    @Override public TeamInfo registerTeam(String name) { return scoreboard.register(name); }
+    @Override public TeamInfo changeTeam(TeamInfo expected,TeamEdit edit,String value) {
+        return scoreboard.change(expected,edit,value);
     }
     public CompletableFuture<Boolean> requestChunk(String world,int x,int z,boolean generate) {
         if (x==32) {
@@ -72,6 +95,34 @@ class BridgeTest implements Host {
         if (registry.equals("blocks")) { blockTagReads++;return blockTags; }
         if (registry.equals("items")) return Map.of("soiltest:crop",Set.of("minecraft:apple"));
         return Map.of();
+    }
+    @SuppressWarnings("deprecation")
+    private void kitMetadata() throws Exception {
+        var config=new org.bukkit.configuration.file.YamlConfiguration();
+        config.loadFromString("""
+                sample:
+                  ==: ItemMeta
+                  meta-type: UNSPECIFIC
+                  display-name: '§3Sample'
+                  lore: ['[VIP] kit','{"text":"line"}']
+                  enchants: {THORNS: 5, ARROW_DAMAGE: 3}
+                """);
+        var meta=(org.bukkit.inventory.meta.ItemMeta)config.get("sample");
+        var power=org.bukkit.enchantments.Enchantment.ARROW_DAMAGE;
+        require(meta!=null && "§3Sample".equals(meta.getDisplayName()) &&
+                meta.getLore().equals(List.of("[VIP] kit","line")) &&
+                meta.getEnchantLevel(power)==3 && meta.getEnchants().size()==2,"KIT_YAML_META");
+        var copy=meta.clone();
+        require(copy.removeEnchant(power) && !copy.hasEnchant(power) && meta.hasEnchant(power),
+                "enchantment clone isolation");
+        config.loadFromString(config.saveToString());
+        var back=(org.bukkit.inventory.meta.ItemMeta)config.get("sample");
+        require(meta.getEnchants().equals(back.getEnchants()) && meta.getLore().equals(back.getLore()) &&
+                meta.displayName().equals(back.displayName()),"YAML round trip");
+        require(Bukkit.getUnsafe().getMaterial("STONE",2730)==Material.STONE &&
+                Bukkit.getUnsafe().getMaterial("OAK_PLANKS",3465)==Material.OAK_PLANKS,"versioned material");
+        try { Bukkit.getUnsafe().getMaterial("STONE",3466);throw new AssertionError("future material version"); }
+        catch (IllegalArgumentException expected) { }
     }
     private void tagReload(Bridge bridge) throws Exception {
         var key=Objects.requireNonNull(NamespacedKey.fromString("soiltest:crop"));
@@ -126,6 +177,63 @@ class BridgeTest implements Host {
         if (!primary() || !user.equals(id)) throw new AssertionError("menu owner");
         closedMenus++;
     }
+    record Window(long token,long inventory,String title,List<StackData> slots) {}
+    Window window;
+    private Bridge menuBridge;
+    int menuOpens,menuCloses,menuWrites;
+    Runnable openingMenu,nativeMenuOpened;
+    StackData cursor=StackData.EMPTY;
+    private void menuOwner(UUID id) {
+        if (!primary() || !user.equals(id)) throw new AssertionError("wrong menu owner");
+    }
+    @Override public boolean openMenu(UUID id,long token,long inventory,String title,List<StackData> contents) {
+        menuOwner(id);
+        menuOpens++;
+        var initial=new ArrayList<>(contents);
+        if (window!=null) closeMenu(id,window.token());
+        // Closing a previous chest can edit the detached Bukkit top after the initial snapshot.
+        if (openingMenu!=null) openingMenu.run();
+        window=new Window(token,inventory,title,initial);
+        cursor=StackData.EMPTY;
+        if (nativeMenuOpened!=null) nativeMenuOpened.run();
+        return menuActive(id,token);
+    }
+    @Override public boolean menuActive(UUID id,long token) {
+        menuOwner(id);
+        return window!=null && window.token()==token;
+    }
+    Runnable menuListener;
+    boolean menuDirty;
+    @Override public void refreshMenu(long inventory) {
+        if (menuDirty && window!=null && window.inventory()==inventory) {
+            menuDirty=false;
+            menuBridge.menuChanged(user,window.token(),List.copyOf(window.slots()));
+        }
+    }
+    @Override public void menuItems(UUID id,long token,List<StackData> expected,Map<Integer,StackData> changes,Runnable publish) {
+        if (!menuActive(id,token)) throw new AssertionError("write to a stale menu");
+        for (int slot:changes.keySet()) if (!window.slots().get(slot).equals(expected.get(slot)))
+            throw new AssertionError("Stale menu target "+slot);
+        menuWrites++;
+        changes.forEach(window.slots()::set);
+        publish.run();
+        if (menuListener!=null) menuListener.run();
+    }
+    @Override public void closeMenu(UUID id,long token) {
+        if (!menuActive(id,token)) throw new AssertionError("closing a stale menu");
+        menuCloses++;
+        var closing=window;
+        try { menuBridge.menuClosed(id,token,List.copyOf(closing.slots())); }
+        finally { if (window==closing) window=null; }
+    }
+    @Override public StackData menuCursor(UUID id,long token) {
+        if (!menuActive(id,token)) throw new AssertionError("reading a stale cursor");
+        return cursor;
+    }
+    @Override public void menuCursor(UUID id,long token,StackData value) {
+        if (!menuActive(id,token)) throw new AssertionError("writing a stale cursor");
+        cursor=value;
+    }
     private final Map<Integer,StackData> inventory=new HashMap<>();
     private final Set<Integer> writtenSlots=new TreeSet<>();
     private Set<String> itemKeys=Set.of(),blockKeys=Set.of();
@@ -136,6 +244,12 @@ class BridgeTest implements Host {
     @Override public StackData item(UUID id,int slot) {
         if (!primary() || !user.equals(id)) throw new AssertionError("inventory owner");
         return inventory.getOrDefault(Objects.checkIndex(slot,41),StackData.EMPTY);
+    }
+    private int selectedSlot;
+    @Override public int selected(UUID id) { return selectedSlot; }
+    @Override public void selected(UUID id,int slot) {
+        if (!primary() || !user.equals(id)) throw new AssertionError("selected slot owner");
+        selectedSlot=Objects.checkIndex(slot,9);
     }
     @Override public void items(UUID id,Map<Integer,StackData> changes) {
         if (!primary() || !user.equals(id)) throw new AssertionError("inventory write owner");
@@ -150,7 +264,7 @@ class BridgeTest implements Host {
             require(inventory.equals(before) && writtenSlots.isEmpty(),"inventory transaction rejected before writing");
         }
     }
-    private void mixedInventory(Player player) {
+    private void mixedInventory(GameApi game,Player player) {
         var inv=player.getInventory();
         var custom=new StackData("soiltest:copper_gear",7,"{soil:42}");
         var unknown=new StackData("minecraft:missing_material",2,"");
@@ -207,12 +321,187 @@ class BridgeTest implements Host {
         require(inv.removeItem(request).get(0).getAmount()==3 && writtenSlots.isEmpty(),"ordinary removal excludes offhand");
         require(inv.removeItemAnySlot(request).get(0).getAmount()==1 && writtenSlots.equals(Set.of(40)) &&
                 !inventory.containsKey(40) && inventory.size()==36,"any-slot removal reaches vanilla offhand only");
+        var kit=new StackData("minecraft:stone",70,"{marker:7}");
+        inventory.remove(2);
+        rejectsInventoryWrite(()->PlayerStorage.splitKit(game,player,2,kit));
+        inventory.remove(33);
+        rejectsInventoryWrite(()->PlayerStorage.splitKit(game,player,35,kit));
+        rejectsInventoryWrite(()->PlayerStorage.splitKit(game,player,40,kit));
+        rejectsInventoryWrite(()->PlayerStorage.splitKit(game,player,2,new StackData("minecraft:stone",70,"",true)));
+        PlayerStorage.splitKit(game,player,2,kit);
+        require(writtenSlots.equals(Set.of(2,33)) && inventory.size()==36 && inventory.get(35)==custom &&
+                inventory.get(2).equals(new StackData(kit.key(),64,kit.tag())) &&
+                inventory.get(33).equals(new StackData(kit.key(),6,kit.tag())),"split kit without displacing Forge slots");
         inventory.clear();
         writtenSlots.clear();
     }
-    private static boolean rejectsSession(Runnable action) {
+    static boolean rejectsSession(Runnable action) {
         try { action.run();return false; }
         catch (IllegalStateException expected) { return true; }
+    }
+    private void checkChestViewers(Bridge bridge,Player player,Inventory top) {
+        var guest=new UUID(0,81);
+        var offline=new UUID(0,82);
+        chestGuest=new User(guest,"ChestViewer",false,user(user).position(),19,0,20,20,"survival","127.0.0.1");
+        try {
+            var other=Objects.requireNonNull(Bukkit.getPlayer(guest));
+            // An opening player may not be in the native container's list yet.
+            viewerIds=List.of(guest,offline,guest);
+            var shared=top.getViewers();
+            require(shared.size()==2 && shared.stream().anyMatch(p->p==player) && shared.stream().anyMatch(p->p==other),
+                    "native viewers include the caller and each online co-viewer once");
+            try { shared.clear();throw new AssertionError("mutable native viewer list"); }
+            catch (UnsupportedOperationException expected) { /* immutable snapshot */ }
+            viewerIds=List.of(user,user,offline);
+            require(top.getViewers().equals(List.of(player)) && shared.size()==2 && other.isOnline(),
+                    "leaving the container updates the next lookup without changing the previous snapshot");
+        } finally {
+            viewerIds=null;
+            chestGuest=null;
+            ((PluginRuntime)bridge).api.retire(guest);
+        }
+    }
+    private void chestActions(Bridge bridge,Player player,ClosedChest chest,Runnable nestedClose) {
+        var manager=Bukkit.getPluginManager();
+        int size=chest.items().size(),last=size-1,baseline=closedMenus;
+        var type=InventoryType.valueOf(chest.type().name());
+        var apples=new StackData("minecraft:apple",4,"");
+        var one=new StackData("minecraft:apple",1,"");
+        var carrying=new ClosedChest(user,chest.containerId(),chest.title(),chest.location(),chest.items(),chest.type(),apples);
+        var click=new MenuClick(user,chest.containerId(),last,0,"PICKUP",apples,chest.items().get(last),StackData.EMPTY,false);
+        var drag=new MenuDrag(user,chest.containerId(),true,apples,new StackData("minecraft:apple",2,""),Map.of(1,one,size+1,one));
+        BooleanSupplier open=()->bridge.chestOpening(chest);
+        BooleanSupplier pickup=()->bridge.chestClick(carrying,click);
+        BooleanSupplier spread=()->bridge.chestDrag(carrying,drag);
+        var probe=new org.bukkit.event.Listener() {
+            int calls,later;
+            boolean cancel,close,laterCancelled;
+            Runnable transition;
+            InventoryEvent seen,delivered;
+            InventoryView view;
+            Inventory top;
+            Throwable failure;
+            @EventHandler(priority=EventPriority.LOWEST) public void opening(InventoryOpenEvent event) { observe(event); }
+            @EventHandler(priority=EventPriority.LOWEST) public void clicking(InventoryClickEvent event) { observe(event); }
+            @EventHandler(priority=EventPriority.LOWEST) public void dragging(InventoryDragEvent event) { observe(event); }
+            void high(InventoryEvent event) {
+                later++;
+                delivered=event;
+                laterCancelled=((Cancellable)event).isCancelled();
+            }
+            private void observe(InventoryEvent event) {
+                calls++;
+                seen=event;
+                try {
+                    view=event.getView();
+                    top=event.getInventory();
+                    require(primary() && !event.isAsynchronous() && player.getOpenInventory()==view &&
+                            view.getPlayer()==player && view.getBottomInventory()==player.getInventory() &&
+                            view.getType()==type && top==view.getTopInventory() && top.getType()==type &&
+                            top.getSize()==size && view.getTitle().equals(chest.title()),"native inventory callback view");
+                    if (event instanceof InventoryOpenEvent e) {
+                        require(e.getPlayer()==player && view.getCursor().getType()==Material.AIR,
+                                "opening a native inventory exposes an empty cursor");
+                        if (!cancel && !close) checkChestViewers(bridge,player,top);
+                    } else if (event instanceof InventoryClickEvent e) {
+                        require(e.getWhoClicked()==player && e.getClickedInventory()==top && e.getRawSlot()==last &&
+                                e.getSlot()==last && e.getClick()==ClickType.LEFT && e.getAction()==InventoryAction.SWAP_WITH_CURSOR &&
+                                e.getCurrentItem().getType()==Material.DIAMOND && e.getCurrentItem().getAmount()==7,
+                                "native pickup uses the server's pre-click slot");
+                        var copy=e.getCursor();
+                        require(copy.getType()==Material.APPLE && copy.getAmount()==4,"native cursor before pickup");
+                        copy.setAmount(1);
+                        require(view.getCursor().getAmount()==4 && player.getItemOnCursor().getAmount()==4,
+                                "native cursor reads return detached copies");
+                    } else if (event instanceof InventoryDragEvent e) {
+                        require(e.getWhoClicked()==player && e.getType()==DragType.SINGLE && e.getRawSlots().equals(Set.of(1,size+1)) &&
+                                e.getInventorySlots().equals(Set.of(1,10)) &&
+                                e.getOldCursor().getAmount()==4 && e.getCursor().getAmount()==2 &&
+                                e.getNewItems().get(1).getAmount()==1 && e.getNewItems().get(size+1).getAmount()==1,
+                                "native drag exposes the proposed distribution across both inventories");
+                    }
+                    if (cancel) ((Cancellable)event).setCancelled(true);
+                    if (transition!=null) transition.run();
+                    if (close) {
+                        player.closeInventory();
+                        player.closeInventory();
+                        if (event instanceof InventoryClickEvent)
+                            require(!top.getViewers().contains(player),"closed action never reintroduces the caller");
+                    }
+                    if (close || transition!=null)
+                        require(rejectsSession(view::getBottomInventory) && rejectsSession(()->view.getItem(size)),
+                                "an aborted native view cannot reach the live player inventory");
+                } catch (Throwable t) { failure=t; } // Re-throw outside the dispatcher's exception boundary.
+            }
+            void check(Class<? extends InventoryEvent> expected,BooleanSupplier action,boolean cancel,boolean close) {
+                this.cancel=cancel;
+                this.close=close;
+                int previous=calls,before=closedMenus,reads=viewerReads,previousHigh=later;
+                boolean stale=close || transition!=null;
+                var scenario=chest.title()+" "+expected.getSimpleName()+
+                        (close ? " close" : transition!=null ? " session transition" : cancel ? " cancel" : " allow");
+                boolean allowed=action.getAsBoolean();
+                if (failure!=null) throw new AssertionError(scenario,failure);
+                require(calls==previous+1 && expected.isInstance(seen) && allowed==(!cancel && !stale),
+                        scenario+" dispatch and decision");
+                require(stale ? later==previousHigh :
+                        later==previousHigh+1 && delivered==seen && laterCancelled==cancel,
+                        scenario+" HIGH must see ordinary cancellation but never a retired view");
+                require(rejectsSession(view::getBottomInventory) && rejectsSession(()->top.getItem(last)) &&
+                        rejectsSession(view::close) && rejectsSession(top::getViewers),
+                        "native callback view and top retire immediately");
+                int lookups=expected==InventoryOpenEvent.class && !cancel && !close ? 2 :
+                        close && expected==InventoryClickEvent.class ? 1 : 0;
+                require(viewerReads==reads+lookups,
+                        scenario+" only explicit viewer lookups on live views reach the host");
+                require(closedMenus==before+(close && expected!=InventoryOpenEvent.class ? 1 : 0),
+                        scenario+" only closing an active window reaches the host, exactly once");
+            }
+            void invalidate(Class<? extends InventoryEvent> expected,BooleanSupplier action,Runnable change) {
+                transition=change;
+                try { check(expected,action,false,false); }
+                finally { transition=null; }
+                require(Bukkit.getPlayer(user)==player,"native transaction retired without replacing the player");
+                check(expected,action,false,false);
+            }
+        };
+        require(!bridge.interestedInChestOpen() && !bridge.interestedInChestClick() && !bridge.interestedInChestDrag(),
+                "no native inventory transaction listeners before registration");
+        var plugin=manager.getPlugin("SoilWelcome");
+        manager.registerEvents(probe,plugin);
+        try {
+            for (var event:List.of(InventoryOpenEvent.class,InventoryClickEvent.class,InventoryDragEvent.class))
+                manager.registerEvent(event,probe,EventPriority.HIGH,(l,e)->probe.high((InventoryEvent)e),plugin,false);
+            require(bridge.interestedInChestOpen() && bridge.interestedInChestClick() && bridge.interestedInChestDrag(),
+                    "native inventory transaction listeners are visible immediately");
+            probe.check(InventoryOpenEvent.class,open,true,false);
+            probe.check(InventoryOpenEvent.class,open,false,true);
+            probe.check(InventoryOpenEvent.class,open,false,false);
+            probe.check(InventoryClickEvent.class,pickup,true,false);
+            probe.check(InventoryClickEvent.class,pickup,false,false);
+            probe.check(InventoryDragEvent.class,spread,true,false);
+            probe.check(InventoryDragEvent.class,spread,false,true);
+            probe.check(InventoryDragEvent.class,spread,false,false);
+            probe.check(InventoryClickEvent.class,pickup,false,true);
+            probe.check(InventoryClickEvent.class,pickup,false,false);
+            Runnable changeWorld=()->bridge.changedWorld(user,chest.location().world());
+            probe.invalidate(InventoryOpenEvent.class,open,changeWorld);
+            probe.invalidate(InventoryClickEvent.class,pickup,changeWorld);
+            probe.invalidate(InventoryDragEvent.class,spread,()->bridge.respawn(user));
+            if (nestedClose!=null) probe.invalidate(InventoryDragEvent.class,spread,nestedClose);
+            int previous=probe.calls;
+            InventoryClickEvent.getHandlerList().unregister(probe);
+            require(bridge.interestedInChestOpen() && !bridge.interestedInChestClick() && bridge.interestedInChestDrag() &&
+                    pickup.getAsBoolean() && probe.calls==previous && closedMenus==baseline+2,
+                    "unregistering clicks leaves open and drag listeners active");
+        } finally {
+            org.bukkit.event.HandlerList.unregisterAll(probe);
+            closedMenus=baseline;
+        }
+        int before=probe.calls;
+        require(!bridge.interestedInChestOpen() && !bridge.interestedInChestClick() && !bridge.interestedInChestDrag() &&
+                open.getAsBoolean() && pickup.getAsBoolean() && spread.getAsBoolean() && probe.calls==before &&
+                closedMenus==baseline,"unregistered listeners leave native inventory actions untouched");
     }
     private void chestCloses(Bridge bridge,Player player) throws Exception {
         var manager=Bukkit.getPluginManager();
@@ -239,15 +528,16 @@ class BridgeTest implements Host {
                     int size=chest.items().size();
                     require(primary() && !event.isAsynchronous() && event.getPlayer()==player &&
                             view.getPlayer()==player && bottom==player.getInventory(),"close runs on the owning session");
-                    require(top==view.getTopInventory() && top.getType()==InventoryType.CHEST && top.getSize()==size &&
+                    var type=InventoryType.valueOf(chest.type().name());
+                    require(top==view.getTopInventory() && view.getType()==type && top.getType()==type && top.getSize()==size &&
                             view.getTitle().equals(chest.title()) &&
                             new Location(player.getWorld(),-4,71,8).equals(top.getLocation()),"native chest size, title and location");
                     var copy=view.getItem(size-1);
                     require(copy.getType()==Material.DIAMOND && copy.getAmount()==7,"last chest slot");
                     copy.setAmount(1);
-                    if (size==27) top.getContents()[size-1].setAmount(2);
+                    if (size!=54) top.getContents()[size-1].setAmount(2);
                     else rejectsInventoryWrite(()->top.getItem(0));
-                    require(top.getItem(size-1).getAmount()==7 && !top.isEmpty() && top.firstEmpty()==(size==27 ? 0 : 1),
+                    require(top.getItem(size-1).getAmount()==7 && !top.isEmpty() && top.firstEmpty()==(size==54 ? 1 : 0),
                             "detached item copies and native slot occupancy");
                     rejectsInventoryWrite(()->top.setItem(size-1,null));
                     rejectsInventoryWrite(top::clear);
@@ -263,31 +553,60 @@ class BridgeTest implements Host {
                     bridge.chestClosed(chest);
                 } catch (Throwable t) { failure=t; } // Dispatch isolates listener failures.
             }
+            void verify(int before) {
+                if (failure!=null) throw new AssertionError("chest close callback",failure);
+                require(calls==before+1 && expected==null,"one callback despite recursive close");
+                require(rejectsSession(view::getBottomInventory) && rejectsSession(()->top.getItem(0)),
+                        "view and captured top retire when the callback returns");
+            }
         };
         manager.registerEvents(probe,manager.getPlugin("SoilWelcome"));
         try {
             inventory.put(9,new StackData("minecraft:stone",3,""));
             inventory.put(0,new StackData("minecraft:apple",2,""));
             var pos=new Position("minecraft:overworld",-4,71,8,0,0);
-            for (int size:List.of(27,54)) {
+            record Layout(StorageType type,int size) {}
+            var layouts=List.of(new Layout(StorageType.CHEST,27),new Layout(StorageType.CHEST,54),
+                    new Layout(StorageType.BARREL,27),new Layout(StorageType.HOPPER,5),
+                    new Layout(StorageType.DISPENSER,9),new Layout(StorageType.DROPPER,9));
+            for (var layout:layouts) {
+                int size=layout.size();
+                var type=layout.type();
                 var slots=new ArrayList<>(Collections.nCopies(size,StackData.EMPTY));
                 slots.set(size-1,new StackData("minecraft:diamond",7,""));
                 if (size==54) slots.set(0,new StackData("soiltest:gear",1,""));
-                var chest=new ClosedChest(user,size,"Storage "+size,pos,slots);
+                var chest=switch (type) {
+                    case CHEST -> new ClosedChest(user,size,"Storage "+size,pos,slots);
+                    case BARREL -> new ClosedChest(user,28,"Barrel",pos,slots,true,StackData.EMPTY);
+                    default -> new ClosedChest(user,size,type.name(),pos,slots,type,StackData.EMPTY);
+                };
+                require(chest.type()==type && chest.barrel()==(type==StorageType.BARREL),"native window type "+type);
+                for (int wrong:List.of(0,5,9,27,54)) {
+                    if (layouts.contains(new Layout(type,wrong))) continue;
+                    try {
+                        new ClosedChest(user,size,type.name(),pos,Collections.nCopies(wrong,StackData.EMPTY),type,StackData.EMPTY);
+                        throw new AssertionError(type+" accepted "+wrong+" slots");
+                    } catch (IllegalArgumentException expected) { /* mismatched window size */ }
+                }
+                // A native close can arrive during LOWEST without a Bukkit close request.
+                boolean nested=type==StorageType.CHEST && size==27;
+                chestActions(bridge,player,chest,nested ? ()->{
+                    int before=probe.calls;
+                    probe.expected=chest;
+                    bridge.chestClosed(chest);
+                    probe.verify(before);
+                } : null);
                 int before=probe.calls;
                 probe.expected=chest;
                 bridge.chestClosed(chest);
-                if (probe.failure!=null) throw new AssertionError("chest close callback",probe.failure);
-                require(probe.calls==before+1 && probe.expected==null,"one callback despite recursive close");
-                require(rejectsSession(probe.view::getBottomInventory) && rejectsSession(()->probe.top.getItem(0)),
-                        "view and captured top retire when the callback returns");
+                probe.verify(before);
             }
             var last=new ClosedChest(user,7,"Offline",pos,Collections.nCopies(27,StackData.EMPTY));
             require(CompletableFuture.supplyAsync(()->rejectsSession(()->bridge.chestClosed(last))).get(3,TimeUnit.SECONDS)
-                    && probe.calls==2,"worker cannot dispatch a chest close");
+                    && probe.calls==layouts.size()+1,"worker cannot dispatch a chest close");
             bridge.quit(user);
             bridge.chestClosed(last);
-            require(probe.calls==2,"close cannot recreate a retired session");
+            require(probe.calls==layouts.size()+1,"close cannot recreate a retired session");
             var next=Bukkit.getPlayer(user);
             int before=closedMenus;
             require(next!=null && next!=player && rejectsSession(probe.view::close) &&
@@ -381,10 +700,35 @@ class BridgeTest implements Host {
         var tooLong="x".repeat(65536);
         var invalidForwarded=new java.util.concurrent.atomic.AtomicBoolean();
         var formatGuarded=new java.util.concurrent.atomic.AtomicBoolean();
+        var origin=player.getLocation().clone();
+        var grants=Map.of("soil.test.chat.snapshot.allow",true,"soil.test.chat.snapshot.deny",false);
+        var snapshot=new CompletableFuture<Boolean>();
         manager.registerEvent(org.bukkit.event.player.AsyncPlayerChatEvent.class,listener,priority,(registered,event)->{
             var e=(org.bukkit.event.player.AsyncPlayerChatEvent)event;
             var set=e.getRecipients();
             switch (e.getMessage()) {
+                case "chat-player-snapshot" -> {
+                    try {
+                        var sender=e.getPlayer();
+                        var first=sender.getLocation();
+                        boolean correct=first.equals(origin);
+                        first.add(1,2,3);
+                        var second=sender.getLocation();
+                        var dest=new Location(null,-1,-1,-1,1,1);
+                        var permissions=sender.getEffectivePermissions();
+                        var seen=new HashMap<String,Boolean>();
+                        boolean detached=true,immutable=false;
+                        for (var info:permissions) {
+                            if (info.getAttachment()!=null) detached=false;
+                            if (grants.containsKey(info.getPermission())) seen.put(info.getPermission(),info.getValue());
+                        }
+                        try { permissions.clear(); }
+                        catch (UnsupportedOperationException expected) { immutable=true; }
+                        snapshot.complete(e.isAsynchronous() && !primary() && sender==player && correct &&
+                                first!=second && origin.equals(second) && sender.getLocation(dest)==dest && origin.equals(dest) &&
+                                detached && immutable && grants.equals(seen) && rejectsSession(()->sender.setFlying(true)));
+                    } catch (Throwable failure) { snapshot.completeExceptionally(failure); }
+                }
                 case "solo-predicate" -> set.removeIf(p->p!=e.getPlayer());
                 case "solo-retain" -> set.retainAll(Set.of(e.getPlayer()));
                 case "solo-replace" -> { set.clear();set.add(e.getPlayer()); }
@@ -419,6 +763,61 @@ class BridgeTest implements Host {
             }
         },plugin);
         try {
+            var attachment=player.addAttachment(plugin);
+            try {
+                grants.forEach(attachment::setPermission);
+                var api=((PluginRuntime)bridge).api;
+                try {
+                    var pos=user(user).position();
+                    chestGuest=new User(TAB_GUEST,"TabViewer",false,pos,19,6,20,20,"survival","127.0.0.1");
+                    var stale=Objects.requireNonNull(Bukkit.getPlayer(TAB_GUEST));
+                    api.retire(TAB_GUEST);
+                    var guest=Objects.requireNonNull(Bukkit.getPlayer(TAB_GUEST));
+                    for (int level:List.of(7,8)) {
+                        double health=level==7 ? 13.5 : 6.25;
+                        int food=level==7 ? 3 : 18;
+                        chestGuest=new User(TAB_GUEST,"TabViewer",false,pos,19,level,health,food,"survival","127.0.0.1");
+                        require(guest!=stale && Bukkit.getPlayer(TAB_GUEST)==guest,"publish current tab player");
+                        var scheduled=new CompletableFuture<Boolean>();
+                        Bukkit.getScheduler().runTaskAsynchronously(plugin,()->{
+                            try {
+                                var seen=new HashMap<String,Boolean>();
+                                for (var info:player.getEffectivePermissions()) {
+                                    if (info.getAttachment()!=null) throw new AssertionError("worker received live attachment");
+                                    if (grants.containsKey(info.getPermission())) seen.put(info.getPermission(),info.getValue());
+                                }
+                                scheduled.complete(grants.equals(seen) && rejectsSession(player::getLocation) &&
+                                        rejectsSession(()->player.setFlying(true)) && guest.getLevel()==level &&
+                                        guest.getHealth()==health && guest.getFoodLevel()==food &&
+                                        guest.isFlying()==(level==7) && guest.getAllowFlight() &&
+                                        rejectsSession(guest::getX) && rejectsSession(guest::getLocation) &&
+                                        rejectsSession(()->guest.setHealth(5)) && rejectsSession(()->guest.setFoodLevel(5)) &&
+                                        rejectsSession(()->guest.setAllowFlight(false)) && rejectsSession(()->guest.giveExpLevels(1)) &&
+                                        rejectsSession(stale::getHealth) && rejectsSession(stale::getFoodLevel) &&
+                                        rejectsSession(stale::getLevel) && rejectsSession(stale::isFlying) && rejectsSession(stale::getAllowFlight));
+                            } catch (Throwable failure) { scheduled.completeExceptionally(failure); }
+                        });
+                        cycle(bridge);
+                        require(scheduled.get(3,TimeUnit.SECONDS),"ASYNC_TASK_PERMISSION_SNAPSHOT");
+                    }
+                } finally {
+                    chestGuest=null;
+                    api.retire(TAB_GUEST);
+                }
+                var answer=CompletableFuture.supplyAsync(()->{
+                    var result=bridge.chat(user,"chat-player-snapshot","{\"text\":\"chat-player-snapshot\"}");
+                    if (!rejectsSession(player::getLocation) || !rejectsSession(player::getEffectivePermissions) ||
+                            !rejectsSession(player::getHealth) || !rejectsSession(player::getFoodLevel) ||
+                            !rejectsSession(player::getLevel) || !rejectsSession(player::isFlying) || !rejectsSession(player::getAllowFlight))
+                        throw new AssertionError("ASYNC_CHAT_SNAPSHOT_OUTSIDE_CALLBACK");
+                    return result;
+                }).get(5,TimeUnit.SECONDS);
+                try {
+                    require(snapshot.isDone() && snapshot.join() && !answer.cancelled(),"ASYNC_CHAT_PLAYER_SNAPSHOT");
+                } catch (CompletionException failure) {
+                    throw new AssertionError("ASYNC_CHAT_PLAYER_SNAPSHOT",failure.getCause());
+                }
+            } finally { attachment.remove(); }
             for (String text:List.of("solo-predicate","solo-retain","solo-replace","solo-iterator")) {
                 var answer=chat(bridge,text);
                 var targets=answer.targets();
@@ -453,6 +852,53 @@ class BridgeTest implements Host {
         var next=chat(bridge,"soil-chat-keep");
         require(!next.cancelled() && next.targets()==null,"valid native chat after rejected replacements");
     }
+    private void quitDuringLogin(Bridge bridge,org.bukkit.plugin.Plugin plugin) {
+        var address=java.net.InetAddress.getLoopbackAddress();
+        var node="soil.test.pending";
+        var probe=new org.bukkit.event.Listener() {
+            Player first,waiting;
+            int logins,quits;
+            boolean granted,returned,nestedRejected;
+            @EventHandler public void login(org.bukkit.event.player.PlayerLoginEvent event) {
+                if (++logins==2) {
+                    waiting=event.getPlayer();
+                    nestedRejected=bridge.login(user,address)!=null && logins==2 && !bridge.commandSession(user);
+                    return;
+                }
+                if (logins!=1) return;
+                first=event.getPlayer();
+                first.addAttachment(plugin,node,true);
+                granted=!bridge.commandSession(user) && first.hasPermission(node);
+                bridge.quit(user);
+                event.disallow(org.bukkit.event.player.PlayerLoginEvent.Result.KICK_OTHER,
+                        net.kyori.adventure.text.Component.text("already gone"));
+                returned=true;
+            }
+            @EventHandler public void quit(org.bukkit.event.player.PlayerQuitEvent event) { quits++; }
+        };
+        Bukkit.getPluginManager().registerEvents(probe,plugin);
+        try {
+            require(bridge.login(user,address)==null,"late denial cannot kick a retired connection");
+            require(probe.granted && probe.returned && probe.quits==0,"pending login exits without a synthetic quit");
+            require(!bridge.commandSession(user) && !probe.first.isOnline(),"interrupted login retires its wrapper");
+            require(bridge.login(user,address)==null && bridge.commandSession(user),"second login completed its checks");
+            bridge.quit(user);
+            require(probe.nestedRejected && probe.quits==0 && !probe.waiting.isOnline() && !bridge.commandSession(user),
+                    "pre-join disconnect nestedRejected="+probe.nestedRejected+" quits="+probe.quits);
+            require(bridge.login(user,address)==null && probe.logins==3 && bridge.commandSession(user),"same account can log in again");
+            bridge.joined(user);
+            var next=Bukkit.getPlayer(user);
+            require(next!=null && next!=probe.first && next!=probe.waiting && !next.isPermissionSet(node) && !next.hasPermission(node),
+                    "replacement does not inherit the aborted login's attachment");
+            int before=commandRefreshes;
+            probe.first.updateCommands();
+            require(commandRefreshes==before,"aborted login cannot refresh the new command tree");
+            next.updateCommands();
+            require(commandRefreshes==before+1,"new login can refresh its own command tree");
+            bridge.quit(user);
+            require(probe.quits==1,"only the admitted player emits quit");
+        } finally { org.bukkit.event.HandlerList.unregisterAll(probe); }
+    }
     void cycle(Bridge bridge) throws Exception {
         age++;
         bridge.tick(true);
@@ -473,6 +919,7 @@ class BridgeTest implements Host {
             require(has("WITNESS rolled back") && !labels.contains("soilbroken"),"enable rollback");
             require(labels.containsAll(Set.of("soilhello","shellotest","soilspigot","soiladmincheck")),"labels "+labels);
             tagReload(bridge);
+            kitMetadata();
             var player=Bukkit.getPlayer(user);
             require(player!=null && player==Bukkit.getPlayerExact("SoilTester"),"canonical player");
             require(!Bukkit.spigot().getConfig().getBoolean("settings.bungeecord",true),"direct Spigot connection");
@@ -484,6 +931,7 @@ class BridgeTest implements Host {
             require(team.getName().equals("SoilTeam") && team.hasEntry(player.getName()) &&
                     team.getColor()==ChatColor.GOLD && team.getPrefix().equals("[Soil]") &&
                     team.getSuffix().equals("!") && team.getSize()==1,"team formatting");
+            scoreboard.run(board);
             require(bridge.declaredPermissions().contains("test.declared") && !bridge.declaredPermissions().contains("absent.node"),
                     "only loaded plugin nodes are exported");
             require(!player.hasPermission("test.declared"),"declarations do not grant permissions");
@@ -496,7 +944,9 @@ class BridgeTest implements Host {
             var sender=new Sender(user, messages::add,false);
             var console=new Sender(null,messages::add,true);
             bridge.joined(user);
-            mixedInventory(player);
+            mixedInventory(((PluginRuntime)bridge).api,player);
+            StorageReentryTest.check(this);
+            TransferReentryTest.check(this);
             player.closeInventory();
             require(closedMenus==1,"close the current player's menu on the server thread");
             require(CompletableFuture.supplyAsync(()->{
@@ -627,7 +1077,21 @@ class BridgeTest implements Host {
                 try { player.updateCommands(); return false; }
                 catch (IllegalStateException expected) { return true; }
             }).get(2,TimeUnit.SECONDS) && commandRefreshes==beforeRefresh+1,"worker cannot send command tree");
-            bridge.quit(user);
+            var outgoing=player.getInventory();
+            var retiring=new ItemStack(Material.DIAMOND,6) {
+                Player next;
+                @Override public int getAmount() {
+                    if (next==null) {
+                        bridge.quit(user);
+                        next=Objects.requireNonNull(Bukkit.getPlayer(user));
+                        next.getInventory().setItem(0,new ItemStack(Material.EMERALD,5));
+                    }
+                    return super.getAmount();
+                }
+            };
+            require(rejectsSession(()->outgoing.setItem(0,retiring)) && retiring.next!=null &&
+                    item(user,0).equals(new StackData("minecraft:emerald",5,"")),"old inventory cannot write into a replacement session");
+            retiring.next.getInventory().clear(0);
             player.updateCommands();
             require(commandRefreshes==beforeRefresh+1,"ignore delayed command refresh after quit");
             pendingMove.complete(true);
@@ -648,9 +1112,41 @@ class BridgeTest implements Host {
                     "new login receives its own attachment");
             require(!player.isPermissionSet("soil.test.fresh") && !player.hasPermission("soil.test.fresh"),
                     "retired wrapper cannot see a new login's permission");
+            var manager=Bukkit.getPluginManager();
+            require(op.isEnabled() && !replacement.isOp(),"live attachment owner and non-operator replacement");
+            Runnable checkSubscriptions=()->{
+                // Both wrappers represent the same UUID. Inspect the actual subscriber identities.
+                for (var subscribers:List.of(manager.getDefaultPermSubscriptions(false),
+                        manager.getPermissionSubscriptions("bukkit.broadcast.user"),
+                        manager.getPermissionSubscriptions("soil.test.fresh"))) {
+                    require(subscribers.stream().noneMatch(p->p==player) && subscribers.stream().anyMatch(p->p==replacement),
+                            "only the current login remains subscribed after reconnect");
+                }
+            };
+            checkSubscriptions.run();
+            player.recalculatePermissions();
+            checkSubscriptions.run();
+            require(rejectsSession(()->player.addAttachment(op,"soil.test.stale",true)),
+                    "retired wrapper rejects a new attachment from an enabled plugin");
+            checkSubscriptions.run();
+            require(manager.getPermissionSubscriptions("soil.test.stale").stream().noneMatch(p->p==player || p==replacement) &&
+                    !replacement.hasPermission("soil.test.stale") && replacement.hasPermission("soil.test.fresh"),
+                    "rejected attachment leaves no subscription and preserves the current login's grant");
             granted.remove();
             chestCloses(bridge,replacement);
+            menuBridge=bridge;
+            try {
+                int before=closedMenus;
+                new MenuTest(this,bridge).run();
+                CursorReentryTest.check(this);
+                require(closedMenus==before,"GUI closes target their own token, never an unrelated native menu");
+            } finally {
+                menuBridge=null;
+                inventory.clear();
+                writtenSlots.clear();
+            }
             bridge.quit(user);
+            quitDuringLogin(bridge,op);
             for (int i=0;i<128;i++) world.getChunkAtAsync(32,i).cancel(false);
             require(delayed.size()==128 && world.getChunkAtAsync(32,128).isCompletedExceptionally(),
                     "a cancelled caller cannot exceed the in-flight native chunk limit");

@@ -1,10 +1,13 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
+import java.util.Optional;
 import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -35,7 +38,7 @@ abstract class ActorTravelMixin {
             return;
         }
         scope.check(entity.level());
-        scope.perform(this::m_21315_);
+        scope.perform(EQUIPMENT, this::m_21315_);
     }
 
     // The Forge helper queries the eye fluid's canDrownIn, posts both
@@ -50,7 +53,39 @@ abstract class ActorTravelMixin {
             return;
         }
         scope.check(entity.level());
-        scope.perform(() -> ForgeHooks.onLivingBreathe(entity, consume, refill));
+        scope.perform(BREATHING, () -> ForgeHooks.onLivingBreathe(entity, consume, refill));
+    }
+
+    // Forge can search the entire bounding box, including a mod ladder
+    // next to vanilla air. Preserve its choice of position and iteration order.
+    @Redirect(method = "m_6147_()Z", require = 0, at = @At(value = "INVOKE", target =
+            "Lnet/minecraftforge/common/ForgeHooks;isLivingOnLadder(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;)Ljava/util/Optional;"))
+    private Optional<BlockPos> regionforge$ladder(BlockState state, Level world, BlockPos pos, LivingEntity entity) {
+        var scope = LivePhase.scope();
+        if (scope == null || scope.stockModSet()) return ForgeHooks.isLivingOnLadder(state, world, pos, entity);
+        scope.check(world);
+        return scope.call(CLIMB_CHECK, () -> ForgeHooks.isLivingOnLadder(state, world, pos, entity));
+    }
+
+    @Redirect(method = "m_21297_", require = 0, at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/world/level/block/state/BlockState;isScaffolding(Lnet/minecraft/world/entity/LivingEntity;)Z"))
+    private boolean regionforge$scaffold(BlockState state, LivingEntity entity) {
+        var scope = LivePhase.scope();
+        if (scope == null || scope.stockState(state)) return state.isScaffolding(entity);
+        scope.check(entity.level());
+        return scope.call(SCAFFOLD_CHECK, state, () -> state.isScaffolding(entity));
+    }
+
+    @Redirect(method = "m_6135_()V", require = 0, at = @At(value = "INVOKE", target =
+            "Lnet/minecraftforge/common/ForgeHooks;onLivingJump(Lnet/minecraft/world/entity/LivingEntity;)V"))
+    private void regionforge$jumpEvent(LivingEntity entity) {
+        var scope = LivePhase.scope();
+        if (scope == null || scope.stockModSet()) {
+            ForgeHooks.onLivingJump(entity);
+            return;
+        }
+        scope.check(entity.level());
+        scope.perform(JUMP_EVENT, () -> ForgeHooks.onLivingJump(entity));
     }
 
     @Redirect(method = "m_6075_()V", require = 0, at = @At(value = "INVOKE", target =
@@ -65,7 +100,7 @@ abstract class ActorTravelMixin {
         var scope = LivePhase.scope();
         if (scope == null || fluid == Fluids.EMPTY.defaultFluidState()) return entity.isInFluidType(fluid);
         scope.check(entity.level());
-        return scope.call(() -> entity.isInFluidType(fluid));
+        return scope.call(FLUID_PREDICATE, fluid, () -> entity.isInFluidType(fluid));
     }
 
     @Redirect(method = "m_7023_", require = 0, at = @At(value = "INVOKE", target =
@@ -80,7 +115,7 @@ abstract class ActorTravelMixin {
         var scope = LivePhase.scope();
         if (scope == null) return entity.moveInFluid(fluid, input, gravity);
         scope.check(entity.level());
-        return scope.call(() -> entity.moveInFluid(fluid, input, gravity));
+        return scope.call(FLUID_MOVE, fluid, () -> entity.moveInFluid(fluid, input, gravity));
     }
 
     @Redirect(method = "m_7023_", require = 0, at = @At(value = "INVOKE", target =

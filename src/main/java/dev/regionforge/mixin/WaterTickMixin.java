@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.*;
 import net.minecraft.world.level.*;
@@ -34,7 +35,7 @@ abstract class WaterTickMixin {
         var scope = LivePhase.scope();
         if (scope == null) return;
         scope.check((Level) level);
-        scope.perform(() -> m_6364_(level, pos, block, side, fluid));
+        scope.perform(WATER_SPREAD, () -> m_6364_(level, pos, block, side, fluid));
         ci.cancel();
     }
 
@@ -45,7 +46,7 @@ abstract class WaterTickMixin {
         if (scope == null) level.scheduleTick(pos, type, delay);
         else {
             scope.check(level);
-            scope.perform(() -> level.scheduleTick(pos, type, delay));
+            scope.perform(WATER_SCHEDULE, () -> level.scheduleTick(pos, type, delay));
         }
     }
 
@@ -56,7 +57,7 @@ abstract class WaterTickMixin {
         if (scope == null) level.updateNeighborsAt(pos, block);
         else {
             scope.check(level);
-            scope.perform(() -> level.updateNeighborsAt(pos, block));
+            scope.perform(WATER_NEIGHBORS, () -> level.updateNeighborsAt(pos, block));
         }
     }
 

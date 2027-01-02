@@ -12,6 +12,7 @@ for (const f of ['.regionforge-test-only','eula.txt'])write('workspace/clean/'+f
 const src=fs.readFileSync('test/integration/suite.mjs','utf8'),mod=src.match(/mod='([^']+)'/)[1];
 write('build/'+mod);write('build/regionforgeprobe.jar');
 write('test/integration/suite.mjs',src);
+write('test/integration/forge-matrix.mjs',fs.readFileSync('test/integration/forge-matrix.mjs'));
 write('test/integration/test-policy.mjs',fs.readFileSync('test/integration/test-policy.mjs'));
 write('test/integration/cases.mjs',"export const cases=p=>['a','b','c'].map(id=>({id,fixture:'clean',mode:'baseline',script:'test',args:[p,id],world:'world-'+p+id,file:p+id}));");
 write('test/integration/test.mjs',"import fs from 'node:fs';const [dest,p,id]=process.argv.slice(2);fs.appendFileSync('seen',id);if(id==='b'&&process.env.RF_TEST_STATUS){if(process.env.RF_TEST_STATUS==='oom'){console.error('There is insufficient memory for the Java Runtime Environment to continue.');process.exit(1)}process.exit(Number(process.env.RF_TEST_STATUS)|0)}fs.writeFileSync(dest+'/test-results/'+p+id+'.json','{}');");

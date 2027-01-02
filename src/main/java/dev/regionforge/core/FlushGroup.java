@@ -102,7 +102,7 @@ public final class FlushGroup implements AutoCloseable {
             if (i>0) {
                 if (!fallback) {
                     try { workers.execute(task); continue; }
-                    catch (RuntimeException | Error failure) {
+                    catch (Throwable failure) {
                         // A closing pool can reject the submission. A factory
                         // can also fail before or after a queue insertion.
                         workers.remove(task);
@@ -122,8 +122,12 @@ public final class FlushGroup implements AutoCloseable {
             var error=failures[i];
             if (error instanceof Error severe && fatal==null) fatal=severe;
             try { writes.get(i).complete().accept(error); }
-            catch (RuntimeException ex) { errors.increment(); if (problem==null) problem=ex; }
             catch (Error ex) { errors.increment(); if (fatal==null) fatal=ex; }
+            catch (Throwable ex) {
+                errors.increment();
+                if (problem==null) problem=ex instanceof RuntimeException re ? re
+                        : new CompletionException("Flush notification failed",ex);
+            }
         }
         if (fatal!=null) throw fatal;
         if (problem!=null) throw problem;

@@ -120,6 +120,7 @@ public final class RandomTicks {
             else if (pick.block == Blocks.FARMLAND) scope.recordSoil();
             else scope.recordCrop();
         }
+        OperationHooks.random(level, state);
         state.randomTick(level, pick.pos, level.random);
     }
 

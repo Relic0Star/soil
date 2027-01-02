@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.RegionForge;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.server.level.ServerLevel;
@@ -132,7 +133,7 @@ abstract class ActorEntityMixin implements TrackingWindow.Positioned {
         if (scope.stockState(state) && (!sound || !event || !entity.onGround()
                 || entity.isSilent() || entity.isSwimming() || state.isAir())) return;
         scope.check(entity.level());
-        cir.setReturnValue(scope.call(() -> m_286065_(pos, state, sound, event, motion)));
+        cir.setReturnValue(scope.call(STEP_EFFECT, state, () -> m_286065_(pos, state, sound, event, motion)));
     }
 
     @Inject(method = "m_142467_", at = @At("HEAD"), cancellable = true)
@@ -141,7 +142,7 @@ abstract class ActorEntityMixin implements TrackingWindow.Positioned {
         if (scope == null) return;
         Entity entity = (Entity) (Object) this;
         scope.check(entity.level());
-        scope.perform(() -> entity.setRemoved(reason));
+        scope.perform(ENTITY_REMOVE, () -> entity.setRemoved(reason));
         ci.cancel();
     }
 
@@ -156,7 +157,7 @@ abstract class ActorEntityMixin implements TrackingWindow.Positioned {
             return;
         }
         scope.check(level);
-        scope.perform(() -> state.entityInside(level, pos, entity));
+        scope.perform(ENTITY_INSIDE, () -> state.entityInside(level, pos, entity));
     }
 
     @Redirect(method = "m_6478_", at = @At(value = "INVOKE",
@@ -168,7 +169,7 @@ abstract class ActorEntityMixin implements TrackingWindow.Positioned {
             return;
         }
         scope.check(level);
-        scope.perform(() -> block.stepOn(level, pos, state, entity));
+        scope.perform(STEP_ON, () -> block.stepOn(level, pos, state, entity));
     }
 
     @Redirect(method = "m_7840_", at = @At(value = "INVOKE",
@@ -178,7 +179,7 @@ abstract class ActorEntityMixin implements TrackingWindow.Positioned {
         if (scope == null) block.fallOn(level, state, pos, entity, distance);
         else {
             scope.check(level);
-            scope.perform(() -> block.fallOn(level, state, pos, entity, distance));
+            scope.perform(FALL_ON, () -> block.fallOn(level, state, pos, entity, distance));
         }
     }
 }

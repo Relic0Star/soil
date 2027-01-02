@@ -8,6 +8,18 @@ export function expectedRegistry(returning) {
         nestedGear:9,nonFinite:true,sealedLoot:true,forgePlacement:'minecraft:granite'};
 }
 
+// Compare the two local receipts before discarding player data from the public summary.
+export function verifyPlayerSaves(first,restart) {
+    assert.equal(first?.returning,false,'expected first bridge run');
+    assert.equal(restart?.returning,true,'expected returning bridge run');
+    assert.ok(!Object.hasOwn(first,'loadedPlayerSha256'),'first bridge run loaded an existing player save');
+    const digest=value=>typeof value==='string' && /^[0-9a-f]{64}$/.test(value);
+    assert.ok(digest(first.savedPlayerSha256),'invalid first player save digest');
+    assert.ok(digest(restart.loadedPlayerSha256),'invalid loaded player save digest');
+    assert.ok(digest(restart.savedPlayerSha256),'invalid returning player save digest');
+    assert.ok(first.savedPlayerSha256===restart.loadedPlayerSha256,'restart did not load the first player save');
+}
+
 // Read the stopped Anvil data, never an inventory accessor that fills a loot table.
 export function verifySealedLoot(chunk,x,y,z) {
     const at=chunk.block_entities.filter(b=>b.x===x && b.y===y && b.z===z);

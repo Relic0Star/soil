@@ -1,7 +1,28 @@
 import assert from 'node:assert/strict';
-import {verifyRegistry,expectedRegistry,storedItems,verifySealedLoot,verifyEditedContainers,expectedEdit} from './registry-proof.mjs';
+import {verifyRegistry,verifyPlayerSaves,expectedRegistry,storedItems,verifySealedLoot,verifyEditedContainers,expectedEdit} from './registry-proof.mjs';
 
 let rejected=0;
+{
+    const first={returning:false,savedPlayerSha256:'a'.repeat(64)};
+    const restart={returning:true,loadedPlayerSha256:first.savedPlayerSha256,savedPlayerSha256:'b'.repeat(64)};
+    verifyPlayerSaves(first,restart);
+    verifyPlayerSaves(first,{...restart,savedPlayerSha256:first.savedPlayerSha256});
+    for (const change of [
+        a=>a.returning=true, (a,b)=>b.returning=false,
+        a=>a.loadedPlayerSha256=null, a=>a.loadedPlayerSha256=a.savedPlayerSha256,
+        a=>delete a.savedPlayerSha256, (a,b)=>delete b.loadedPlayerSha256, (a,b)=>delete b.savedPlayerSha256,
+        (a,b)=>b.loadedPlayerSha256=b.savedPlayerSha256,
+        (a,b)=>a.savedPlayerSha256=b.loadedPlayerSha256='A'.repeat(64),
+        (a,b)=>a.savedPlayerSha256=b.loadedPlayerSha256='a'.repeat(63),
+        (a,b)=>b.savedPlayerSha256='g'.repeat(64), (a,b)=>b.savedPlayerSha256='b'.repeat(65),
+        (a,b)=>b.savedPlayerSha256=[b.savedPlayerSha256]
+    ]) {
+        const a={...first},b={...restart};
+        change(a,b);
+        assert.throws(()=>verifyPlayerSaves(a,b),assert.AssertionError);
+        rejected++;
+    }
+}
 for (const returning of [false,true]) {
     const first=returning?'dirt':'stone',last=returning?'stone':'dirt';
     const row={returning,mark:[

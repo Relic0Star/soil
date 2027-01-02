@@ -16,6 +16,14 @@ final class CompatibilityTest {
         var defaults=Settings.parse(blank,8);
         var vanilla=new Compatibility(defaults,base,Map.of());
         var strict=new Compatibility(defaults,installed,Map.of());
+        check(vanilla.inventory().isEmpty(),"base IDs excluded");
+        check(strict.inventory().equals(Map.of("first","unchecked","second","unchecked")),"strict inventory");
+        try { strict.inventory().clear(); throw new AssertionError("mutable inventory"); }
+        catch (UnsupportedOperationException expected) { check(strict.inventory().size()==2,"frozen inventory"); }
+        var many=new ArrayList<>(base);
+        for(int i=0;i<35;i++)many.add("extension"+i);
+        var large=new Compatibility(defaults,many,Map.of());
+        check(large.inventory().keySet().equals(large.blocked(ENTITIES)) && large.inventory().size()==35,"no truncated IDs");
         check(defaults.playerClocks() && defaults.campfireClocks(),"clock defaults");
         check(!Settings.disabled().playerClocks() && !Settings.disabled().campfireClocks(),"fail-closed clock defaults");
         for (var f:values()) {
@@ -49,6 +57,7 @@ final class CompatibilityTest {
         expected.addAll(base);
         var matched=new Compatibility(allow,expected,hashes);
         check(matched.profile().equals("utility"),"profile matching");
+        check(matched.inventory().size()==4 && matched.inventory().values().stream().allMatch("match"::equals),"verified inventory");
         for (var f:values()) check(matched.allows(f)==(f==CAMPFIRES || f==FURNACES),"profile scope "+f);
         for (String bad : List.copyOf(hashes.keySet())) {
             for (int defect=0;defect<4;defect++) {
@@ -62,6 +71,10 @@ final class CompatibilityTest {
                 }
                 var denied=new Compatibility(allow,ids,changed);
                 check(denied.profile().equals("mismatch"),"digest, ID or dependency mismatch");
+                String id=defect==3?"extra":bad;
+                String expectedState=List.of("unreadable","different","missing","extra").get(defect);
+                check(expectedState.equals(denied.inventory().get(id)),"binary review reason "+defect);
+                check(!denied.inventory().toString().contains(hashes.get(bad)),"no raw fingerprints");
                 for (var f:values()) check(!denied.allows(f),"mismatched pack bypassed a guard");
             }
         }

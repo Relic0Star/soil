@@ -26,10 +26,15 @@ public final class EngineTest {
         queues();
         workerSafety();
         decoders();
+        failedDispatch();
+        firstWorkerRace();
+        assertions += DecodeAdmissionTest.run();
         assertions += new MailboxTest().run();
         assertions += new CallbackIsolationTest().run();
         assertions += new ConcurrencyTest().run();
         assertions += new ReadLeaseTest().run();
+        assertions += new HandoffTraceTest().run();
+        assertions += new OperationAuditTest().run();
         assertions += new SpawnGridTest().run();
         assertions += new DispatchTunerTest().run();
         assertions += new WalkSectionTest().run();
@@ -38,12 +43,15 @@ public final class EngineTest {
         assertions += new CoordinatorTest().run();
         assertions += new MailboxLifecycleTest().run();
         assertions += new ClockDrainTest().run();
+        assertions += ClockLaunchTest.run();
+        assertions += new ClockBudgetTest().run();
         assertions += new WorkerScopeTest().run();
         assertions += new LoginPacerTest().run();
         assertions += new ChunkWarmupTest().run();
         assertions += new ArrivalHoldsTest().run();
         assertions += new FlushGroupTest().run();
         assertions += new SavePacerTest().run();
+        assertions += SaveTimingsTest.run();
         assertions += new SectionEncodingTest().run();
         assertions += new BootMixinsTest().run();
         assertions += new TickQueueGuardTest().run();
@@ -216,10 +224,21 @@ public final class EngineTest {
             } else if(op==2)check(Arrays.equals(expected.toArray(),pending.toArray()),"inspection changed order");
             var restored=pending.release();
             check(restored==pending.release(),"non-idempotent release");
+            check(pending.changed()==(consumed>0 || op==0 || op==1),"incorrect queue change after restoration");
             while(!expected.isEmpty())check(restored.remove()==expected.remove(),"equal order after release");
             check(restored.isEmpty()&&original.size()==4,"wrong pending count");
         }
         var source = new PriorityQueue<>(List.of(7,3,5));
+        var edited = new PreparedQueue<>(source);
+        edited.prepare(v->true);
+        expect(NullPointerException.class, () -> edited.offer(null));
+        check(!edited.changed(),"rejected insertion dirtied an unchanged heap");
+        var it = edited.iterator();
+        it.next();
+        it.remove();
+        edited.add(11);
+        check(edited.changed() && edited.size()==source.size(),"equal-size replacement lost");
+        check(edited.offer(13) && edited.release().containsAll(List.of(11,13)),"later offer skipped");
         var failed = new PreparedQueue<>(source);
         expect(IllegalStateException.class, () -> failed.prepare(v->{if(v==5)throw new IllegalStateException();return true;}));
         check(source.remove()==3&&source.remove()==5&&source.remove()==7,"failed worker mutated original");
@@ -233,6 +252,8 @@ public final class EngineTest {
             var barrier=new CyclicBarrier(4);
             var array=new AtomicIntegerArray(4096);
             var items=IntStream.range(0,4096).boxed().toList();
+            pool.run(List.of(0),i->{});
+            check(pool.stats().peak()==1,"peak must measure actual overlap, not pool width");
             pool.run(items,i->{
                 if(i<4){
                     try {barrier.await(5,TimeUnit.SECONDS);} catch(Exception e){throw new RuntimeException(e);}
@@ -246,11 +267,16 @@ public final class EngineTest {
             pool.run(List.of(1,2,3,4),a->pool.run(List.of(1,2,3),b->count.incrementAndGet()));
             check(count.get()==12,"nested submit must run inline");
             count.set(0);
+            var before=pool.stats();
             expect(IllegalStateException.class, ()->pool.run(items,i->{
                 count.incrementAndGet();
                 if(i==150)throw new IllegalStateException("intentional");
             }));
             check(count.get()==items.size(),"failed batch did not join all jobs");
+            var after=pool.stats();
+            check(after.peak()==4 && after.tasks()-before.tasks()==items.size()
+                    && after.batches()==before.batches()+1 && after.failures()==before.failures()+1,
+                    "saturated peak lost task or failure accounting");
             var active=new CountDownLatch(1);
             var release=new CountDownLatch(1);
             var left=new AtomicBoolean();
@@ -292,25 +318,74 @@ public final class EngineTest {
         pool.close();
         check(pool.stats().threads()==0,"workers leaked");
         expect(RejectedExecutionException.class,()->pool.run(List.of(1),i->{}));
-        try (var gated = new BarrierPool("RF-Gated", 1, Thread.currentThread().getThreadGroup())) {
-            var callers = Executors.newFixedThreadPool(9);
+        var gated = new BarrierPool("RF-Gated", 1, Thread.currentThread().getThreadGroup());
+        var callers = Executors.newFixedThreadPool(9, task -> {
+            var thread = new Thread(task, "RF-Gated-caller");
+            thread.setDaemon(true);
+            return thread;
+        });
+        var release = new CountDownLatch(1);
+        var finishInline = new CountDownLatch(1);
+        try {
+            var worker = new AtomicReference<Thread>();
+            gated.run(List.of(0),i->worker.set(Thread.currentThread()));
+            gated.run(List.of(1,2),i->check(gated.stats().tasks()==i,"completed job not visible during batch"));
             var started = new CountDownLatch(9);
-            var release = new CountDownLatch(1);
-            var completed = new AtomicInteger();
+            var inline = new CountDownLatch(4);
+            var finished = new CountDownLatch(5);
+            var completed = new AtomicIntegerArray(9);
             var futures = new ArrayList<Future<?>>();
-            try {
-                for (int i = 0; i < 9; i++) futures.add(callers.submit(() -> {
+            for (int i = 0; i < 9; i++) {
+                int id = i;
+                var admitted = new CountDownLatch(1);
+                futures.add(callers.submit(() -> {
+                    var submitter = Thread.currentThread();
                     var gate = new CountDownLatch(1);
-                    gated.run(List.of(1), v -> { await(gate); completed.incrementAndGet(); }, () -> {
+                    gated.run(List.of(id), v -> {
+                        if (v == 0) admitted.countDown();
+                        await(gate);
+                        if (Thread.currentThread() != (v < 5 ? worker.get() : submitter))
+                            throw new AssertionError("Wrong gated lane thread for job " + v);
+                        if (v >= 5) { inline.countDown(); await(finishInline); }
+                        completed.incrementAndGet(v);
+                    }, () -> {
+                        if (id != 0) admitted.countDown();
                         started.countDown();
                         try { await(release); } finally { gate.countDown(); }
                     });
+                    finished.countDown();
                 }));
-                try { check(started.await(3, TimeUnit.SECONDS), "A rejected lane ran before its own gate opened"); }
-                finally { release.countDown(); }
-                for (var future : futures) future.get(5, TimeUnit.SECONDS);
-                check(completed.get() == 9, "Busy pool failed to join all gated lanes");
-            } finally { callers.shutdownNow(); }
+                // Occupy the worker first, then fill its four queue slots before forcing overflow.
+                if (id < 5) await(admitted);
+            }
+            check(started.await(3, TimeUnit.SECONDS), "A rejected lane ran before its own gate opened");
+            release.countDown();
+            await(inline);
+            await(finished);
+            var closing = new CountDownLatch(2);
+            var returned = new CountDownLatch(1);
+            var closers = new ArrayList<Future<Boolean>>();
+            for (boolean interrupt : new boolean[]{true,false}) closers.add(callers.submit(() -> {
+                closing.countDown();
+                await(closing);
+                if (interrupt) Thread.currentThread().interrupt();
+                try { gated.close(); }
+                finally { returned.countDown(); }
+                return Thread.currentThread().isInterrupted() == interrupt;
+            }));
+            await(closing);
+            CoordinatorTest.awaitClosing(gated);
+            check(!returned.await(250, TimeUnit.MILLISECONDS), "BarrierPool.close returned before inline overflow was released");
+            finishInline.countDown();
+            for (var closer : closers) check(closer.get(5, TimeUnit.SECONDS), "close changed caller interrupt status");
+            for (var future : futures) future.get(5, TimeUnit.SECONDS);
+            for (int i = 0; i < 9; i++) check(completed.get(i) == 1, "Busy pool lost or replayed gated job " + i);
+            check(gated.stats().threads() == 0, "Gated worker survived close");
+        } finally {
+            release.countDown();
+            finishInline.countDown();
+            try { callers.submit(gated::close).get(5, TimeUnit.SECONDS); }
+            finally { callers.shutdownNow(); }
         }
         System.out.println("PASS lifecycle, backpressure, overlap, nested jobs, interruption and exception barriers");
     }
@@ -360,6 +435,136 @@ public final class EngineTest {
         }
         System.out.println("PASS concurrent decoding, saturation, callback isolation, failure and shutdown");
     }
+    private static void failedDispatch() throws Exception {
+        var owner = Thread.currentThread();
+        var group = owner.getThreadGroup();
+        var hook = new InheritableThreadLocal<RuntimeException>() {
+            @Override protected RuntimeException childValue(RuntimeException failure) { throw failure; }
+        };
+        for (var failure : List.of(new IllegalStateException("factory"), new RejectedExecutionException("factory"))) {
+            var calls = new AtomicInteger();
+            var opened = new AtomicBoolean();
+            try (var barrier = new BarrierPool("RF-Launch", 1, group);
+                 var decoder = new DecodePool(1, group, Runnable::run)) {
+                hook.set(failure);
+                try {
+                    try {
+                        barrier.run(List.of(1, 2), i -> {
+                            if (barrier.inWorker() && opened.get() && Thread.currentThread() == owner) calls.incrementAndGet();
+                        }, () -> opened.set(true));
+                        throw new AssertionError("Lost barrier launch failure");
+                    } catch (RuntimeException expected) {
+                        check(expected == failure && calls.get() == 2 && barrier.stats().failures() == 1,
+                                "Recover the first job after the coordinator and propagate its launch failure");
+                    }
+                    var result = decoder.submit(Thread::currentThread, t -> { throw new AssertionError("inline preparation"); });
+                    check(result.isDone() && result.join() == owner, "Failed launch must close the caller's buffer inline");
+                } finally { hook.remove(); }
+                check(decoder.submit(Thread::currentThread).get(5, TimeUnit.SECONDS) != owner, "Retry lost a decoder");
+                barrier.run(List.of(3), i -> calls.incrementAndGet());
+                check(calls.get() == 3 && barrier.stats().tasks() == 3, "A recovered lane was replayed");
+            }
+        }
+        var waiting = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = new DecodePool(1, group, notify -> {
+            waiting.countDown();
+            await(release);
+            throw new IllegalStateException("delivery");
+        })) {
+            var first = pool.submit(Thread::currentThread);
+            try {
+                check(waiting.await(5, TimeUnit.SECONDS), "No publication attempt");
+                var reply = first.thenApply(reader -> {
+                    if (Thread.currentThread() == reader) throw new AssertionError("Listener retained the decoder");
+                    try { return pool.submit(() -> 42).get(5, TimeUnit.SECONDS); }
+                    catch (Exception failure) { throw new CompletionException(failure); }
+                });
+                release.countDown();
+                check(reply.get(8, TimeUnit.SECONDS) == 42, "Nested read lost after rejected publication");
+            } finally { release.countDown(); }
+        }
+        System.out.println("PASS barrier admission, decoder recovery and nested publication");
+    }
+
+    private static void firstWorkerRace() throws Exception {
+        var group = Thread.currentThread().getThreadGroup();
+        var callers = Executors.newFixedThreadPool(2, job -> {
+            var t = new Thread(group, job, "RF-Launch-caller", 0L, false);
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            callers.submit(() -> {
+                try (var barrier = new BarrierPool("RF-First", 1, group);
+                     var decoder = new DecodePool(1, group, Runnable::run)) {
+                    for (boolean decode : new boolean[]{false, true}) {
+                        var failure = new AssertionError("first worker failed");
+                        var calls = new AtomicIntegerArray(2);
+                        java.util.function.IntConsumer submit = id -> {
+                            var owner = Thread.currentThread();
+                            Runnable mark = () -> calls.updateAndGet(id, n -> n == 0 && Thread.currentThread() == owner ? 1 : -1);
+                            if (decode) {
+                                var reply = decoder.submit(() -> { mark.run(); return id; },
+                                        v -> calls.set(id, -1));
+                                if (!reply.isDone() || reply.join() != id) throw new AssertionError("stranded buffer");
+                            } else {
+                                var open = new AtomicBoolean();
+                                barrier.run(List.of(id), i -> {
+                                    if (open.get() && barrier.inWorker()) mark.run();
+                                    else calls.set(id, -1);
+                                }, () -> open.set(true));
+                            }
+                        };
+                        var hook = new InheritableThreadLocal<Boolean>() {
+                            @Override protected Boolean childValue(Boolean value) {
+                                // B must finish on its own caller before A's factory can fail.
+                                try { callers.submit(() -> submit.accept(1)).get(3, TimeUnit.SECONDS); }
+                                catch (Exception e) { throw new AssertionError("blocked first-worker contender", e); }
+                                throw failure;
+                            }
+                        };
+                        hook.set(true);
+                        try { submit.accept(0); throw new AssertionError("lost first-worker failure"); }
+                        catch (AssertionError e) { if (e != failure || e.getSuppressed().length != 0) throw e; }
+                        finally { hook.remove(); }
+                        check(calls.get(0) == 1 && calls.get(1) == 1, "first-worker fallback on wrong caller or replayed");
+                    }
+                    decoderCallbacks(decoder);
+                }
+            }).get(12, TimeUnit.SECONDS);
+        } finally { callers.shutdownNow(); }
+    }
+
+    private static void decoderCallbacks(DecodePool pool) {
+        var owner = Thread.currentThread();
+        var hook = new InheritableThreadLocal<Boolean>() {
+            @Override protected Boolean childValue(Boolean value) {
+                expect(IllegalStateException.class, pool::close);
+                return value;
+            }
+        };
+        var release = new CountDownLatch(1);
+        hook.set(true);
+        try {
+            var first = pool.submit(() -> { await(release); return Thread.currentThread(); });
+            var listener = first.thenAccept(worker -> {
+                check(worker != owner && worker == Thread.currentThread(), "direct publication left its decoder");
+                expect(IllegalStateException.class, pool::close);
+                var nested = pool.submit(Thread::currentThread, t -> { throw new AssertionError("inline preparation"); });
+                check(nested.isDone() && nested.join() == worker, "listener queued behind its own decoder");
+            });
+            var next = pool.submit(Thread::currentThread);
+            check(!next.isDone(), "external read did not queue");
+            release.countDown();
+            listener.join();
+            check(next.join() == first.join(), "rejected close stopped the worker");
+        } finally {
+            hook.remove();
+            release.countDown();
+        }
+    }
+
     private static void settingsFiles() throws Exception {
         var folder=java.nio.file.Files.createTempDirectory("regionforge-config-");
         var file=folder.resolve("regionforge.properties");

@@ -2,14 +2,16 @@ package dev.regionforge.core;
 
 /**
  * The strict interior of a successful vanilla cooking cycle. Only counters
- * are represented. Neither fuel exhaustion nor a completed recipe can ever
- * be published by this object. The level must handle both transitions.
+ * are represented. The clock can signal when the next recipe is due, but
+ * only the level can complete it or handle fuel exhaustion.
  */
 public final class CookWindow {
     private final int initialLit, initialProgress;
-    private final int limit;
+    private final int limit, steps;
     private volatile long published;
+    private volatile boolean due;
     private volatile boolean abandoned;
+    private volatile boolean queued = true;
 
     public CookWindow(int lit, int progress, int total) {
         if (lit < 2 || progress < 1 || total < 3 || progress >= total - 1)
@@ -17,20 +19,40 @@ public final class CookWindow {
         initialLit = lit;
         initialProgress = progress;
         limit = Math.min(200, Math.min(lit - 1, total - 1 - progress));
+        int remaining = total - progress;
+        // A fuel boundary, or the end of a 200-step window, stays entirely vanilla.
+        steps = remaining <= 200 && lit > remaining ? remaining : limit;
         published = pack(lit, progress);
     }
 
     public int limit() { return limit; }
-    public void abandon() { abandoned = true; }
+    public int steps() { return steps; }
+    public boolean recipeDue() { return due && !abandoned; }
+    public void abandon() { abandoned = true; queued = false; }
     public boolean abandoned() { return abandoned; }
+
+    /** The scheduler owner claims the frame before any worker can run it. */
+    public boolean admit() {
+        queued = false;
+        return !abandoned;
+    }
+
+    /** A real tick arrived first. Keep a placeholder until the queue reaches
+     * this frame so that the same furnace cannot enqueue a new one every tick. */
+    public boolean bypassQueued() {
+        if (!queued) return false;
+        abandoned = true;
+        return true;
+    }
 
     /** Only the assigned region clock can advance this simulation. */
     public void advance() {
+        if (abandoned) return;
         long state = published;
         int progress = progress(state);
-        if (!abandoned && progress - initialProgress < limit) {
+        if (progress - initialProgress < limit) {
             published = pack(lit(state) - 1, progress + 1);
-        }
+        } else if (steps > limit && !due) due = true;
     }
 
     /**

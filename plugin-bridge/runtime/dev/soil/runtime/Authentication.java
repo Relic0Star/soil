@@ -77,7 +77,14 @@ final class Authentication {
             if (entering && ready() && Boolean.TRUE.equals(authenticated.invoke(api,player))) approved.add(player);
             else approved.remove(player);
             runtime.api.loginSnapshot(player,!approved.contains(player));
+            // The pre-login gate discards hotbar packets before the server
+            // thread sees them. A window content packet does not reset the
+            // client's local selection. Never replay the rejected request.
+            if (entering && approved.contains(player)) runtime.host.syncSelection(player.getUniqueId());
             runtime.host.inventorySync(player.getUniqueId());
+            // AuthMe can update its cache before the synchronous event. Queue
+            // both transitions after admission, even if locked() already changed.
+            runtime.host.queueCommands(player.getUniqueId());
         } catch (ReflectiveOperationException | RuntimeException e) { fail(e); }
     }
     void left(Player player) { approved.remove(player); }

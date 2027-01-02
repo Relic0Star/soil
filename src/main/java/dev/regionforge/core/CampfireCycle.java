@@ -22,6 +22,11 @@ public record CampfireCycle(int a, int b, int c, int d, int mask, int remaining,
                 mask,remaining-1,steps+1);
     }
 
+    // Once counters stop, the next pulse belongs to vanilla, including at the 600-step cap.
+    public boolean handoffDue(long publishedTicks) {
+        return remaining == 0 && publishedTicks > steps;
+    }
+
     public int value(int slot) {
         return switch (slot) {
             case 0 -> a;

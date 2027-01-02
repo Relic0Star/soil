@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.RegionForge;
 import dev.regionforge.runtime.DimensionTicks;
 import dev.regionforge.runtime.LivePhase;
@@ -59,7 +60,7 @@ abstract class ChunkGuardMixin {
             scope.check(cache.level);
             var chunk = status == ChunkStatus.FULL ? regionforge$loaded(scope, x, z) : null;
             if (chunk != null) cir.setReturnValue(chunk);
-            else cir.setReturnValue(scope.call(() -> cache.getChunk(x, z, status, load)));
+            else cir.setReturnValue(scope.call(CHUNK_LOOKUP, () -> cache.getChunk(x, z, status, load)));
             return;
         }
         if (MachineBatch.forbiddenChunkLookup()) throw new IllegalStateException(

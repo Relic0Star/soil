@@ -3,6 +3,6 @@
   "minVersion": "0.8.5",
   "package": "dev.soil.forge.mixin",
   "compatibilityLevel": "JAVA_17",
-  "server": ["PlayPacketMixin","ChatDeliveryMixin"],
+  "server": ["PlayPacketMixin","EntityPacketMixin","StandSlots","StandSwapMixin","FrameLock","FrameChangeMixin","NativeChestMixin","NativeDragAccess","HopperContainer","DispenserContainer","ChestHalves","ChestOpeners","ChestHandlerMixin","BarrelOpeners","StorageLoot","NativeHopperMixin","HopperTimer","NativeBucketMixin","BucketResultMixin","ChatDeliveryMixin","CommandTreeMixin","DimensionCommandMixin","PlayerBreakMixin","BlockLootMixin","ItemPickupMixin","PlayerTouchMixin","PlayerDropMixin","SleepStatusMixin"],
   "injectors": { "defaultRequire": 1 }
 }

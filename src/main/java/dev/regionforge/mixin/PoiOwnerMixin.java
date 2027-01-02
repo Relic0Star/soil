@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import dev.regionforge.runtime.VillageDistances;
 import net.minecraft.core.*;
@@ -43,7 +44,7 @@ abstract class PoiOwnerMixin implements VillageDistances.Source {
         if (scope == null) return;
         PoiManager manager = (PoiManager) (Object) this;
         scope.checkPoi(manager);
-        cir.setReturnValue(scope.call(() -> manager.getInSquare(types, pos, radius, occupancy).toList()).stream());
+        cir.setReturnValue(scope.call(POI_QUERY, () -> manager.getInSquare(types, pos, radius, occupancy).toList()).stream());
     }
 
     @Inject(method = "m_27117_", at = @At("HEAD"), cancellable = true)
@@ -53,7 +54,7 @@ abstract class PoiOwnerMixin implements VillageDistances.Source {
         if (scope == null) return;
         PoiManager manager = (PoiManager) (Object) this;
         scope.checkPoi(manager);
-        cir.setReturnValue(scope.call(() -> manager.getInChunk(types, chunk, occupancy).toList()).stream());
+        cir.setReturnValue(scope.call(POI_QUERY, () -> manager.getInChunk(types, chunk, occupancy).toList()).stream());
     }
 
     @Inject(method = "m_217946_", at = @At("HEAD"), cancellable = true)
@@ -63,7 +64,7 @@ abstract class PoiOwnerMixin implements VillageDistances.Source {
         if (scope == null) return;
         PoiManager manager = (PoiManager) (Object) this;
         scope.checkPoi(manager);
-        cir.setReturnValue(scope.call(() -> manager.take(types, filter, center, radius)));
+        cir.setReturnValue(scope.call(POI_CLAIM, () -> manager.take(types, filter, center, radius)));
     }
 
     @Inject(method = "m_27154_", at = @At("HEAD"), cancellable = true)
@@ -72,7 +73,7 @@ abstract class PoiOwnerMixin implements VillageDistances.Source {
         if (scope == null) return;
         PoiManager manager = (PoiManager) (Object) this;
         scope.checkPoi(manager);
-        cir.setReturnValue(scope.call(() -> manager.release(pos)));
+        cir.setReturnValue(scope.call(POI_RELEASE, () -> manager.release(pos)));
     }
 
     @Inject(method = "m_27091_", at = @At("HEAD"), cancellable = true)
@@ -81,7 +82,7 @@ abstract class PoiOwnerMixin implements VillageDistances.Source {
         if (scope == null) return;
         PoiManager manager = (PoiManager) (Object) this;
         scope.checkPoi(manager);
-        cir.setReturnValue(scope.call(() -> manager.exists(pos, types)));
+        cir.setReturnValue(scope.call(POI_QUERY, () -> manager.exists(pos, types)));
     }
 
     @Inject(method = "m_27177_", at = @At("HEAD"), cancellable = true)
@@ -90,7 +91,7 @@ abstract class PoiOwnerMixin implements VillageDistances.Source {
         if (scope == null) return;
         PoiManager manager = (PoiManager) (Object) this;
         scope.checkPoi(manager);
-        cir.setReturnValue(scope.call(() -> manager.getType(pos)));
+        cir.setReturnValue(scope.call(POI_QUERY, () -> manager.getType(pos)));
     }
 
     @Inject(method = "m_148653_", at = @At("HEAD"), cancellable = true)
@@ -99,7 +100,7 @@ abstract class PoiOwnerMixin implements VillageDistances.Source {
         if (scope == null) return;
         PoiManager manager = (PoiManager) (Object) this;
         scope.checkPoi(manager);
-        cir.setReturnValue(scope.call(() -> manager.getFreeTickets(pos)));
+        cir.setReturnValue(scope.call(POI_QUERY, () -> manager.getFreeTickets(pos)));
     }
 
     @Inject(method = "m_27098_", at = @At("HEAD"), cancellable = true)

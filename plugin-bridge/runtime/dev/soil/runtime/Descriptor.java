@@ -12,11 +12,14 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 /** Read descriptors before opening any plugin classes. Never resolve remote plugin libraries. */
 record Descriptor(Path jar, PluginDescriptionFile meta, boolean paper, String bootstrap,
                   Set<String> required, Set<String> after, Set<String> before, Set<String> imports,
-                  Set<String> aliases) {
+                  Set<String> aliases, boolean early) {
+    private static final String INJECTOR_SHA256="8a8ecd1d43ed45bbf7604ed05eb09adf4947469ff69cfd70ce1e416bc9295af9";
     static String key(String name) { return name.toLowerCase(Locale.ROOT); }
     String key() { return key(meta.getName()); }
     String name() { return meta.getName(); }
-    boolean early() { return meta.getLoad()==PluginLoadOrder.STARTUP; }
+    boolean deferredInjector() {
+        return !early && meta.getLoad()==PluginLoadOrder.STARTUP && name().equals("CMIEInjector");
+    }
     private static String safeName(String raw) {
         if (!raw.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}") || raw.endsWith(".") ||
                 key(raw).matches("(?:(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\\..*)?|bukkit|spigot|paper|minecraft|soil|soilplugins|regionforge)"))
@@ -107,7 +110,14 @@ record Descriptor(Path jar, PluginDescriptionFile meta, boolean paper, String bo
             for (String dep : description.getLoadBefore()) before.add(key(dep));
             imports.addAll(after);
         }
+        // This release declares STARTUP but requires CMI at POSTWORLD. Cache the effective
+        // phase for ordering and enablement, preserving the published metadata and hard edges.
+        boolean early=description.getLoad()==PluginLoadOrder.STARTUP;
+        if (early && !paper && name.equals("CMIEInjector") && main.equals("com.Zrips.Injector") &&
+                "1.0.2.3".equals(description.getVersion()) && description.getDepend().size()==2 &&
+                description.getDepend().containsAll(List.of("Vault","CMI")) &&
+                INJECTOR_SHA256.equals(PluginLibraries.sha(path))) early=false;
         return new Descriptor(path,description,paper,boot,Set.copyOf(required),Set.copyOf(after),
-                Set.copyOf(before),Set.copyOf(imports),Set.copyOf(aliases));
+                Set.copyOf(before),Set.copyOf(imports),Set.copyOf(aliases),early);
     }
 }

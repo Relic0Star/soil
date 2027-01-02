@@ -19,38 +19,56 @@ import org.bukkit.scheduler.*;
 final class Scheduler implements BukkitScheduler, AutoCloseable {
     private enum Kind { BUKKIT, GLOBAL, REGION, ENTITY, ASYNC }
     private static final int MAX_TASKS=16_384;
-    private static final ThreadLocal<Job> ASYNC_JOB=new ThreadLocal<>();
+    private static final ThreadLocal<Job> CURRENT_JOB=new ThreadLocal<>();
     private final Object lock=new Object();
     private final Map<Integer,Job> jobs=new LinkedHashMap<>();
     private final PriorityQueue<Job> queue=new PriorityQueue<>(Comparator
         .comparingLong((Job j)->j.due).thenComparingInt(j->j.id));
-    private final Set<Plugin> accepting=Collections.newSetFromMap(new IdentityHashMap<>());
+    // A plugin object can be enabled again while callbacks from its prior cycle unwind.
+    private final Map<Plugin,Object> accepting=new IdentityHashMap<>();
     private final Map<Plugin,Executor> mainExecutors=new IdentityHashMap<>();
     private final ScheduledThreadPoolExecutor workers;
     private final int parallelism=Math.min(4,Math.max(2,Runtime.getRuntime().availableProcessors()/4));
     private int updateWaits;
     private volatile boolean closed;
+    private boolean quiescing;
+    private final ArrayDeque<Job> held=new ArrayDeque<>();
     private int nextId;
     private long tick;
     Scheduler() {
         AtomicInteger ids=new AtomicInteger();
         workers=new ScheduledThreadPoolExecutor(parallelism,r->{
-            Thread t=new Thread(r,"Soil-Plugin-Async-"+ids.incrementAndGet());
+            // A shared worker must not inherit a plugin callback or its thread-local state.
+            Thread t=new Thread(null,r,"Soil-Plugin-Async-"+ids.incrementAndGet(),0L,false);
             t.setDaemon(true);
             t.setContextClassLoader(Scheduler.class.getClassLoader());
             return t;
-        });
+        }) {
+            @Override protected <V> RunnableScheduledFuture<V> decorateTask(Runnable r,RunnableScheduledFuture<V> task) {
+                // A thread factory can fail after enqueue. Capture even a delayed timer before that point.
+                if (r instanceof Launch launch) launch.job().submitted=task;
+                return task;
+            }
+        };
         workers.setMaximumPoolSize(parallelism);
         workers.setRemoveOnCancelPolicy(true);
         workers.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         workers.setKeepAliveTime(30,TimeUnit.SECONDS);
         workers.allowCoreThreadTimeOut(true);
     }
+    private void restoreWorkerLimit() {
+        workers.setCorePoolSize(parallelism);
+        workers.setMaximumPoolSize(parallelism);
+    }
+    boolean inAsyncTask() {
+        var job=CURRENT_JOB.get();
+        return job!=null && !job.sync && !closed && job.runningOn(this);
+    }
     // The pinned EssentialsX checker waits on a second job in the same pool.
     // Cover the waiting worker once per scheduler, never once per request.
     static Object awaitUpdate(CompletableFuture<?> result) throws InterruptedException,ExecutionException {
-        var job=ASYNC_JOB.get();
-        if (job==null || result.isDone() || job.plugin.getClass().getClassLoader()!=Thread.currentThread().getContextClassLoader())
+        var job=CURRENT_JOB.get();
+        if (job==null || job.sync || result.isDone() || job.plugin.getClass().getClassLoader()!=Thread.currentThread().getContextClassLoader())
             return result.get();
         return job.waitForUpdate(result);
     }
@@ -59,9 +77,13 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
         public Plugin getOwner() { return plugin; }
         public Thread getThread() { return thread; }
     }
+    private record Launch(Job job) implements Runnable {
+        public void run() { job.run(); }
+    }
     private final class Job implements ScheduledTask {
         final int id;
         final Plugin plugin;
+        final Object cycle;
         final Kind kind;
         final boolean sync;
         final long period;
@@ -78,7 +100,8 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
         };
         long due;
         Thread thread;
-        Future<?> submitted;
+        RunnableScheduledFuture<?> submitted;
+        boolean ownerReturn;
         private CompletableFuture<?> update;
         private volatile boolean disabled;
         volatile ExecutionState state=ExecutionState.IDLE;
@@ -86,6 +109,7 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
                 EntityTasks scope,Runnable retired,FutureTask<?> result) {
             this.id=id;
             this.plugin=plugin;
+            cycle=accepting.get(plugin);
             this.kind=kind;
             this.sync=sync;
             this.period=period;
@@ -93,6 +117,9 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
             this.scope=scope;
             this.retired=retired;
             this.result=result;
+        }
+        private boolean runningOn(Scheduler scheduler) {
+            return Scheduler.this==scheduler && !disabled && state==ExecutionState.RUNNING;
         }
         public Plugin getOwningPlugin() { return plugin; }
         public boolean isRepeatingTask() { return period>0; }
@@ -104,7 +131,12 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
                 if (closed || disabled) throw new InterruptedException("Plugin stopped");
                 if (updateWaits==0) {
                     workers.setMaximumPoolSize(parallelism+1);
-                    workers.setCorePoolSize(parallelism+1);
+                    try { workers.setCorePoolSize(parallelism+1); }
+                    catch (Throwable failure) {
+                        // The executor raises its core limit before asking the factory for a spare.
+                        restoreWorkerLimit();
+                        throw failure;
+                    }
                 }
                 updateWaits++;
                 update=local;
@@ -114,15 +146,19 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
             finally {
                 synchronized(lock) {
                     update=null;
-                    if (--updateWaits==0) {
-                        workers.setCorePoolSize(parallelism);
-                        workers.setMaximumPoolSize(parallelism);
-                    }
+                    if (--updateWaits==0) restoreWorkerLimit();
                 }
             }
         }
         public ExecutionState getExecutionState() { return state; }
         public CancelledState cancel() {
+            synchronized(lock) {
+                if (accepting.get(plugin)==cycle && staleCaller(plugin,cycle))
+                    throw new IllegalPluginAccessException("Task belongs to a new plugin cycle");
+                return cancelInternal();
+            }
+        }
+        private CancelledState cancelInternal() {
             synchronized(lock) {
                 switch(state) {
                     case CANCELLED: return CancelledState.CANCELLED_ALREADY;
@@ -143,17 +179,45 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
                 }
             }
         }
+        private void invoke(boolean retirement) throws Exception {
+            var previous=CURRENT_JOB.get();
+            CURRENT_JOB.set(this);
+            try {
+                PluginAccess.call(plugin,()->{
+                    if (retirement) retired.run(); else action.accept(this);
+                    return null;
+                });
+            } finally {
+                if (previous==null) CURRENT_JOB.remove(); else CURRENT_JOB.set(previous);
+            }
+        }
+        private void submit(long delayNanos) {
+            try {
+                var launch=new Launch(this);
+                if (kind==Kind.BUKKIT || period==0) workers.schedule(launch,delayNanos,TimeUnit.NANOSECONDS);
+                else workers.scheduleAtFixedRate(launch,delayNanos,period,TimeUnit.NANOSECONDS);
+            } catch (Throwable failure) {
+                // The executor may have queued a copy before its worker failed to start.
+                cancelInternal();
+                throw failure;
+            }
+        }
         private void run() {
             synchronized(lock) {
                 if (state!=ExecutionState.IDLE) return;
-                if (closed || !accepting.contains(plugin)) { cancel(); return; }
+                if (closed || accepting.get(plugin)!=cycle) { cancelInternal(); return; }
+                if (quiescing && kind==Kind.ASYNC) {
+                    // Suspend the executor timer, keeping the plugin handle cancellable until rollback.
+                    submitted.cancel(false);
+                    held.addLast(this);
+                    return;
+                }
                 state=ExecutionState.RUNNING;
                 thread=Thread.currentThread();
             }
             boolean error=false;
             try {
-                if (!sync) ASYNC_JOB.set(this);
-                PluginAccess.call(plugin,()->{ action.accept(this); return null; });
+                invoke(false);
             } catch (Throwable t) {
                 if (!sync && (closed || disabled) && t instanceof InterruptedException) {
                     if (closed) Thread.currentThread().interrupt();
@@ -162,10 +226,9 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
                     PluginAccess.error(plugin.getName()+" task "+id,t);
                 }
             } finally {
-                if (!sync) ASYNC_JOB.remove();
                 synchronized(lock) {
                     thread=null;
-                    if (period==0 || closed || !accepting.contains(plugin) || state==ExecutionState.CANCELLED_RUNNING ||
+                    if (period==0 || closed || accepting.get(plugin)!=cycle || state==ExecutionState.CANCELLED_RUNNING ||
                             (error && kind!=Kind.BUKKIT)) {
                         state=period==0 ? ExecutionState.FINISHED : ExecutionState.CANCELLED;
                         jobs.remove(id);
@@ -178,9 +241,80 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
             }
         }
     }
+    // Count dispatched work until its return to the owner. A future Paper timer can stay idle.
+    private Job firstHandoff() {
+        for (var j:jobs.values()) {
+            if (j.ownerReturn || j.thread!=null) return j;
+            if (j.sync) continue;
+            var task=j.submitted;
+            if (task!=null && !task.isDone() &&
+                    (j.kind==Kind.BUKKIT || task.getDelay(TimeUnit.NANOSECONDS)<=0)) return j;
+        }
+        return null;
+    }
+    boolean handoffsIdle() {
+        synchronized(lock) { return firstHandoff()==null; }
+    }
+    String shutdownBlocker() {
+        synchronized(lock) {
+            var j=firstHandoff();
+            if (j==null) return "none";
+            String reason=j.thread!=null ? "running" : j.ownerReturn ? "owner_return" :
+                    j.kind==Kind.BUKKIT ? "bukkit_dispatched" : "paper_due";
+            return reason+" taskId="+j.id+" kind="+j.kind;
+        }
+    }
+    boolean tryQuiesce() {
+        synchronized(lock) {
+            if (closed || quiescing || firstHandoff()!=null) return false;
+            quiescing=true;
+            return true;
+        }
+    }
+    void resume() {
+        synchronized(lock) {
+            if (closed || !quiescing) return;
+            quiescing=false;
+            Throwable failure=null;
+            while (!held.isEmpty()) {
+                var job=held.removeFirst();
+                if (job.state!=ExecutionState.IDLE || accepting.get(job.plugin)!=job.cycle) continue;
+                try { job.submit(0); }
+                catch (Throwable e) {
+                    // A failed launch cancels only this job. Release the remaining timers as well.
+                    var root=PluginAccess.root(e);
+                    Throwable next=root instanceof VirtualMachineError || root instanceof ThreadDeath ? root : e;
+                    if (failure==null) failure=next;
+                    else if (severity(next)>severity(failure)) {
+                        next.addSuppressed(failure);
+                        failure=next;
+                    } else if (failure!=next) failure.addSuppressed(next);
+                }
+            }
+            if (failure instanceof Error e) throw e;
+            if (failure instanceof RuntimeException e) throw e;
+            if (failure!=null) throw new CompletionException(failure);
+        }
+    }
+    private static int severity(Throwable failure) {
+        if (failure instanceof VirtualMachineError || failure instanceof ThreadDeath) return 2;
+        return failure instanceof Error ? 1 : 0;
+    }
     private void enqueue(Job j,long delay) {
         j.due=tick+Math.min(Long.MAX_VALUE-tick,Math.max(1,delay));
         queue.add(j);
+    }
+    private static boolean staleCaller(Plugin plugin,Object cycle) {
+        var caller=CURRENT_JOB.get();
+        return caller!=null && caller.plugin==plugin && caller.cycle!=cycle;
+    }
+    boolean retiredReturn(Plugin plugin) {
+        var parent=CURRENT_JOB.get();
+        if (parent==null || parent.plugin!=plugin || parent.sync || parent.kind!=Kind.BUKKIT || parent.period!=0)
+            return false;
+        synchronized(lock) {
+            return jobs.get(parent.id)==parent && accepting.get(plugin)!=parent.cycle;
+        }
     }
     private Job schedule(Plugin p,Kind kind,boolean sync,Consumer<Job> action,long delay,long period,
                          TimeUnit unit,EntityTasks scope,Runnable retired,FutureTask<?> result) {
@@ -188,23 +322,38 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
         Objects.requireNonNull(action,"task");
         if (kind!=Kind.BUKKIT && (delay<0 || period<0)) throw new IllegalArgumentException("Invalid schedule");
         synchronized(lock) {
-            if (closed || !accepting.contains(p)) throw new IllegalPluginAccessException("Plugin is disabled");
+            var cycle=accepting.get(p);
+            if (closed || cycle==null || staleCaller(p,cycle))
+                throw new IllegalPluginAccessException("Plugin is disabled");
             if (scope!=null && !scope.active) return null;
+            if (quiescing) throw new RejectedExecutionException("Plugin scheduler is stopping");
             if (jobs.size()>=MAX_TASKS) throw new RejectedExecutionException("Plugin scheduler queue is full");
             do { nextId=nextId==Integer.MAX_VALUE ? 1 : nextId+1; } while(jobs.containsKey(nextId));
+            // Bukkit periods are ticks. Paper async periods stay in nanoseconds across a cancelled halt.
+            if (kind==Kind.ASYNC) period=unit.toNanos(period);
             var job=new Job(nextId,p,kind,sync,Math.max(0,period),action,scope,retired,result);
+            if (sync && delay<=1 && job.period==0) {
+                var parent=CURRENT_JOB.get();
+                job.ownerReturn=parent!=null && !parent.sync && jobs.get(parent.id)==parent;
+            }
             jobs.put(job.id,job);
-            if (kind==Kind.ASYNC) {
-                job.submitted=period==0 ? workers.schedule(job::run,delay,unit) :
-                        workers.scheduleAtFixedRate(job::run,delay,period,unit);
-            } else enqueue(job,delay);
+            if (kind==Kind.ASYNC) job.submit(unit.toNanos(delay));
+            else enqueue(job,delay);
             return job;
         }
     }
     // A plugin can cache an executor during construction or onLoad. Scheduling
     // remains closed until enable, and disable removes the entire registration.
     void loading(Plugin p) { synchronized(lock) { mainExecutors.put(p,null); } }
-    void enable(Plugin p) { synchronized(lock) { accepting.add(p); } }
+    // An old callback can restart its own plugin. The nested onEnable and
+    // enable event belong to the new cycle, the returning caller still doesn't.
+    AutoCloseable enteringEnable(Plugin p) {
+        var previous=CURRENT_JOB.get();
+        if (previous==null || previous.plugin!=p) return ()->{};
+        CURRENT_JOB.remove();
+        return ()->CURRENT_JOB.set(previous);
+    }
+    void enable(Plugin p) { synchronized(lock) { accepting.computeIfAbsent(p,key->new Object()); } }
     void disable(Plugin p) {
         synchronized(lock) {
             accepting.remove(p);
@@ -219,6 +368,7 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
     void heartbeat() {
         List<Job> batch=null;
         synchronized(lock) {
+            if (quiescing) return;
             ++tick;
             while (!queue.isEmpty() && queue.peek().due<=tick) {
                 if (batch==null) batch=new ArrayList<>();
@@ -226,22 +376,38 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
             }
         }
         if (batch==null) return;
-        for (Job j:batch) {
-            if (j.sync) j.run();
-            else synchronized(lock) {
-                if (!closed && j.state==ExecutionState.IDLE) j.submitted=workers.submit(j::run);
+        int next=0;
+        try {
+            while (next<batch.size()) {
+                Job j=batch.get(next++);
+                if (j.sync) j.run();
+                else synchronized(lock) {
+                    if (closed || j.state!=ExecutionState.IDLE) continue;
+                    j.submit(0);
+                }
+            }
+        } finally {
+            // A fatal callback leaves the untouched suffix detached. Preserve its original due times.
+            if (next<batch.size()) synchronized(lock) {
+                for (;next<batch.size();next++) {
+                    Job j=batch.get(next);
+                    if (!closed && j.state==ExecutionState.IDLE && accepting.get(j.plugin)==j.cycle) queue.add(j);
+                }
             }
         }
     }
     private void cancelAll(Plugin p,Kind filter) {
         synchronized(lock) {
+            // Lifecycle cleanup has no filter and must always retire every job.
+            if (filter!=null && staleCaller(p,accepting.get(p))) return;
             for (var j:new ArrayList<>(jobs.values()))
-                if ((p==null || j.plugin==p) && (filter==null || j.kind==filter)) j.cancel();
+                if ((p==null || j.plugin==p) && (filter==null || j.kind==filter)) j.cancelInternal();
         }
     }
     public void close() {
         synchronized(lock) {
             closed=true;
+            held.clear();
             accepting.clear();
             mainExecutors.clear();
             cancelAll(null,null);
@@ -252,7 +418,12 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
                 PluginAccess.LOG.warning("Plugin async tasks still running after shutdown timeout");
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
-    public void cancelTask(int id) { synchronized(lock) { var j=jobs.get(id); if(j!=null) j.cancel(); } }
+    public void cancelTask(int id) {
+        synchronized(lock) {
+            var j=jobs.get(id);
+            if (j!=null && !staleCaller(j.plugin,j.cycle)) j.cancelInternal();
+        }
+    }
     public void cancelTasks(Plugin p) { cancelAll(Objects.requireNonNull(p),Kind.BUKKIT); }
     public boolean isCurrentlyRunning(int id) { synchronized(lock) { var j=jobs.get(id);return j!=null && j.thread!=null; } }
     public boolean isQueued(int id) {
@@ -282,7 +453,7 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
         // work and refuses cancellation once the Forge owner has started executing it.
         return new Future<>() {
             public boolean cancel(boolean mayInterruptIfRunning) {
-                return job.cancel()==CancelledState.CANCELLED_BY_CALLER;
+                return !staleCaller(p,job.cycle) && job.cancelInternal()==CancelledState.CANCELLED_BY_CALLER;
             }
             public boolean isCancelled() { return future.isCancelled(); }
             public boolean isDone() { return future.isDone(); }
@@ -295,7 +466,7 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
     public Executor getMainThreadExecutor(Plugin p) {
         Objects.requireNonNull(p);
         synchronized(lock) {
-            if (closed || (!accepting.contains(p) && !mainExecutors.containsKey(p)))
+            if (closed || staleCaller(p,accepting.get(p)) || (!accepting.containsKey(p) && !mainExecutors.containsKey(p)))
                 throw new IllegalPluginAccessException("Plugin is disabled");
             return mainExecutors.computeIfAbsent(p,owner->new Executor() {
                 public void execute(Runnable command) {
@@ -405,14 +576,15 @@ final class Scheduler implements BukkitScheduler, AutoCloseable {
                 active=false;
                 for (var j:new ArrayList<>(jobs.values())) {
                     if (j.scope!=this) continue;
-                    var state=j.cancel();
+                    var state=j.cancelInternal();
                     if (j.retired!=null && (state==CancelledState.CANCELLED_BY_CALLER ||
                             state==CancelledState.NEXT_RUNS_CANCELLED)) abandoned.add(j);
                 }
             }
             for (var j:abandoned) {
+                synchronized(lock) { if (accepting.get(j.plugin)!=j.cycle) continue; }
                 if (!j.plugin.isEnabled()) continue;
-                try { PluginAccess.call(j.plugin,()->{j.retired.run();return null;}); }
+                try { j.invoke(true); }
                 catch(Throwable t) { PluginAccess.error(j.plugin.getName()+" retired task",t); }
             }
         }

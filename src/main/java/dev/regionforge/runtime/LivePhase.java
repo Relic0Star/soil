@@ -1,6 +1,7 @@
 package dev.regionforge.runtime;
 
 import dev.regionforge.core.*;
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.mixin.LevelOwnerAccess;
 import dev.regionforge.mixin.EntityStateAccess;
 import net.minecraft.util.Mth;
@@ -105,7 +106,7 @@ public final class LivePhase {
         var access = (EntityStateAccess) entity;
         var scope = scope();
         if (scope == null || scope.localFluids(entity)) return access.regionforge$fluidTick();
-        return scope.call(access::regionforge$fluidTick);
+        return scope.call(FLUID_SCAN, access::regionforge$fluidTick);
     }
 
     public static boolean fluidPredicate(Entity entity, BiPredicate<FluidType, Double> predicate) {
@@ -114,14 +115,14 @@ public final class LivePhase {
         // Even an empty map still goes through the original predicate method.
         if (scope == null || !entity.isInFluidType()) return entity.isInFluidType(predicate);
         scope.check(entity.level());
-        return scope.call(() -> entity.isInFluidType(predicate));
+        return scope.call(FLUID_PREDICATE, () -> entity.isInFluidType(predicate));
     }
 
     public static FluidType fluidType(Entity entity, FluidState state) {
         var scope = scope();
         if (scope == null || state == Fluids.EMPTY.defaultFluidState()) return state.getFluidType();
         scope.check(entity.level());
-        return scope.call(state::getFluidType);
+        return scope.call(FLUID_TYPE, state, state::getFluidType);
     }
 
     public static float friction(BlockState state, LevelReader world, BlockPos pos, Entity entity) {
@@ -129,7 +130,7 @@ public final class LivePhase {
         if (scope == null) return state.getFriction(world, pos, entity);
         scope.check(entity.level());
         if (scope.stockState(state)) return state.getFriction(world, pos, entity);
-        return scope.call(() -> state.getFriction(world, pos, entity));
+        return scope.call(ENTITY_FRICTION, state, () -> state.getFriction(world, pos, entity));
     }
 
     public final class Scope {
@@ -167,13 +168,16 @@ public final class LivePhase {
         }
 
         private final RandomSource random;
+        private final HandoffTrace.Lane trace;
+        private final OperationAudit.Window audit = engine.operations.current();
         private final ReadLease<LevelChunk> chunks = new ReadLease<>(gate, engine.settings.leaseChunkCache());
         private HopperTransfer route;
         private Map<Long,Integer> distances;
         private long distanceVersion;
 
-        private Scope(long seed) {
+        private Scope(long seed, HandoffTrace.Lane trace) {
             this.random = RandomSource.create(seed);
+            this.trace = trace;
         }
         public void record(Entity entity) {
             if (entity instanceof ItemEntity) items.increment();
@@ -190,7 +194,7 @@ public final class LivePhase {
         public BlockEntity container(BlockPos pos) { return route == null ? null : route.lookup(pos); }
         public void containerChanged(BlockPos pos, Runnable effect) {
             if (route != null && route.buffer(level, pos, effect)) deferredChanges.increment();
-            else perform(effect);
+            else perform(CONTAINER_CHANGED, effect);
         }
         void transfer(HopperTransfer checked, TickingBlockEntity ticker) {
             route = checked;
@@ -221,7 +225,7 @@ public final class LivePhase {
                 }
                 pendingReads.increment();
                 poiCalls.increment();
-                return call(() -> manager.sectionsToVillage(pos));
+                return call(POI_PENDING, () -> manager.sectionsToVillage(pos));
             }
             if (distances == null) distances = new HashMap<>();
             if (distanceVersion != version) {
@@ -235,7 +239,7 @@ public final class LivePhase {
                 return cached;
             }
             poiCalls.increment();
-            int value = call(() -> manager.sectionsToVillage(pos));
+            int value = call(POI_DISTANCE, () -> manager.sectionsToVillage(pos));
             // Retain the version from before the handoff. If another request
             // changed the inputs while we waited, the next read clears this.
             if (distances.size() < 256) distances.put(key, value);
@@ -247,9 +251,41 @@ public final class LivePhase {
         }
         public LevelChunk cachedChunk(long key) { return chunks.lookup(key); }
         public LevelChunk rememberChunk(long key, LevelChunk chunk) { return chunks.remember(key, chunk); }
-        public <T> T call(Supplier<T> job) { return chunks.call(job); }
-        public void perform(Runnable job) { call(() -> { job.run(); return null; }); }
-        public void ownerActor(Runnable job) { ownerActors.increment(); perform(job); }
+        public <T> T call(Supplier<T> job) { return call(OTHER, job); }
+        public void perform(Runnable job) { perform(OTHER, job); }
+        public void ownerActor(Runnable job) { ownerActor(ENTITY_TICK, job); }
+        public <T> T call(HandoffOperation operation, Supplier<T> job) {
+            return call(operation, null, job);
+        }
+        public <T> T call(HandoffOperation operation, Object subject, Supplier<T> job) {
+            if (audit == null) return submit(operation, job);
+            String id = OperationHooks.subject(subject);
+            long started = System.nanoTime();
+            boolean success = false;
+            try {
+                T result = submit(operation, job);
+                success = true;
+                return result;
+            } finally {
+                var feature = switch (name) {
+                    case "entities" -> Compatibility.Feature.ENTITIES;
+                    case "hoppers" -> Compatibility.Feature.HOPPERS;
+                    case "vegetation" -> Compatibility.Feature.RANDOM;
+                    default -> Compatibility.Feature.SCHEDULED;
+                };
+                audit.handoff(feature, operation, id, System.nanoTime()-started, success);
+            }
+        }
+        private <T> T submit(HandoffOperation operation, Supplier<T> job) {
+            return trace == null ? chunks.call(job) : trace.call(chunks, operation, job);
+        }
+        public void perform(HandoffOperation operation, Runnable job) {
+            call(operation, () -> { job.run(); return null; });
+        }
+        public void ownerActor(HandoffOperation operation, Runnable job) {
+            ownerActors.increment();
+            perform(operation, job);
+        }
     }
 
     <T> void run(List<RegionPlan.Group<T>> lanes, Consumer<T> visitor) {
@@ -262,7 +298,8 @@ public final class LivePhase {
         try {
             gate.run(engine.regions, lanes, group -> {
                 long key = RegionPlan.pack(group.cellX(), group.cellZ());
-                var scope = new Scope(seed ^ Long.rotateLeft(key * 0xd6e8feb86659fd93L, 21));
+                var scope = new Scope(seed ^ Long.rotateLeft(key * 0xd6e8feb86659fd93L, 21),
+                        engine.handoffs.lane(dimension, name, cellSize, group.cellX(), group.cellZ()));
                 long begin = System.nanoTime();
                 int readers = active.incrementAndGet();
                 try {

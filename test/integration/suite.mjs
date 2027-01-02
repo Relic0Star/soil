@@ -8,14 +8,16 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {cases} from './cases.mjs';
 import {preflight} from './test-policy.mjs';
+import {forgeMatrix,checkFixture,finishMatrix} from './forge-matrix.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const root=path.resolve(here,'../..');
 const [base='.work',prefix='r59',...only]=process.argv.slice(2);
 const folder=fs.realpathSync(base);
 const all=cases(prefix);
-assert.ok(only.every(id=>all.some(c=>c.id===id)),'Unknown case name');
-const todo=all.filter(c=>!only.length||only.includes(c.id));
+const matrix=only.length===1&&only[0]==='--forge-matrix';
+assert.ok(matrix||only.every(id=>all.some(c=>c.id===id)),'Unknown case name');
+const todo=matrix?forgeMatrix(prefix):all.filter(c=>!only.length||only.includes(c.id));
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const mod='regionforge-1.20.1-0.5.9.jar', fixture='regionforgeprobe.jar';
 const digest=hash(path.join(root,'build',mod));
@@ -27,7 +29,10 @@ for(const test of todo) {
     assert.match(fs.readFileSync(path.join(dir,'eula.txt'),'utf8'),/^eula=true\s*$/mi);
     if(test.mode!=='baseline')assert.equal(hash(path.join(dir,'mods',mod)),digest,'Stale mod in '+dir);
     if(['v2-probe','v2-api','v2-scope','v2-noentity','v2-noblock','v2-machine','packet-guard','v2-immediate'].includes(test.fixture))assert.equal(hash(path.join(dir,'mods',fixture)),probe,'Stale fixture in '+dir);
-    if(!dirs.has(test.fixture))preflight(dir);
+    if(!dirs.has(test.fixture)){
+        preflight(dir);
+        if(matrix)checkFixture(dir,test.fixture,mod,fixture);
+    }
     dirs.set(test.fixture,dir);
 }
 const logs=path.join(folder,'suite-'+prefix);
@@ -102,4 +107,7 @@ for(const test of todo) {
     }
 }
 if(failed.length){console.error('Failed:',failed.join(', '));process.exitCode=1;}
-else if(!process.exitCode)console.log('PASS',todo.length,'integration cases');
+else if(!process.exitCode){
+    if(matrix)finishMatrix(logs,todo,dirs,digest,probe);
+    console.log('PASS',todo.length,'integration cases');
+}

@@ -2,6 +2,8 @@ package dev.regionforge.mixin;
 
 import dev.regionforge.RegionForge;
 import dev.regionforge.runtime.CampfireClocks;
+import dev.regionforge.runtime.OperationHooks;
+import dev.regionforge.core.Compatibility.Feature;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -21,8 +23,10 @@ abstract class CampfireClockMixin implements CampfireClocks.Attached {
     private static void regionforge$apply(Level level, BlockPos pos, BlockState state,
                                           CampfireBlockEntity fire, CallbackInfo ci) {
         var engine = RegionForge.engine();
-        if (engine != null && level instanceof ServerLevel world
-                && engine.campfires.consume(world,state,fire,(CampfireClocks.Attached) fire)) ci.cancel();
+        if (engine != null && level instanceof ServerLevel world) {
+            if (engine.campfires.consume(world,state,fire,(CampfireClocks.Attached) fire)) ci.cancel();
+            else OperationHooks.cooking(engine, world, Feature.CAMPFIRES, fire);
+        }
     }
 
     @Inject(method = "m_155306_", at = @At("RETURN"))

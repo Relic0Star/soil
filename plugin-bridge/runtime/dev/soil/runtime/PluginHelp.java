@@ -9,16 +9,24 @@ final class PluginHelp implements HelpMap {
     private final Map<String,HelpTopic> topics=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private final Map<Class<?>,HelpTopicFactory<?>> factories=new LinkedHashMap<>();
     private final Map<Object,Plugin> owners=new IdentityHashMap<>();
-    private static Plugin currentPlugin() {
+    private final Map<HelpTopic,Command> generated=new IdentityHashMap<>();
+    static Plugin currentPlugin() {
         var loader=Thread.currentThread().getContextClassLoader();
         return loader instanceof ExtensionLoader p ? p.getPlugin() : null;
     }
-    public HelpTopic getHelpTopic(String name) { return topics.get(name); }
-    public Collection<HelpTopic> getHelpTopics() { return List.copyOf(topics.values()); }
+    private boolean active(HelpTopic topic) {
+        var command=generated.get(topic);
+        return command==null || command.isRegistered();
+    }
+    public HelpTopic getHelpTopic(String name) {
+        var topic=topics.get(name);
+        return active(topic) ? topic : null;
+    }
+    public Collection<HelpTopic> getHelpTopics() { return topics.values().stream().filter(this::active).toList(); }
     public void addTopic(HelpTopic topic) {
         if (topics.putIfAbsent(topic.getName(),topic)==null) owners.put(topic,currentPlugin());
     }
-    public void clear() { topics.clear();owners.keySet().removeIf(HelpTopic.class::isInstance); }
+    public void clear() { topics.clear();generated.clear();owners.keySet().removeIf(HelpTopic.class::isInstance); }
     public void registerHelpTopicFactory(Class<?> type,HelpTopicFactory<?> factory) {
         if (!Command.class.isAssignableFrom(type) && !CommandExecutor.class.isAssignableFrom(type))
             throw new IllegalArgumentException("Expected a Command or CommandExecutor");
@@ -38,9 +46,22 @@ final class PluginHelp implements HelpMap {
             }
         }
         if (!handled) result=new GenericCommandHelpTopic(command);
-        if (result!=null && topics.putIfAbsent(result.getName(),result)==null) owners.put(result,plugin);
+        if (result!=null && topics.putIfAbsent(result.getName(),result)==null) {
+            owners.put(result,plugin);
+            generated.put(result,command);
+        }
+    }
+    void retire(Set<Command> commands) {
+        topics.values().removeIf(t->{
+            var command=generated.get(t);
+            if (command==null || !commands.contains(command)) return false;
+            generated.remove(t);
+            owners.remove(t);
+            return true;
+        });
     }
     void remove(Plugin p) {
+        generated.keySet().removeIf(t->owners.get(t)==p);
         topics.values().removeIf(t->owners.get(t)==p);
         factories.values().removeIf(f->owners.get(f)==p);
         owners.values().removeIf(v->v==p);

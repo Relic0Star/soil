@@ -9,6 +9,7 @@ import java.nio.file.*;
 import java.util.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.server.permission.PermissionAPI;
 import net.minecraftforge.server.permission.events.PermissionGatherEvent;
 import net.minecraftforge.server.permission.handler.*;
@@ -75,15 +76,18 @@ final class ForgePermissions {
         for (String name:api.declaredPermissions()) {
             if (!valid(name) || !existing.add(PREFIX+name)) continue;
             var node=new PermissionNode<>("soilplugins","bukkit."+name,PermissionTypes.BOOLEAN,
-                    (player,id,ctx)->exported(id,name));
+                    (player,id,ctx)->exported(player,id,name));
             event.addNodes(node);
         }
     }
-    private boolean exported(UUID id,String node) {
+    private boolean exported(ServerPlayer player,UUID id,String node) {
         var instance=host;
         var api=runtime;
         if (instance==null || api==null || !instance.primary() || id==null) return false;
-        return api.pluginPermission(id,node);
+        if (player!=null && (!id.equals(player.getUUID()) || !instance.exportedPermissionSubject(player))) return false;
+        var listener=player==null ? null : player.connection;
+        return api.pluginPermission(id,node) && host==instance && (player==null ||
+                id.equals(player.getUUID()) && player.connection==listener && instance.exportedPermissionSubject(player));
     }
     @SuppressWarnings("unchecked")
     void initialized() {
@@ -158,11 +162,17 @@ final class ForgePermissions {
         Handler(Collection<PermissionNode<?>> nodes) { defaults=new DefaultPermissionHandler(nodes); }
         public ResourceLocation getIdentifier() { return ID; }
         public Set<PermissionNode<?>> getRegisteredNodes() { return defaults.getRegisteredNodes(); }
-        private <T> Decision query(UUID id,PermissionNode<T> node) {
-            if (node.getType()!=PermissionTypes.BOOLEAN || node.getDynamics().length!=0) return Decision.UNSET;
+        private boolean nativeBoolean(PermissionNode<?> node) {
             // Exported nodes have their own resolver. Recheck that the declaring plugin
             // is still enabled before consulting even an explicit grant.
-            if (node.getNodeName().startsWith(PREFIX)) return Decision.UNSET;
+            return node.getType()==PermissionTypes.BOOLEAN && node.getDynamics().length==0 &&
+                    !node.getNodeName().startsWith(PREFIX);
+        }
+        private boolean current(ForgeHost instance,ServerPlayer player) {
+            // A Forge fake player has no login. Never lend it a real player's attachment.
+            return player instanceof FakePlayer ? instance.find(player.getUUID())==null : instance.nativePermissionSubject(player);
+        }
+        private Decision query(UUID id,PermissionNode<?> node) {
             var instance=host;
             var api=runtime;
             if (api==null || instance==null || !instance.primary() || id==null) return Decision.DENY;
@@ -170,12 +180,20 @@ final class ForgePermissions {
         }
         @SuppressWarnings("unchecked")
         public <T> T getPermission(ServerPlayer p,PermissionNode<T> node,PermissionDynamicContext<?>... context) {
-            var decision=query(p.getUUID(),node);
-            return decision==Decision.UNSET ? defaults.getPermission(p,node,context) :
-                    (T)Boolean.valueOf(decision==Decision.ALLOW);
+            if (!nativeBoolean(node)) return defaults.getPermission(p,node,context);
+            var instance=host;
+            if (instance==null || !instance.primary() || !current(instance,p)) return (T)Boolean.FALSE;
+            var id=p.getUUID();
+            var listener=p.connection;
+            var decision=query(id,node);
+            boolean allowed=decision==Decision.UNSET ? Boolean.TRUE.equals(defaults.getPermission(p,node,context)) :
+                    decision==Decision.ALLOW;
+            return (T)Boolean.valueOf(allowed && host==instance && id.equals(p.getUUID()) &&
+                    listener==p.connection && current(instance,p));
         }
         @SuppressWarnings("unchecked")
         public <T> T getOfflinePermission(UUID id,PermissionNode<T> node,PermissionDynamicContext<?>... context) {
+            if (!nativeBoolean(node)) return defaults.getOfflinePermission(id,node,context);
             var decision=query(id,node);
             return decision==Decision.UNSET ? defaults.getOfflinePermission(id,node,context) :
                     (T)Boolean.valueOf(decision==Decision.ALLOW);

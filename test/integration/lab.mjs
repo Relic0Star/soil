@@ -9,12 +9,30 @@ import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
+const stopLimit=85000;
+const flushed=/^(?:\[\d\d:\d\d:\d\d\] \[Server thread\/INFO\] \[minecraft\/MinecraftServer\]: )?Saved the game\r?$/m;
+export function checkShutdown(output,from,mode,elapsed,timedOut){
+    assert.ok(!timedOut&&elapsed>=0&&elapsed<stopLimit,'Server shutdown timeout or premature exit');
+    const tail=output.slice(from);
+    const stop=tail.search(/^(?:\[\d\d:\d\d:\d\d\] \[Server thread\/INFO\] \[minecraft\/MinecraftServer\]: )?Stopping server\r?$/m);
+    assert.ok(stop>=0,'Missing server stop marker');
+    assert.match(tail.slice(stop),/^(?:\[\d\d:\d\d:\d\d\] \[Server thread\/INFO\] \[minecraft\/MinecraftServer\]: )?ThreadedAnvilChunkStorage: All dimensions are saved\r?$/m);
+    if(mode!=='baseline'){
+        assert.match(tail,/^(?:\[\d\d:\d\d:\d\d\] \[Server thread\/INFO\] \[de\.re\.RegionForge\/\]: )?\[RegionForge\] All worker threads stopped\r?$/m);
+        assert.doesNotMatch(output,/A detached mod task ignored shutdown|Detached clock worker still running/);
+    }
+}
 export const nums = s => Object.fromEntries(Array.from(s.matchAll(/\b(\w+)=(-?\d+(?:\.\d+)?)(?=\s|$|,)/g),m=>[m[1],Number(m[2])]));
 export function lab(folder, profile, mode, prefix='live', {clients=false,monsters=false}={}) {
     const root=fs.realpathSync(folder), file=p=>path.join(root,p);
     if(!/^[a-z0-9-]+$/.test(profile)||!/^[-a-z0-9]+$/.test(prefix))throw Error('Unsafe world name');
     const world='rf-'+prefix+'-'+profile;
-    assert.ok(fs.existsSync(file('.regionforge-test-only')) && !fs.existsSync(file(world)),'Use a fresh test profile');
+    const logfile=file('test-results/'+world);
+    const existing=name=>fs.lstatSync(name,{throwIfNoEntry:false});
+    const reports=existing(file('test-results'));
+    assert.ok(!reports||reports.isDirectory(),'Expected a private test-results directory');
+    assert.ok(fs.existsSync(file('.regionforge-test-only')) && !existing(file(world))
+        && !existing(logfile+'.log') && !existing(logfile+'.json'),'Use a fresh test profile');
     assert.match(fs.readFileSync(file('eula.txt'),'utf8'),/^eula=true\s*$/mi);
     const mods=fs.readdirSync(file('mods')).filter(s=>s.endsWith('.jar')).sort();
     const sha256=Object.fromEntries(mods.map(m=>[m,crypto.createHash('sha256').update(fs.readFileSync(file('mods/'+m))).digest('hex')]));
@@ -26,14 +44,15 @@ export function lab(folder, profile, mode, prefix='live', {clients=false,monster
     assert.match(props,/^server-ip=127\.0\.0\.1$/m);
     fs.writeFileSync(file('server.properties'),props+'\nenable-command-block=false\n');
     fs.mkdirSync(file('test-results'),{recursive:true});
-    const logfile=file('test-results/'+world);
     const java=process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'):'java';
     const args='@libraries/net/minecraftforge/forge/1.20.1-47.4.32/'+(process.platform==='win32'?'win_args.txt':'unix_args.txt');
     async function session(fn) {
         const n=results.runs.length;
+        const transcript=logfile+(n?'-'+n:'')+'.log';
+        assert.ok(!existing(transcript),'Use a fresh test profile');
         let port;
         if(clients) {
-            assert.ok(['residents','goals','packets','viewers','spawning','walkers','watch','arrivals','tickindex'].includes(prefix));
+            assert.ok(['residents','player-reentry','goals','packets','viewers','spawning','walkers','watch','arrivals','tickindex'].includes(prefix));
             port=await new Promise((resolve,reject)=>{
                 const socket=net.createServer();
                 socket.once('error',reject);
@@ -46,7 +65,8 @@ export function lab(folder, profile, mode, prefix='live', {clients=false,monster
             assert.match(local,/^server-ip=127\.0\.0\.1$/m);
             fs.writeFileSync(file('server.properties'),local+'\nenable-command-block=false\nallow-flight=true\ngamemode=creative\n');
         }
-        const log=fs.createWriteStream(logfile+(n?'-'+n:'')+'.log',{flags:'wx'});
+        // Surface an exclusive-open failure before spawning the server.
+        const log=fs.createWriteStream(transcript,{fd:fs.openSync(transcript,'wx')});
         const flight=process.argv.includes('--record-cpu')&&!n;
         if(flight){
             assert.ok(mode==='auto'&&mods.length===1&&prefix==='live','Use the isolated, uninstrumented mod set');
@@ -57,10 +77,12 @@ export function lab(folder, profile, mode, prefix='live', {clients=false,monster
             '-Dfile.encoding=UTF-8','-Dterminal.jline=false','-Dterminal.ansi=false',
             '-Dforge.disableUpdateChecker=true','-XX:ActiveProcessorCount=8','-Xms512M','-Xmx2304M',args,'nogui'],
             {cwd:root,windowsHide:true,stdio:'pipe'});
-        let output='',ended=false,seq=0;
+        let output='',ended=false,seq=0,exitedAt;
         const done=new Promise(resolve=>{
             child.once('error',e=>{ended=true;resolve(e.message)});
-            child.once('exit',(code,signal)=>{ended=true;resolve(signal??code)});
+            // Exit fixes the deadline. Close also waits for the final stdout/stderr bytes.
+            child.once('exit',()=>{ended=true;exitedAt=performance.now()});
+            child.once('close',(code,signal)=>resolve(signal??code));
         });
         for(const stream of [child.stdout,child.stderr]){
             stream.setEncoding('utf8');
@@ -95,7 +117,7 @@ export function lab(folder, profile, mode, prefix='live', {clients=false,monster
                 await delay(150);
             }
         };
-        let record;
+        let record,stopFrom,stopAt,timedOut=false;
         try {
             await wait('Done (',0,100000);
             const list=await batch(['forge mods','gamerule doMobSpawning false','gamerule doWeatherCycle false',
@@ -103,10 +125,12 @@ export function lab(folder, profile, mode, prefix='live', {clients=false,monster
             assert.match(list,/forge \(47\.4\.32\)/);
             if(mode!=='baseline')assert.match(list,/regionforge \(0\.5\.9\)/);
             record=await fn({batch,until,wait,send,text:()=>output,delay,n,port});
-            await batch('save-all flush');
+            assert.match(await batch('save-all flush'),flushed);
         } finally {
+            stopFrom=output.length;
+            stopAt=performance.now();
             if(!ended)send(['stop']);
-            const timeout=setTimeout(()=>{if(!ended)child.kill()},85000);
+            const timeout=setTimeout(()=>{if(!ended){timedOut=true;child.kill()}},stopLimit);
             const code=await done;
             if(clients)fs.writeFileSync(file('server.properties'),props+'\nenable-command-block=false\n');
             clearTimeout(timeout);
@@ -114,8 +138,7 @@ export function lab(folder, profile, mode, prefix='live', {clients=false,monster
             if(code!==0)throw Error('Server failed '+code+'\n'+output.slice(-1900));
         }
         if(clients)assert.equal((output.match(/moved too quickly|moved wrongly|was kicked for floating/g)||[]).length,0,'movement corrections');
-        assert.match(output,/All dimensions are saved/);
-        if(mode!=='baseline')assert.match(output,/All worker threads stopped/);
+        checkShutdown(output,stopFrom,mode,exitedAt-stopAt,timedOut);
         assert.doesNotMatch(output,/Encountered an unexpected exception|Exception ticking|Exception in server tick|Failed to handle packet|ConcurrentModificationException|deadlock detected|Task failed|RF_.+_FAILED|\[(?:[^\]]+)\/(?:ERROR|FATAL)\]/i);
         results.runs.push(record);
     }

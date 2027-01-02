@@ -17,10 +17,9 @@ public final class ChunkReads {
     /** Only present when both synchronous read paths still have Forge's original semantics. */
     public interface NativeWorker {}
     public interface NativeStorage {}
-    public static boolean hooksReady() {
-        return NativeWorker.class.isAssignableFrom(IOWorker.class)
-                && NativeStorage.class.isAssignableFrom(RegionFileStorage.class);
-    }
+    static boolean workerHookReady() { return NativeWorker.class.isAssignableFrom(IOWorker.class); }
+    static boolean storageHookReady() { return NativeStorage.class.isAssignableFrom(RegionFileStorage.class); }
+    public static boolean hooksReady() { return workerHookReady() && storageHookReady(); }
 
     private static final ThreadLocal<ChunkReads> OPENING = new ThreadLocal<>();
     private DataInputStream detached;

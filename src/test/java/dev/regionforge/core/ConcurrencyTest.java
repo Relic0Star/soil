@@ -208,15 +208,51 @@ final class ConcurrencyTest {
     }
 
     private void furnace() {
+        var pending = new CookWindow(1600, 1, 200);
+        check(pending.bypassQueued() && pending.bypassQueued(), "waiting admission blocked the real ticker");
+        check(!pending.admit() && pending.abandoned() && !pending.bypassQueued(), "late capture reused stale heat");
+        pending.advance();
+        check(CookWindow.progress(pending.sample(0)) == 1, "late frame replayed vanilla heat");
+        var rejected = new CookWindow(1600, 1, 200);
+        rejected.abandon();
+        check(!rejected.bypassQueued() && !rejected.admit(), "rejected frame blocked a new lease");
+        var last = new CookWindow(1403, 198, 200);
+        check(last.admit() && last.limit() == 1 && last.steps() == 2, "missing recipe boundary pulse");
+        last.advance();
+        long interior = last.sample(1);
+        check(!last.recipeDue() && CookWindow.progress(interior) == 199
+                && CookWindow.lit(interior) == 1402, "last interior step authorized the output");
+        last.advance();
+        check(last.recipeDue() && last.sample(1) == interior, "worker cooked instead of signalling the owner");
+        last.abandon();
+        check(!last.recipeDue(), "invalidated recipe still due");
+        var fuel = new CookWindow(2, 198, 200);
+        check(fuel.admit() && fuel.steps() == 1, "worker scheduled a fuel transition");
+        fuel.advance();
+        fuel.advance();
+        check(!fuel.recipeDue() && CookWindow.lit(fuel.sample(1)) == 1, "predicted fuel exhaustion");
+        var capped = new CookWindow(1000, 1, 202);
+        check(capped.steps() == 200, "extended the bounded frame");
+        var exact = new CookWindow(201, 1, 201);
+        check(exact.admit() && exact.steps() == 200 && exact.limit() == 199, "missed exact 200-step boundary");
+        for (int i = 0; i < 199; i++) exact.advance();
+        check(!exact.recipeDue(), "recipe authorized one pulse early");
+        exact.advance();
+        check(exact.recipeDue() && CookWindow.progress(exact.sample(0)) == 2, "worker bypassed owner backlog");
         var random = new Random(0x0120abL);
         for (int n=0; n<2000; n++) {
             int lit=2+random.nextInt(1200), total=3+random.nextInt(500), start=1+random.nextInt(total-2);
             var heat = new CookWindow(lit,start,total);
+            check(heat.admit() && !heat.bypassQueued(), "admitted window escaped its regional clock");
+            boolean finish = total - start <= 200 && lit > total - start;
+            check(heat.steps() == heat.limit() + (finish ? 1 : 0), "wrong frame duration");
             int consumed=0, simulated=0;
             for (int i=0; i<heat.limit()+5; i++) {
                 int updates=random.nextInt(5);
                 for (int j=0; j<updates; j++) {
+                    boolean due = finish && simulated == heat.limit();
                     heat.advance();
+                    check(heat.recipeDue() == due, "recipe signal drift");
                     simulated=Math.min(heat.limit(),simulated+1);
                 }
                 long state=heat.sample(consumed);

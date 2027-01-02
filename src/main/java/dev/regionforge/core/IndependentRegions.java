@@ -4,6 +4,7 @@ import dev.regionforge.api.RegionTask;
 import dev.regionforge.api.RegionTask.Outcome;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 
@@ -18,7 +19,15 @@ public final class IndependentRegions<D> implements AutoCloseable {
     public record Snapshot<D,S>(Key<D> key, long generation, long ticks, S value,
                                  boolean attached, Throwable failure) {}
     public record Residents(int attached, long ticks, long migrations, long stale, long failed, long rejected) {}
-    public record View<D>(Key<D> key, long ticks, long workNanos, long longestNanos, int queued, boolean running) {}
+    public record View<D>(Key<D> key, long ticks, long workNanos, long longestNanos, int queued,
+                          boolean running, boolean draining) {
+        public View(Key<D> key, long ticks, long workNanos, long longestNanos, int queued, boolean running) {
+            this(key, ticks, workNanos, longestNanos, queued, running, false);
+        }
+    }
+    /** TPS is -1 during the first second and after retirement. MSPT is -1 without completed pulses. */
+    public record Timing<D>(View<D> view, boolean live, boolean parked, int samples, long windowNanos,
+                            double tps, double mspt, long inFlightNanos, long waitingNanos) {}
     public record Stats(long pulses, long steps, long committed, long skipped, long failed, long rejected,
                         int pending, int ready, int cells, int running, int peak, long conflicts, long longestNanos) {}
     public static final int MAX_STEPS = 72_000;
@@ -30,7 +39,9 @@ public final class IndependentRegions<D> implements AutoCloseable {
     private final ScheduledThreadPoolExecutor executor;
     private final WorkerThreads threads;
     public long cpuNanos() { return threads.cpuNanos(); }
-    private final int capacity, budget, cellSize;
+    private final int capacity, budget, cellSize, workers;
+    private final ClockBudget quota;
+    private int lastLimit;
     private final Map<Key<D>, Lane> lanes = new HashMap<>();
     private final Set<Key<D>> active = new HashSet<>();
     // Only a turn that can actually run reserves its immediate neighbours.
@@ -42,14 +53,17 @@ public final class IndependentRegions<D> implements AutoCloseable {
     private final Set<Key<D>> yielding = new HashSet<>();
     private int parked;
     private long handoffs, yieldWindows, yieldExpired;
-    private final Set<Entry> live = new LinkedHashSet<>();
+    // A handle can escape for the lifetime of a mod. Its notification queue
+    // contains only phase tokens. Only the scheduler can resolve one to a job.
+    private final Map<AtomicInteger, Entry> live = new LinkedHashMap<>();
     private final Set<Resident<?>> residents = new LinkedHashSet<>();
     private long residentTicks, migrations, stale, residentFailures, residentRejected;
     private final ArrayDeque<Entry> incoming = new ArrayDeque<>(), completed = new ArrayDeque<>();
-    private final LinkedHashMap<Key<D>, View<D>> history = new LinkedHashMap<>(32, .75f, true);
+    private final Queue<AtomicInteger> cancellations = new ConcurrentLinkedQueue<>();
+    private final LinkedHashMap<Key<D>, Timing<D>> history = new LinkedHashMap<>(32, .75f, true);
     private long pulses, steps, committed, skipped, failed, rejected, conflicts, longest;
     private int peak;
-    private boolean enabled, closed;
+    private boolean enabled, closed, observerProvisioned;
     private boolean draining; // only the owner calls drain()
     private volatile boolean terminated;
     // A stop fences all unstarted entries in one write, before the first
@@ -57,51 +71,161 @@ public final class IndependentRegions<D> implements AutoCloseable {
     private volatile long stopGeneration;
 
     private final class Entry {
-        final RegionMailbox.Handle handle = new RegionMailbox.Handle();
+        final RegionMailbox.Handle handle = new RegionMailbox.Handle(cancellations);
         final RegionMailbox.Work<D> work;
+        Lane waiting;
+        Entry previous, next;
+        Wave wave;
+        int slot;
         int remaining;
         boolean loaded;
         Throwable failure;
         Entry(RegionMailbox.Work<D> work, int count) { this.work = work; remaining = count; }
     }
 
+    // The owner can detach a cancelled slot even while the worker is blocked
+    // in another step. Never take the scheduler lock or call user code here.
+    private final class Wave {
+        final ArrayList<Entry> entries;
+        private Entry running;
+        private boolean cancelledWhileRunning;
+        Wave(int count) { entries = new ArrayList<>(count); }
+        synchronized Entry claim(int index) {
+            if (cancelledWhileRunning) {
+                // The previous step returned. A later step could block again.
+                cancellations.add(running.handle.phase);
+                cancelledWhileRunning = false;
+            }
+            return running = entries.get(index);
+        }
+        synchronized boolean detach(Entry entry) {
+            if (running == entry) {
+                cancelledWhileRunning = true;
+                return false;
+            }
+            entries.set(entry.slot, null);
+            return true;
+        }
+        synchronized void discard() {
+            // A blocked callback may outlive shutdown. It needs only its
+            // local reference, never the rest of the stopped batch.
+            Collections.fill(entries, null);
+            running = null;
+            cancelledWhileRunning = false;
+        }
+    }
+
     private final class Lane {
         final Key<D> key;
-        final ArrayDeque<Entry> waiting = new ArrayDeque<>();
-        private final Set<Runnable> members = new LinkedHashSet<>();
+        // Scheduler lock only. Reuse the entry across steps. Removing a
+        // cancelled task never traverses the queue or allocates a new node.
+        private Entry head, tail;
+        private Wave wave;
+        private int queued;
+        void enqueue(Entry entry) {
+            entry.waiting = this;
+            entry.previous = tail;
+            if (tail == null) head = entry;
+            else tail.next = entry;
+            tail = entry;
+            queued++;
+        }
+        void unlink(Entry entry) {
+            if (entry.previous == null) head = entry.next;
+            else entry.previous.next = entry.next;
+            if (entry.next == null) tail = entry.previous;
+            else entry.next.previous = entry.previous;
+            entry.waiting = null;
+            entry.previous = entry.next = null;
+            queued--;
+        }
+        private final Set<Binding> members = new LinkedHashSet<>();
         // The scheduler lock guards construction and invalidation. A worker
         // keeps its immutable array until the end of its pulse. Each binding
         // still checks the current generation before invoking user code.
         private Runnable[] roster = NO_MEMBERS;
-        void add(Runnable binding) { members.add(binding); roster = null; }
-        void remove(Runnable binding) { members.remove(binding); roster = null; }
+        void add(Binding binding) { members.add(binding); roster = null; }
+        void remove(Binding binding) { members.remove(binding); roster = null; }
+        // Under the scheduler lock. A returning step will wake its latest binding.
+        long delay() {
+            if (head != null) return 0;
+            long now = System.nanoTime(), first = Long.MAX_VALUE;
+            for (var binding : members) {
+                long delay = binding.target.delay(now);
+                if (delay == 0) return 0;
+                first = Math.min(first, delay);
+            }
+            return first;
+        }
         Runnable[] snapshot() {
             if (roster == null)
                 roster = members.isEmpty() ? NO_MEMBERS : members.toArray(new Runnable[members.size()]);
             return roster;
         }
         ScheduledFuture<?> wakeup;
+        Object cooling;
         Lane blocker;
         ArrayList<Lane> followers;
         long ticket, waitingSince;
         int redirects;
         long window;
         ScheduledFuture<?> expiry;
-        long next, ticks, cost, worst;
+        long next, ticks, cost, worst, started, pulseGeneration;
+        CellTiming timing;
         boolean busy;
         Lane(Key<D> key) { this.key = key; }
-        View<D> view() { return new View<>(key, ticks, cost, worst, waiting.size() + members.size(), busy); }
-        void kick() {
-            if (!busy && wakeup == null && blocker == null) schedule(0);
+        boolean running() { return busy && pulseGeneration == stopGeneration; }
+        boolean live() { return running() || head != null || !members.isEmpty(); }
+        Timing<D> timedView(long now, boolean live) {
+            var view = new View<>(key, ticks, cost, worst, queued + members.size(),
+                    running(), busy && pulseGeneration != stopGeneration);
+            return timing.snapshot(view, live, now, view.running() ? now - started : 0,
+                    blocker == null ? 0 : now - waitingSince, blocker != null);
+        }
+        void kick(long delay) {
+            // A stopped worker can still hold this cell when a new generation binds.
+            if (timing == null) timing = new CellTiming(System.nanoTime());
+            if (busy || blocker != null || delay == Long.MAX_VALUE) return;
+            if (wakeup != null) {
+                // Only a migration deadline can be advanced, never the cell's normal period.
+                if (cooling == null || wakeup.getDelay(TimeUnit.NANOSECONDS) <= delay) return;
+                wakeup.cancel(false);
+                wakeup = null;
+                cooling = null;
+            }
+            if (delay > 0) {
+                cooling = new Object();
+                schedule(delay);
+                return;
+            }
+            // At saturation a neighbour can finish before a queued pulse ever
+            // claims its turn. Register the waiter now, without a worker.
+            var running = active.size() == executor.getCorePoolSize() ? neighbour(key, active) : null;
+            if (running != null) parkBehind(this, running);
+            else schedule(0);
         }
         void schedule(long delay) {
-            wakeup = executor.schedule(() -> pulse(this), Math.max(0L, delay), TimeUnit.NANOSECONDS);
+            // cancel(false) can race a callback already waiting to acquire the lock.
+            var token = cooling;
+            wakeup = executor.schedule(() -> pulse(this, token), Math.max(0L, delay), TimeUnit.NANOSECONDS);
         }
     }
 
     private Key<D> cell(RegionMailbox.Location<D> pos) {
         return new Key<>(Objects.requireNonNull(pos.dimension()),
                 Math.floorDiv(pos.chunkX(), cellSize), Math.floorDiv(pos.chunkZ(), cellSize));
+    }
+
+    // A blocked step can outlive its siblings. Let unlink release their state
+    // even while a worker still holds the previous roster.
+    private final class Binding implements Runnable {
+        private volatile Resident<?> target;
+        private final long generation;
+        Binding(Resident<?> target, long generation) { this.target = target; this.generation = generation; }
+        @Override public void run() {
+            var resident = target;
+            if (resident != null) resident.advance(generation);
+        }
     }
 
     /**
@@ -116,8 +240,10 @@ public final class IndependentRegions<D> implements AutoCloseable {
         private final BooleanSupplier permitted;
         private volatile Snapshot<D,S> published;
         private Lane lane;
-        private Runnable binding;
+        private Binding binding;
         private boolean computing, hasRun, transferred;
+        private ScheduledFuture<?> cancellationCheck;
+        private Runnable observer;
         // Only the owner pauses or binds a resident. A worker may retire it,
         // in which case the volatile publication is always terminal.
         private boolean paused;
@@ -127,7 +253,14 @@ public final class IndependentRegions<D> implements AutoCloseable {
             this.permitted = permitted;
             this.limit = limit;
             this.step = Objects.requireNonNull(step);
-            bind(key, 1, 0, Objects.requireNonNull(initial));
+            Objects.requireNonNull(initial);
+            // Leave room for cancellation checks before a moving task can enter user code.
+            if (permitted != null && !observerProvisioned) {
+                growPool();
+                observerProvisioned = true;
+            }
+            growPool();
+            bind(key, 1, 0, initial);
         }
 
         // Everything except reading a publication and performing the pure step
@@ -136,22 +269,54 @@ public final class IndependentRegions<D> implements AutoCloseable {
         private void bind(Key<D> key, long generation, long ticks, S value) {
             paused = false;
             lane = lanes.computeIfAbsent(key, Lane::new);
-            binding = () -> advance(generation);
+            binding = new Binding(this, generation);
             lane.add(binding);
             published = new Snapshot<>(key, generation, ticks, value, true, null);
-            lane.kick();
+            // A neighbour can park the destination. Check only the atomic permit, without taking a cell turn.
+            if (computing && permitted != null && cancellationCheck == null) watchCancellation();
+            lane.kick(delay(System.nanoTime()));
+        }
+
+        // Re-arm under the same lock as pool growth. A periodic future can requeue outside it.
+        private void watchCancellation() {
+            observer = new Runnable() {
+                public void run() {
+                    synchronized (lock) {
+                        if (observer != this) return;
+                        if (!permitted.getAsBoolean()) detach(null);
+                        else cancellationCheck = executor.schedule(this, PERIOD, TimeUnit.NANOSECONDS);
+                    }
+                }
+            };
+            cancellationCheck = executor.schedule(observer, PERIOD, TimeUnit.NANOSECONDS);
+        }
+
+        private void stopChecking() {
+            if (cancellationCheck == null) return;
+            cancellationCheck.cancel(false);
+            cancellationCheck = null;
+            observer = null;
+        }
+
+        private long delay(long now) {
+            return computing ? Long.MAX_VALUE : cooldown(now);
+        }
+
+        private long cooldown(long now) {
+            return transferred && hasRun ? Math.max(0L, PERIOD - (now - lastStart)) : 0;
         }
 
         private void advance(long generation) {
             Snapshot<D,S> before;
             synchronized (lock) {
                 before = published;
-                if (!before.attached() || before.generation() != generation || computing || closed || !enabled) return;
+                if (!before.attached() || before.generation() != generation || closed || !enabled) return;
                 // A slow owner must not let cancelled simulations keep
                 // entering user operators on an independent clock.
                 if (permitted != null && !permitted.getAsBoolean()) { detach(null); return; }
+                if (computing) return;
                 long now = System.nanoTime();
-                if (transferred && hasRun && now - lastStart < PERIOD) return;
+                if (cooldown(now) > 0) return;
                 lastStart = now;
                 hasRun = computing = true;
                 transferred = false;
@@ -162,8 +327,16 @@ public final class IndependentRegions<D> implements AutoCloseable {
             catch (Throwable t) { error = t; }
             synchronized (lock) {
                 computing = false;
-                if (published != before || closed || !enabled) { stale++; return; }
+                stopChecking();
+                // A move fences the result, but cancellation belongs to the whole resident.
+                boolean outdated = published != before || closed || !enabled;
+                if (outdated) stale++;
                 if (permitted != null && !permitted.getAsBoolean()) { detach(null); return; }
+                if (outdated) {
+                    // A move can be followed by further moves, a pause or a stop while computing.
+                    if (lane != null && enabled && !closed) lane.kick(delay(System.nanoTime()));
+                    return;
+                }
                 if (error != null) {
                     residentFailures++;
                     detach(error);
@@ -182,8 +355,9 @@ public final class IndependentRegions<D> implements AutoCloseable {
 
         private void unlink() {
             if (lane == null) return;
+            binding.target = null;
             lane.remove(binding);
-            if (!lane.busy && lane.members.isEmpty() && lane.waiting.isEmpty()) {
+            if (!lane.busy && lane.members.isEmpty() && lane.head == null) {
                 if (lane.wakeup != null) lane.wakeup.cancel(false);
                 retire(lane);
             }
@@ -201,6 +375,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
                 var old = published;
                 if (!old.attached() || lane == null) return;
                 paused = true;
+                stopChecking();
                 unlink();
                 lane = null;
                 binding = null;
@@ -238,6 +413,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
         }
 
         private void retireBinding(Snapshot<D,S> old, long ticks, S value, Throwable error) {
+            stopChecking();
             unlink();
             residents.remove(this);
             lane = null;
@@ -294,14 +470,32 @@ public final class IndependentRegions<D> implements AutoCloseable {
     public IndependentRegions(int workers, int cellSize, int capacity, int budget, ThreadGroup group) {
         if (workers < 1 || workers > 32 || cellSize < 1 || cellSize > 1024 || capacity < 1
                 || budget < 1 || budget > capacity) throw new IllegalArgumentException("Invalid regional clock limits");
+        this.workers = workers;
         this.cellSize = cellSize;
         this.capacity = capacity;
         this.budget = budget;
-        threads = new WorkerThreads("RegionForge-Clock", group);
-        executor = new ScheduledThreadPoolExecutor(workers, threads);
+        quota = new ClockBudget(budget);
+        lastLimit = budget;
+        threads = WorkerThreads.forClock("RegionForge-Clock", group);
+        executor = new ScheduledThreadPoolExecutor(0, threads);
         executor.setRemoveOnCancelPolicy(true);
         executor.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         enabled = true;
+    }
+
+    // ScheduledThreadPoolExecutor enqueues before starting a worker. Grow under the scheduler
+    // lock, before publishing work, so a failed start cannot leave an executable copy.
+    private void growPool() {
+        int size = executor.getCorePoolSize();
+        if (size == workers) return;
+        try {
+            executor.setCorePoolSize(size + 1);
+            if (!executor.prestartCoreThread() && executor.getPoolSize() <= size)
+                throw new RejectedExecutionException("Clock worker did not start");
+        } catch (Throwable failure) {
+            executor.setCorePoolSize(size);
+            throw failure;
+        }
     }
 
     public RegionTask submit(RegionMailbox.Work<D> work, int count) {
@@ -312,7 +506,7 @@ public final class IndependentRegions<D> implements AutoCloseable {
             if (!enabled || closed) reason = Outcome.STOPPED;
             else if (live.size() >= capacity) reason = Outcome.OVERLOADED;
             else {
-                live.add(entry);
+                live.put(entry.handle.phase, entry);
                 incoming.addLast(entry);
                 return entry.handle;
             }
@@ -324,70 +518,135 @@ public final class IndependentRegions<D> implements AutoCloseable {
 
     /** Never wait for a worker. Each owner pass has separate intake and completion budgets. */
     public void drain() {
+        drain(budget, 0);
+    }
+
+    /** Owner tick path. Under pressure keep both cohorts progressing. */
+    public void drainAdaptive(boolean underPressure) {
+        // A busy world still needs cheap cancellations and machine frames
+        // to flow. Tighten both ceilings without serializing the entire queue.
+        int limit = quota.current();
+        if (underPressure) limit = Math.min(limit, Math.max(1, budget / 4));
+        drain(limit, underPressure ? ClockBudget.TARGET_NANOS / 4 : ClockBudget.TARGET_NANOS);
+    }
+
+    private void drain(int limit, long target) {
         checkOwner();
         if (draining) return;
         draining = true;
-        try { drainOnce(); }
+        try { drainOnce(limit, target); }
         finally { draining = false; }
     }
 
-    private void drainOnce() {
+    private void drainOnce(int limit, long target) {
+        boolean adapt = target > 0;
         List<Entry> finish, start;
-        long generation;
+        long generation, begin;
         synchronized (lock) {
-            if (!enabled || closed || (incoming.isEmpty() && completed.isEmpty())) return;
+            if (!enabled || closed) return;
+            if (incoming.isEmpty() && completed.isEmpty() && cancellations.isEmpty()) return;
+            lastLimit = limit;
+            begin = adapt ? System.nanoTime() : 0;
+            retireCancelled(Math.max(4, limit));
+            if (incoming.isEmpty() && completed.isEmpty()) return;
             generation = stopGeneration;
-            finish = completed.isEmpty() ? List.of() : new ArrayList<>(Math.min(budget, completed.size()));
-            start = incoming.isEmpty() ? List.of() : new ArrayList<>(Math.min(budget, incoming.size()));
-            for (int i = 0; i < budget && !completed.isEmpty(); i++) finish.add(completed.removeFirst());
-            for (int i = 0; i < budget && !incoming.isEmpty(); i++) start.add(incoming.removeFirst());
+            finish = completed.isEmpty() ? List.of() : new ArrayList<>(Math.min(limit, completed.size()));
+            start = incoming.isEmpty() ? List.of() : new ArrayList<>(Math.min(limit, incoming.size()));
+            for (int i = 0; i < limit && !completed.isEmpty(); i++) finish.add(completed.removeFirst());
+            for (int i = 0; i < limit && !incoming.isEmpty(); i++) start.add(incoming.removeFirst());
         }
         int delivered = 0, started = 0;
+        boolean expired = false;
         try {
-            while (delivered < finish.size() && generation == stopGeneration)
+            while (delivered < finish.size() && generation == stopGeneration) {
                 finish(finish.get(delivered++));
+                if (adapt && System.nanoTime() - begin >= target) {
+                    expired = true;
+                    break;
+                }
+            }
             // Only the owner can invalidate an admitted entry. Cancellation
             // changes its token but keeps its slot until a terminal result.
-            while (started < start.size() && generation == stopGeneration)
-                capture(start.get(started++), generation);
-        } catch (RuntimeException | Error fatal) {
-            // The failing callback is never replayed. Put only untouched
-            // entries ahead of work submitted during the failed owner pass.
-            synchronized (lock) {
+            while (started < start.size() && generation == stopGeneration) {
+                // Admit at least one even after a slow delivery. Never let
+                // an inline completion jump ahead of the deferred suffix.
+                boolean inline = !expired && delivered < limit;
+                if (capture(start.get(started++), generation, inline)) delivered++;
+                if (adapt && System.nanoTime() - begin >= target) break;
+            }
+            if (adapt && generation == stopGeneration)
+                quota.observe(System.nanoTime() - begin, started, delivered, target);
+        } finally {
+            // On expiry or failure only untouched work returns to the front.
+            // A callback that threw must never run a second time.
+            if (delivered < finish.size() || started < start.size()) synchronized (lock) {
                 if (generation == stopGeneration) {
                     for (int i = finish.size()-1; i >= delivered; i--) completed.addFirst(finish.get(i));
                     for (int i = start.size()-1; i >= started; i--) incoming.addFirst(start.get(i));
                 }
             }
-            throw fatal;
         }
     }
 
-    private void capture(Entry entry, long generation) {
+    // Cancellation never scans unrelated cells. Stale, incoming and already
+    // completed tokens need no work. Notification remains owner-budgeted.
+    private void retireCancelled(int limit) {
+        // One extra notification is possible when a running step returns.
+        // Pay down stale tokens without doubling the number of lane removals.
+        for (long scans = 2L * limit; scans > 0 && limit > 0; scans--) {
+            var token = cancellations.poll();
+            if (token == null) return;
+            Entry entry = live.get(token);
+            if (entry == null) continue;
+            Lane lane = entry.waiting;
+            if (lane != null) {
+                lane.unlink(entry);
+                if (!lane.busy && lane.head == null && lane.members.isEmpty()) {
+                    if (lane.wakeup != null) lane.wakeup.cancel(false);
+                    retire(lane);
+                }
+            } else {
+                if (entry.wave == null || !entry.wave.detach(entry)) continue;
+                entry.wave = null;
+            }
+            completed.addLast(entry);
+            limit--;
+        }
+    }
+
+    /** True only when intake consumed a completion slot in this owner pass. */
+    private boolean capture(Entry entry, long generation, boolean canDeliver) {
         Key<D> key = null;
         try {
             if (entry.handle.open()) {
                 try {
                     var target = entry.work.capture();
                     if (target != null && entry.handle.open()) key = cell(target);
-                } catch (RuntimeException | AssertionError | LinkageError ex) { entry.failure = ex; }
+                } catch (Throwable ex) { RegionMailbox.rethrowFatal(ex); entry.failure = ex; }
             }
-            if (generation != stopGeneration) return;
-            if (key == null) { finish(entry); return; }
+            if (generation != stopGeneration) return false;
+            if (key == null) {
+                // Cancelled, unloaded and failed captures also run completion listeners.
+                if (canDeliver) { finish(entry); return true; }
+                synchronized (lock) { completed.addLast(entry); }
+                return false;
+            }
             entry.loaded = true;
             synchronized (lock) {
+                growPool();
                 Lane lane = lanes.computeIfAbsent(key, Lane::new);
-                lane.waiting.addLast(entry);
-                try { lane.kick(); }
-                catch (RuntimeException | Error problem) {
-                    lane.waiting.removeLast();
+                lane.enqueue(entry);
+                try { lane.kick(0); }
+                catch (Throwable problem) {
+                    lane.unlink(entry);
                     throw problem;
                 }
             }
-        } catch (RuntimeException | Error fatal) {
+            return false;
+        } catch (Throwable fatal) {
             boolean removed;
             synchronized (lock) {
-                removed = live.remove(entry);
+                removed = live.remove(entry.handle.phase) != null;
                 if (removed) failed++;
             }
             if (removed) {
@@ -398,17 +657,20 @@ public final class IndependentRegions<D> implements AutoCloseable {
         }
     }
 
+    private static boolean adjacent(Key<?> a, Key<?> b) {
+        return Math.abs((long)a.x()-b.x()) <= 1 && Math.abs((long)a.z()-b.z()) <= 1;
+    }
+
     private Lane neighbour(Key<D> key, Set<Key<D>> occupied) {
         if (occupied.isEmpty()) return null;
         for (var other : occupied) {
-            if (Objects.equals(key.dimension(), other.dimension()) && Math.abs((long)key.x()-other.x()) <= 1
-                    && Math.abs((long)key.z()-other.z()) <= 1) return lanes.get(other);
+            if (Objects.equals(key.dimension(), other.dimension()) && adjacent(key, other)) return lanes.get(other);
         }
         return null;
     }
 
     // A-X-B: A and B can overlap each other indefinitely. After X has
-    // waited a period AND changed running blockers twice, let the active
+    // waited a period AND changed competing blockers twice, let the active
     // neighbours finish without immediately admitting another neighbour.
     // A lone blocked A never prevents B from running. If the last active
     // neighbour stalls, one timeout releases the courtesy waiters. There is
@@ -423,6 +685,8 @@ public final class IndependentRegions<D> implements AutoCloseable {
                 if (lane.expiry == null || lane.window != id) return;
                 lane.expiry = null;
                 yielding.remove(lane.key);
+                // The same waiter needs one more real handoff. A timeout alone never renews its window.
+                lane.redirects = 1;
                 yieldExpired++;
                 handoff(lane);
             }
@@ -444,13 +708,22 @@ public final class IndependentRegions<D> implements AutoCloseable {
         if (blocker == null) blocker = neighbour(lane.key,reservations);
         if (blocker == null && lane.expiry == null) blocker = neighbour(lane.key,yielding);
         if (blocker == null) return false;
+        parkBehind(lane, blocker);
+        return true;
+    }
+
+    private void parkBehind(Lane lane, Lane blocker) {
         if (lane.blocker == null) {
             lane.ticket = ++conflicts;
             lane.waitingSince = System.nanoTime();
             lane.redirects = 0;
             parked++;
-        } else if (blocker.busy && lane.expiry == null && ++lane.redirects >= 2
-                && System.nanoTime()-lane.waitingSince >= PERIOD && neighbour(lane.key,yielding) == null) {
+        // At saturation the opposite side may already own a turn without a worker.
+        // A FIFO transfer between mutually exclusive neighbours needs no courtesy window.
+        } else if (lane.expiry == null && (blocker.busy || (reservations.contains(blocker.key)
+                && !adjacent(lane.blocker.key, blocker.key))) && ++lane.redirects >= 2
+                && System.nanoTime()-lane.waitingSince >= PERIOD && neighbour(lane.key,yielding) == null
+                && lane.delay() == 0) {
             beginYield(lane);
         }
         lane.blocker = blocker;
@@ -459,12 +732,12 @@ public final class IndependentRegions<D> implements AutoCloseable {
         int at = waiters.size();
         while (at > 0 && waiters.get(at-1).ticket > lane.ticket) at--;
         waiters.add(at,lane);
-        return true;
     }
 
-    private void handoff(Lane former) {
+    private Lane handoff(Lane former) {
         var waiters = former.followers;
-        if (waiters == null || waiters.isEmpty()) return;
+        if (waiters == null || waiters.isEmpty()) return null;
+        Lane granted = null;
         for (var lane : waiters) {
             if (park(lane)) continue;
             // The reservation now protects this turn. Keep the followers
@@ -477,33 +750,54 @@ public final class IndependentRegions<D> implements AutoCloseable {
             reservations.add(lane.key);
             handoffs++;
             lane.schedule(0);
+            granted = lane;
         }
         waiters.clear();
+        return granted;
     }
 
-    private void pulse(Lane lane) {
-        List<Entry> wave;
+    private void pulse(Lane lane, Object token) {
+        Wave wave;
         Runnable[] members;
         long start, generation;
         synchronized (lock) {
-            if (closed || !enabled || lanes.get(lane.key) != lane) return;
+            if (closed || !enabled || lanes.get(lane.key) != lane || lane.cooling != token) return;
+            lane.cooling = null;
             lane.wakeup = null;
-            if (lane.waiting.isEmpty() && lane.members.isEmpty()) { retire(lane); return; }
-            if (!reservations.remove(lane.key) && park(lane)) return;
+            if (lane.head == null && lane.members.isEmpty()) { retire(lane); return; }
+            boolean reserved = reservations.remove(lane.key);
+            long remaining = lane.delay();
+            if (remaining != 0) {
+                // Its last ready job may have been cancelled while this turn was parked.
+                if (reserved) handoff(lane);
+                lane.kick(remaining);
+                return;
+            }
+            if (!reserved && park(lane)) return;
             lane.busy = true;
             active.add(lane.key);
             peak = Math.max(peak, active.size());
-            start = System.nanoTime();
-            generation = stopGeneration;
+            lane.started = start = System.nanoTime();
+            lane.pulseGeneration = generation = stopGeneration;
             members = lane.snapshot();
-            int count = Math.min(MAX_SLICE, lane.waiting.size());
-            wave = count == 0 ? List.of() : new ArrayList<>(count);
-            for (int i = 0; i < count; i++) wave.add(lane.waiting.removeFirst());
+            int count = Math.min(MAX_SLICE, lane.queued);
+            wave = count == 0 ? null : new Wave(count);
+            lane.wave = wave;
+            if (wave != null) {
+                for (int i = 0; i < count; i++) {
+                    var entry = lane.head;
+                    lane.unlink(entry);
+                    entry.wave = wave;
+                    entry.slot = i;
+                    wave.entries.add(entry);
+                }
+            }
         }
         for (var member : members) member.run();
         int ran = 0;
-        for (Entry entry : wave) {
-            if (!entry.handle.open()) continue;
+        for (int i = 0; wave != null && i < wave.entries.size(); i++) {
+            Entry entry = wave.claim(i);
+            if (entry == null || !entry.handle.open()) continue;
             if (stopGeneration != generation) break;
             try {
                 ran++;
@@ -513,22 +807,37 @@ public final class IndependentRegions<D> implements AutoCloseable {
         }
         synchronized (lock) {
             long end = System.nanoTime();
+            lane.wave = null;
             lane.busy = false;
             active.remove(lane.key);
-            handoff(lane);
-            lane.cost = end - start;
-            lane.worst = Math.max(lane.worst, lane.cost);
-            longest = Math.max(longest, lane.cost);
-            lane.ticks++;
+            var granted = handoff(lane);
+            if (generation == stopGeneration) {
+                lane.cost = end - start;
+                lane.worst = Math.max(lane.worst, lane.cost);
+                lane.ticks++;
+                lane.timing.complete(end, lane.cost);
+            }
+            longest = Math.max(longest, end - start);
             pulses++;
             steps += ran;
-            for (Entry entry : wave) {
-                if (!live.contains(entry)) continue;
+            if (wave != null) for (Entry entry : wave.entries) {
+                if (entry == null || !live.containsKey(entry.handle.phase)) continue;
+                entry.wave = null;
                 if (!entry.handle.open() || entry.failure != null || entry.remaining == 0) completed.addLast(entry);
-                else lane.waiting.addLast(entry);
+                else lane.enqueue(entry);
             }
             if (closed || !enabled) { retire(lane); return; }
-            if (members.length != 0 && lane.members.isEmpty() && lane.waiting.isEmpty()) {
+            if (generation != stopGeneration) {
+                // The old pulse only releases ownership. A new binding is due now,
+                // so take its place behind the granted neighbour before a later arrival.
+                lane.next = 0;
+                long remaining = lane.delay();
+                if (!lane.live()) retire(lane);
+                else if (granted != null && remaining == 0) parkBehind(lane, granted);
+                else lane.kick(remaining);
+                return;
+            }
+            if (members.length != 0 && lane.members.isEmpty() && lane.head == null) {
                 // A resident moved or detached while in flight. An arbitrary
                 // number of stale empty cells must not live until the next tick.
                 retire(lane);
@@ -541,7 +850,12 @@ public final class IndependentRegions<D> implements AutoCloseable {
             long target = lane.next;
             if (target == 0 || start - target > 5_000_000L) target = start;
             lane.next = target + PERIOD;
-            lane.schedule(lane.next - end);
+            // Handoff and requeueing may themselves have crossed the next deadline.
+            long delay = lane.next - System.nanoTime();
+            // A granted neighbour already owns the next turn. Don't wake a worker just to park.
+            if (granted != null && delay <= 0 && lane.delay() == 0)
+                parkBehind(lane, granted);
+            else lane.schedule(delay);
         }
     }
 
@@ -555,12 +869,13 @@ public final class IndependentRegions<D> implements AutoCloseable {
         endYield(lane);
         reservations.remove(lane.key);
         handoff(lane);
-        history.put(lane.key, lane.view());
+        if (lane.timing == null) return;
+        history.put(lane.key, lane.timedView(System.nanoTime(), false));
         if (history.size() > 32) history.remove(history.keySet().iterator().next());
     }
 
     private void finish(Entry entry) {
-        synchronized (lock) { if (!live.remove(entry)) return; }
+        synchronized (lock) { if (live.remove(entry.handle.phase) == null) return; }
         Outcome outcome;
         Throwable failure = null;
         try {
@@ -568,11 +883,11 @@ public final class IndependentRegions<D> implements AutoCloseable {
             else if (entry.failure != null) { outcome = null; failure = entry.failure; }
             else if (!entry.loaded) outcome = Outcome.UNLOADED;
             else outcome = entry.work.commit() ? Outcome.COMMITTED : Outcome.STALE;
-        } catch (RuntimeException | AssertionError | LinkageError ex) { outcome = null; failure = ex; }
-        catch (Error fatal) {
+        } catch (Throwable ex) {
             synchronized (lock) { failed++; }
-            entry.handle.future.completeExceptionally(fatal);
-            throw fatal;
+            entry.handle.future.completeExceptionally(ex);
+            RegionMailbox.rethrowFatal(ex);
+            return;
         }
         synchronized (lock) {
             if (failure != null) failed++;
@@ -592,21 +907,29 @@ public final class IndependentRegions<D> implements AutoCloseable {
             enabled = value;
             if (enabled) return;
             stopGeneration++;
+            history.clear();
+            quota.reset();
+            lastLimit = budget;
             parked = 0;
             reservations.clear();
             for (var lane : lanes.values()) {
+                lane.timing = null;
+                lane.ticks = lane.cost = lane.worst = 0;
                 endYield(lane);
+                if (lane.wave != null) lane.wave.discard();
                 lane.blocker = null;
                 if (lane.followers != null) lane.followers.clear();
             }
             for (var resident : List.copyOf(residents)) resident.detach(null);
-            rest = new ArrayList<>(live);
+            rest = new ArrayList<>(live.values());
             live.clear();
+            cancellations.clear();
             incoming.clear();
             completed.clear();
             for (var it = lanes.values().iterator(); it.hasNext();) {
                 var lane = it.next();
-                lane.waiting.clear();
+                lane.head = lane.tail = null;
+                lane.queued = 0;
                 if (!lane.busy) {
                     if (lane.wakeup != null) lane.wakeup.cancel(false);
                     it.remove();
@@ -627,19 +950,32 @@ public final class IndependentRegions<D> implements AutoCloseable {
         }
     }
     public List<View<D>> views(int limit) {
+        return timings(limit).stream().map(Timing::view).toList();
+    }
+    /** Live cells first, then recently retired cells with their final sample window frozen. */
+    public List<Timing<D>> timings(int limit) {
         if (limit < 1 || limit > 256) throw new IllegalArgumentException("Invalid view limit");
         synchronized (lock) {
-            List<View<D>> views = new ArrayList<>(limit);
+            long now = System.nanoTime();
+            var views = new ArrayList<Timing<D>>(limit);
+            var idle = new ArrayList<Lane>();
             for (Lane lane : lanes.values()) {
                 if (views.size() == limit) break;
-                views.add(lane.view());
+                if (lane.timing == null) continue;
+                if (lane.live()) views.add(lane.timedView(now, true));
+                else if (idle.size() < limit) idle.add(lane);
+            }
+            // A drained one-shot lane can still be waiting for its final wakeup.
+            for (var lane : idle) {
+                if (views.size() == limit) break;
+                views.add(lane.timedView(now, false));
             }
             if (views.size() < limit) {
                 var recent = new ArrayList<>(history.values());
                 Collections.reverse(recent);
                 for (var view : recent) {
                     if (views.size() == limit) break;
-                    if (!lanes.containsKey(view.key())) views.add(view);
+                    if (!lanes.containsKey(view.view().key())) views.add(view);
                 }
             }
             return List.copyOf(views);
@@ -647,18 +983,22 @@ public final class IndependentRegions<D> implements AutoCloseable {
     }
     public String status() {
         Stats s;
-        int sleeping, turns, windows;
+        int sleeping, turns, windows, usedLimit, oldPulses = 0;
         long woken, opened, expired;
         synchronized (lock) {
             s = stats();
+            for (var key : active) if (!lanes.get(key).running()) oldPulses++;
             sleeping = parked;
             turns = reservations.size();
             woken = handoffs;
             windows = yielding.size();
             opened = yieldWindows;
             expired = yieldExpired;
+            usedLimit = lastLimit;
         }
         return "clockCells=" + s.cells() + " clockBusy=" + s.running() + " clockPeak=" + s.peak()
+                + " clockDraining=" + oldPulses
+                + " clockQuota=" + quota.current() + " clockLastLimit=" + usedLimit
                 + " clockPulses=" + s.pulses() + " clockSteps=" + s.steps() + " clockPending=" + s.pending()
                 + " clockCommitted=" + s.committed() + " clockSkipped=" + s.skipped()
                 + " clockErrors=" + s.failed() + " clockRejected=" + s.rejected() + " clockConflicts=" + s.conflicts()

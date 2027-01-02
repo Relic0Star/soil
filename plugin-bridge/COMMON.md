@@ -1,6 +1,6 @@
 # Soil 常用插件安装与验收
 
-适用环境为 Minecraft 1.20.1、Forge 47.4.32 和 64 位 Java 17。优先在全新目录试开，保留正版验证和本机监听。**CMI 本体尚未实测，预设仅提供公开的 CMILib 库。**
+适用环境为 Minecraft 1.20.1、Forge 47.4.32 和 64 位 Java 17。优先在全新目录试开，保留正版验证和本机监听。**预设仅提供公开的 CMILib 库。** 本地实验分支对 [CMI 9.7.6.5](CMI.md) 的验证使用独立空服。
 
 本文面向 Soil 0.5.9 与兼容层 0.1.5。配置时请核对[混装服读写限制](README.md#混装服的物品方块与标签)、[聊天行为](README.md#聊天收件人与显示内容)和[权限判定](INTEROP.md#权限判定细节)。当前构建的记录见[匿名结果](common-results.json)，复现步骤见[实服测试说明](TESTING.md)。
 
@@ -58,7 +58,7 @@ java -jar soil-plugins-installer.jar --common .
 ## 服主验收顺序
 
 1. 控制台执行 `soilplugins`。八插件组合应有 8 个插件启用，失败数为 0。核对 Vault 的经济与权限提供者、AuthMe 初始化和 CMILib 日志。EssentialsX 会输出一次针对 Forge 混合服的严重级别警告，详见下文。任何其他错误应逐项排查。
-2. 用两个非 OP 测试账号分别验证注册、退出登录、重新登录和重连。为测试账号单独生成口令，不在控制台、公开日志或工单中复用。确认待登录玩家无法移动、向已登录玩家发言、执行 `/list` 或 `/essentials:balance`，并检查登录后原背包是否恢复。
+2. 用两个非 OP 测试账号分别验证注册、退出登录、重新登录和重连。为测试账号单独生成口令，不在控制台、公开日志或工单中复用。确认待登录玩家无法移动、向已登录玩家发言、执行 `/list` 或 `/essentials:balance`，并检查登录后原背包是否恢复。未认证时，命令列表只保留 AuthMe 本身登记并可用于认证的名称。登录后检查获准命令重新出现，执行 `/logout` 后再检查隐藏。列表和实际执行要分别验收。
 3. 为测试账号逐项授予最低权限，分别测试 `/sethome`、`/home`、`/spawn`、`/warp`、`/msg`、`/tpa`、`/tpaccept`、`/back`、`/pay` 和 `/balance`。用两端余额、玩家位置、聊天收件人和实际物品状态交叉检查。`/heal` 和 `/feed` 可能共用冷却。
 4. 验证 `/kit tools` 的授权与冷却，用 `/mute` 检查禁言。让收件人下线，执行 `/mail send` 留言。停服重启后核对原有物品、旧账号登录、家、传送点、权限和双方余额。让收件人执行 `/mail read` 与 `/mail clear`。再撤销测试权限，实际执行命令确认拒绝。任何需要的模组自定义菜单、容器、领地、跨服认证及自定义数据包都要另测。
 
@@ -94,7 +94,7 @@ CMILib 需要对应语言文件。若首次启动允许自动下载，请确认 
 | [EssentialsX 2.20.1](https://github.com/EssentialsX/Essentials/releases/tag/2.20.1) | 与 WorldEdit 的旧组合检查命令、别名执行、停服状态等 | 严格日志检查仍因一条上游平台警告返回非零。新服选用 2.21.2 |
 | [AuthMe 5.7.0](https://github.com/AuthMe/AuthMeReloaded/releases/tag/5.7.0) | SQLite 注册、登录、改密、退出、重连和重启，未登录状态的原版移动、聊天、命令和物品限制 | 预设未带 ProtocolLib。AuthMe 自带的 `protectInventory` 会停用，Soil 单独处理原版背包内容和槽位数据包。不能据此推断其他模组的网络协议或自定义界面受保护 |
 | [AuthMe 6.1.0 Spigot Legacy](https://github.com/AuthMe/AuthMeReloaded/blob/6.1.0/README.md) | 单独测试 Java 17 旧版构件的 SQLite 登录流程 | 上游为较旧游戏版本提供此构件。在 1.20.1 上仅作实验，未安装 PacketEvents，不随预设安装 |
-| [CMILib 1.6.1.6](https://www.zrips.net/cmilib/) 和 [1.5.9.6](https://github.com/Zrips/CMILib/releases/tag/1.5.9.6) | 实际调用帮助、重载、权限拒绝和 PlaceholderAPI 注册。独立插件读取玩家句柄、连接、材料、物品 NBT、头颅纹理并发送屏幕提示 | 只验证了部分公开接口。尚未运行 [CMI 本体](https://www.zrips.net/cmi/)，未验证其命令、经济、数据迁移和与其他管理插件共存 |
+| [CMILib 1.6.1.6](https://www.zrips.net/cmilib/) 和 [1.5.9.6](https://github.com/Zrips/CMILib/releases/tag/1.5.9.6) | 实际调用帮助、重载、权限拒绝和 PlaceholderAPI 注册。独立插件读取玩家句柄、连接、材料、物品 NBT、头颅纹理并发送屏幕提示 | 只验证了部分公开接口。本组未装 CMI 本体。另见[私有组合](CMI.md)，尚未验证旧库迁移和与其他管理插件共存 |
 
 **0.1.5 混装实测。** 八插件预设与 Clumps 12.0.0.4、FerriteCore 6.0.1、Jade 11.13.4 和 ModernFix 5.29.0 同时启用。首次启动和重启均验证两名玩家的认证隔离、飞行权限、消息、传送与转账。其间一人用 `/changepassword` 更换测试口令，之后使用新口令重新登录、重连和跨重启登录。核心保留严格的维度保护。24 人响应数据来自独立的八插件空服，未加入这四个模组。
 

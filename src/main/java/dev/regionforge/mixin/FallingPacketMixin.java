@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.ActorTicks;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.BlockPos;
@@ -27,7 +28,7 @@ abstract class FallingPacketMixin {
         var scope = LivePhase.scope();
         if (scope == null || scope.stockModSet()) return new DirectionalPlaceContext(world, pos, direction, item, face);
         scope.check(world);
-        return scope.call(() -> new DirectionalPlaceContext(world, pos, direction, item, face));
+        return scope.call(FALLING_CONTEXT, () -> new DirectionalPlaceContext(world, pos, direction, item, face));
     }
 
     // Vanilla then asks the state captured before constructing the context.
@@ -38,7 +39,7 @@ abstract class FallingPacketMixin {
         var scope = LivePhase.scope();
         if (scope == null || scope.stockState(state)) return state.canBeReplaced(context);
         scope.check(context.getLevel());
-        return scope.call(() -> state.canBeReplaced(context));
+        return scope.call(FALLING_REPLACE, state, () -> state.canBeReplaced(context));
     }
 
     @Redirect(method = "m_8119_", require = 0, at = @At(value = "INVOKE", target =
@@ -54,7 +55,7 @@ abstract class FallingPacketMixin {
         if (scope == null) map.broadcast(entity, packet);
         else {
             scope.check(entity.level());
-            scope.perform(() -> map.broadcast(entity, packet));
+            scope.perform(FALLING_BROADCAST, () -> map.broadcast(entity, packet));
         }
     }
 }

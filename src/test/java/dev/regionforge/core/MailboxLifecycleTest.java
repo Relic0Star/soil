@@ -133,18 +133,25 @@ final class MailboxLifecycleTest {
             for(var task:followup)result(task,Outcome.COMMITTED);
         }
     }
-    private void afterFailure(BarrierPool pool){
-        try(var box=new RegionMailbox<String>(pool,4,16,2)){
+    private void afterFailure(BarrierPool pool,boolean commitPhase){
+        try(var box=new RegionMailbox<String>(pool,4,16,3)){
             var failure=new Error("abort wave");
             var bad=box.submit(new Job(0){
-                @Override public RegionMailbox.Location<String> capture(){throw failure;}
+                @Override public RegionMailbox.Location<String> capture(){
+                    if(!commitPhase)throw failure;
+                    return super.capture();
+                }
+                @Override public boolean commit(){throw failure;}
             });
-            var skipped=box.submit(new Job(1));
+            var cancelled=box.submit(new Job(1));
+            check(cancelled.cancel(),"cancel before fatal failure");
+            var skipped=box.submit(new Job(256));
             var next=box.submit(new Job(2));
             try{
                 box.drain(true);
                 throw new AssertionError("fatal error suppressed");
             }catch(Error problem){check(problem==failure,"wrong failure");}
+            result(cancelled,Outcome.CANCELLED);
             for(var ticket:List.of(bad,skipped)){
                 var future=ticket.result().toCompletableFuture();
                 check(future.isCompletedExceptionally(),"failed wave left open");
@@ -191,6 +198,46 @@ final class MailboxLifecycleTest {
             check(commits.equals(List.of(1,2,3,4,5)), "cross-dimensional commit order");
         }
     }
+    private void cancelledBridge(BarrierPool pool) {
+        try (var box = new RegionMailbox<String>(pool, 4, 3, 3)) {
+            var owner = Thread.currentThread();
+            var tasks = new ArrayList<RegionTask>();
+            var events = new ArrayList<String>();
+            var entered = new AtomicIntegerArray(3);
+            var overlap = new CyclicBarrier(2);
+            for (int chunk : new int[]{4, 0, 8}) {
+                int id = tasks.size();
+                var task = box.submit(new Job(chunk) {
+                    @Override public RegionMailbox.Location<String> capture() {
+                        events.add("capture" + chunk);
+                        if (chunk == 8) check(tasks.get(0).cancel(), "cancel captured bridge");
+                        return super.capture();
+                    }
+                    @Override public void compute() {
+                        entered.incrementAndGet(id);
+                        if (chunk == 4) return;
+                        if (Thread.currentThread() == owner || !pool.inWorker())
+                            throw new AssertionError("endpoint computed outside worker pool");
+                        try { overlap.await(4, TimeUnit.SECONDS); }
+                        catch (Exception e) { throw new AssertionError(e); }
+                    }
+                    @Override public boolean commit() {
+                        events.add(Thread.currentThread() == owner ? "commit" + chunk : "worker");
+                        return true;
+                    }
+                });
+                tasks.add(task);
+                task.result().whenComplete((r,e) -> events.add(Thread.currentThread() == owner ? "done" + chunk : "worker"));
+            }
+            box.drain(true);
+            for (int i = 0; i < 3; i++) {
+                check(entered.get(i) == (i == 0 ? 0 : 1), "unexpected compute count for task " + i);
+                result(tasks.get(i), i == 0 ? Outcome.CANCELLED : Outcome.COMMITTED);
+            }
+            check(events.equals(List.of("capture4", "capture0", "capture8", "done4", "commit0", "done0",
+                    "commit8", "done8")), "cancelled bridge delivery order " + events);
+        }
+    }
     private void direct(BarrierPool pool,boolean parallel,int count,boolean adjacent){
         var hashes=new AtomicInteger();
         Object dimension=new Object(){
@@ -226,8 +273,10 @@ final class MailboxLifecycleTest {
                 computeClose(pool,parallel);
                 reentry(pool,parallel);
             }
-            afterFailure(pool);
+            afterFailure(pool,false);
+            afterFailure(pool,true);
             dimensions(pool);
+            cancelledBridge(pool);
             direct(pool,false,16,false);
             direct(pool,true,1,false);
             direct(pool,true,18,true);

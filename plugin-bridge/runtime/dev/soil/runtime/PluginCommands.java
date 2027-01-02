@@ -47,8 +47,12 @@ final class PluginCommands extends SimpleCommandMap {
         for (String alias:command.getAliases()) aliases.add(simple(alias));
         aliases.remove(label);
         String qualified=namespace+":"+label;
+        // A plugin can unregister, rename and re-register the same instance
+        // without an intervening lookup. Retire its old labels and help while
+        // the object is still detached, before register() makes it live again.
+        prune();
         if (registrations.containsKey(qualified)) return false;
-        Entry current=commands.get(label);
+        Entry current=lookup(label);
         boolean plain=!RESERVED.contains(label) && (current==null || !label.equals(current.primary));
         var entry=new Entry(owner,command,namespace,label,plain,aliases);
         command.setLabel(plain ? label : qualified);
@@ -74,10 +78,27 @@ final class PluginCommands extends SimpleCommandMap {
         commands.put(key,entry);
         knownCommands.put(key,entry.command);
     }
-    void remove(Plugin p) {
+    // Command.unregister(map) clears the command's private field without
+    // calling the map. Retire all of its labels before resolving a replacement.
+    private Entry lookup(String name) {
+        Entry e=commands.get(name);
+        if (e==null || e.command.isRegistered()) return e;
+        if (!runtime.primary()) return null;
+        prune();
+        return commands.get(name);
+    }
+    void prune() {
+        if (!runtime.primary()) return;
+        for (var e:registrations.values()) if (!e.command.isRegistered()) {
+            retire(null,true);
+            return;
+        }
+    }
+    void remove(Plugin p) { retire(p,false); }
+    private void retire(Plugin p,boolean onlyDetached) {
         Set<Command> removed=Collections.newSetFromMap(new IdentityHashMap<>());
         registrations.values().removeIf(e->{
-            if (p!=null && e.owner!=p) return false;
+            if (onlyDetached ? e.command.isRegistered() : p!=null && e.owner!=p) return false;
             removed.add(e.command);
             return true;
         });
@@ -86,37 +107,48 @@ final class PluginCommands extends SimpleCommandMap {
             commands.clear();
             knownCommands.clear();
             registrations.values().forEach(this::index);
+            runtime.api.help.retire(removed);
         }
-        removed.forEach(c->c.unregister(this));
+        if (!onlyDetached) removed.forEach(c->c.unregister(this));
     }
     public void clearCommands() { runtime.owner(); remove(null); }
     public Command getCommand(String name) {
-        Entry e=commands.get(key(name));
+        Entry e=lookup(key(name));
         return e==null ? null : e.command;
     }
+    public Collection<Command> getCommands() { return getKnownCommands().values(); }
     public Map<String,Command> getKnownCommands() {
+        prune();
         var result=new LinkedHashMap<String,Command>();
-        commands.forEach((k,e)->result.put(k,e.command));
+        commands.forEach((k,e)->{ if (e.command.isRegistered()) result.put(k,e.command); });
         return Collections.unmodifiableMap(result);
     }
     Set<String> labels() {
+        prune();
         var result=new TreeSet<>(RESERVED);
-        commands.forEach((k,e)->{ if (e.owner.isEnabled()) result.add(k); });
+        commands.forEach((k,e)->{ if (e.owner.isEnabled() && e.command.isRegistered()) result.add(k); });
         return Collections.unmodifiableSet(result);
     }
     private static final Set<String> AUTH_COMMANDS=Set.of("login","register","email","captcha","totp","2fa");
     boolean authenticationCommand(Plugin auth,String label) {
-        var e=commands.get(key(label));
+        var e=lookup(key(label));
         return e!=null && e.owner==auth && AUTH_COMMANDS.contains(key(e.command.getName()));
     }
     boolean allowed(CommandSender from,String label) {
         if (RESERVED.contains(key(label))) return from.hasPermission("soil.plugins");
-        var e=commands.get(key(label));
-        return e!=null && e.owner.isEnabled() && e.command.testPermissionSilent(from);
+        String name=key(label);
+        var e=lookup(name);
+        // A permission provider can re-enter the command map. Its answer
+        // belongs to this exact binding, never a replacement under the same key.
+        return e!=null && e.owner.isEnabled() && e.command.testPermissionSilent(from) &&
+                e.owner.isEnabled() && lookup(name)==e;
+    }
+    private boolean available(CommandSender from,String label) {
+        return runtime.mayExecute(from,label) && allowed(from,label) && runtime.mayExecute(from,label);
     }
     boolean execute(CommandSender from,String label,String[] args) {
         runtime.owner();
-        if (!runtime.mayExecute(from,label) || !allowed(from,label)) return false;
+        if (!available(from,label)) return false;
         if (RESERVED.contains(key(label))) {
             runtime.diagnostics(args).forEach(from::sendMessage);
             return true;
@@ -133,9 +165,12 @@ final class PluginCommands extends SimpleCommandMap {
     }
     List<String> complete(CommandSender from,String label,String[] args,Location pos) {
         runtime.owner();
-        if (!runtime.mayExecute(from,label) || !allowed(from,label)) return List.of();
+        if (!available(from,label)) return List.of();
         if (RESERVED.contains(key(label))) {
-            if (args.length==1) return List.of("channels","nodes","permission").stream().filter(s->s.startsWith(key(args[0]))).toList();
+            if (args.length==1) return List.of("channels","chunks","events","nodes","permission").stream()
+                    .filter(s->s.startsWith(key(args[0]))).toList();
+            if (args.length==2 && args[0].equalsIgnoreCase("events") && "json".startsWith(key(args[1])))
+                return List.of("json");
             if ((args.length==2 && args[0].equalsIgnoreCase("nodes")) ||
                     (args.length==3 && args[0].equalsIgnoreCase("permission"))) {
                 String prefix=key(args[args.length-1]);
@@ -163,7 +198,7 @@ final class PluginCommands extends SimpleCommandMap {
     public List<String> tabComplete(CommandSender from,String line) { return tabComplete(from,line,null); }
     public List<String> tabComplete(CommandSender from,String line,Location pos) {
         String[] parts=line.split(" +",-1);
-        if (parts.length==1) return labels().stream().filter(l->l.startsWith(key(line))&&allowed(from,l)).toList();
+        if (parts.length==1) return labels().stream().filter(l->l.startsWith(key(line))&&available(from,l)).toList();
         return complete(from,parts[0],Arrays.copyOfRange(parts,1,parts.length),pos);
     }
 }

@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -20,7 +21,7 @@ abstract class ObserverTickMixin {
         if (scope == null) level.scheduleTick(pos, block, delay);
         else {
             scope.check(level);
-            scope.perform(() -> level.scheduleTick(pos, block, delay));
+            scope.perform(CIRCUIT_SCHEDULE, () -> level.scheduleTick(pos, block, delay));
         }
     }
 
@@ -31,7 +32,7 @@ abstract class ObserverTickMixin {
         if (scope == null) m_55088_(level, pos, state);
         else {
             scope.check(level);
-            scope.perform(() -> m_55088_(level, pos, state));
+            scope.perform(CIRCUIT_UPDATE, () -> m_55088_(level, pos, state));
         }
     }
 }

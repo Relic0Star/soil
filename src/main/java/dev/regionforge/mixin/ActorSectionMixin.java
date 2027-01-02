@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.entity.*;
@@ -16,7 +17,7 @@ abstract class ActorSectionMixin {
     private void regionforge$moveSection(CallbackInfo ci) {
         var scope = LivePhase.scope();
         if (scope == null || SectionPos.asLong(f_157609_.blockPosition()) == f_157610_) return;
-        scope.perform(((EntityInLevelCallback) (Object) this)::onMove);
+        scope.perform(ENTITY_MOVE, ((EntityInLevelCallback) (Object) this)::onMove);
         ci.cancel();
     }
 }

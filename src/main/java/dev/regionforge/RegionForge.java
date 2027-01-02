@@ -6,6 +6,8 @@ import dev.regionforge.core.Settings;
 import dev.regionforge.core.LoginPacer;
 import dev.regionforge.runtime.Engine;
 import dev.regionforge.runtime.DestinationPrep;
+import dev.regionforge.runtime.HandoffCommand;
+import dev.regionforge.runtime.CompatibilityCommand;
 import net.minecraft.commands.*;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -76,9 +78,7 @@ public final class RegionForge {
         Engine e = current;
         if (e == null) return;
         if (event.phase == TickEvent.Phase.START) {
-            e.beforeTick(event.getServer());
-            var queue = logins;
-            if (queue != null && queue.enabled()) queue.tick();
+            e.beforeTick(event.getServer(), logins);
         } else if (event.phase == TickEvent.Phase.END) e.afterTick(event.getServer());
     }
 
@@ -97,6 +97,7 @@ public final class RegionForge {
                 .executes(ctx -> show(ctx.getSource()))
                 .then(Commands.literal("status").executes(ctx -> show(ctx.getSource())))
                 .then(DestinationPrep.command())
+                .then(HandoffCommand.command())
                 .then(Commands.literal("nearby").executes(ctx -> {
                     var source = ctx.getSource();
                     var position = net.minecraft.core.BlockPos.containing(source.getPosition());
@@ -176,13 +177,7 @@ public final class RegionForge {
                     for (String line : e.health()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
                     return 1;
                 }))
-                .then(Commands.literal("compat").executes(ctx -> {
-                    var e = current;
-                    if (e == null) return 0;
-                    ctx.getSource().sendSuccess(() -> Component.literal(e.hookStatus), false);
-                    for (String line : e.compatibility.explain()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
-                    return 1;
-                }))
+                .then(CompatibilityCommand.command())
                 .then(Commands.literal("player").then(Commands.argument("target", EntityArgument.player()).executes(ctx -> {
                     var e = current;
                     if (e == null) return 0;
@@ -201,7 +196,7 @@ public final class RegionForge {
                 Engine e = current;
                 if (e == null) return 0;
                 if (!e.trySwitchMode(mode)) {
-                    ctx.getSource().sendFailure(Component.literal("RegionForge is changing mode or shutting down. No change applied."));
+                    ctx.getSource().sendFailure(Component.literal("RegionForge is ticking dimensions, changing mode or shutting down. No change applied."));
                     return 0;
                 }
                 return show(ctx.getSource());

@@ -13,7 +13,7 @@ Soil 从全新 [Forge](https://files.minecraftforge.net/net/minecraftforge/forge
 
 使用插件前请停服备份，自行将可信插件及其依赖放进 `plugins/`。再次运行启动脚本时，安装器会准备兼容层运行库。首次启用后，清空插件目录不会自动停用兼容层，恢复纯模组环境请按[停服撤回步骤](plugin-bridge/README.md#运行维护)操作。权限可接入 Bukkit 版或 Forge 版 LuckPerms，插件和模组可通过 Soil 接口双向调用，也可根据目标方块和手持物品的完整注册名，拦截玩家对已加载方块的左键和右键操作。参阅[安装与验收](plugin-bridge/COMMON.md)和[权限与通信示例](plugin-bridge/INTEROP.md)。
 
-**混装服需额外验证保护功能。** 为了保留模组物品、能力和战利品表，兼容层会拒绝部分写入。某些放置操作仅由 Forge 处理，不触发 Bukkit 放置事件。请在 Forge 侧核对领地、登录和物品保护，详见[读写边界](plugin-bridge/README.md#混装服的物品方块与标签)。CMILib 已做局部验证，CMI 本体尚未实测。
+**混装服需额外验证保护功能。** 为了保留模组物品、能力和战利品表，兼容层会拒绝部分写入。某些放置操作仅由 Forge 处理，不触发 Bukkit 放置事件。请在 Forge 侧核对领地、登录和物品保护，详见[读写边界](plugin-bridge/README.md#混装服的物品方块与标签)。公开版验证了部分 CMILib 功能。本地实验分支另有 [CMI 9.7.6.5 隔离测试](plugin-bridge/CMI.md)。
 
 [核心报告](docs/BENCHMARK.html)可查看同一主世界、跨维度和串并行对照。[插件报告](docs/PLUGINS.html)分别列出 24 客户端注册与重连、两种权限方案的 24 客户端交互，以及 40 客户端移动和农场负载。下载 HTML 后可离线查看每个采样窗口。[复现步骤](docs/DEVELOPMENT.md)列明所需构建、参数和存档审计方法。
 
@@ -82,13 +82,17 @@ Soil 在启动时读取 Forge 实际发现的模组 ID。发现额外模组时�
 
 ### 本版测过哪些模组和插件
 
+**开发分支补充验证**　基于 0.5.9 的实验源码提供[库存规划](docs/API.md#使用-forge-物品能力规划一次整理)和[按面读取 Forge 能量并规划供电](docs/API.md#使用-forge-能量能力规划供电)。模组主动接入后，区域线程计算快照，主线程复核并提交。八项严格保护保持生效。详见[模组库存与管道测试](docs/DEVELOPMENT.md#模组库存与跨区块管道)和[玩家、能源及存档验证](docs/DEVELOPMENT.md#玩家能源及存档验证)。这些改动尚未包含在上方的 0.5.9 下载包内。
+
+独立任务会根据主线程耗时调整每刻的接收和完成数量。同批中尚未开始的任务取消后，可在先前的慢任务返回前释放名额。熔炉计时还在排队时，真实熔炉沿用原版烧炼，迟到的进度会作废。[工业模组测试](docs/DEVELOPMENT.md#工业模组断电堵塞和恢复)新增了管道部分接收、粉碎机断电、磨石停转和供电存储网络的重启检查。覆盖范围限于列出的版本、机器和操作。
+
 | 版本或组合 | 实测范围 | 另需验收 |
 | --- | --- | --- |
 | [Create 6.0.8](test/integration/create.json) | [电机和传动](docs/results/v0.5.9/create.json)在重启后仍有转速，传动杆同速，啮合齿轮反转。[方块任务](docs/results/v0.5.9/blockjobs-create.json)核对替换和撤销 | 大型装配、移动结构与其他附属模组 |
 | [农夫乐事 1.3.4、Waystones 14.1.21、Balm 7.3.44](test/integration/mods.json) | [锅内煮饭、木篮、传送板与重启](docs/results/v0.5.9/mods.json) | 玩家跨维度传送、模组界面和自定义配方 |
 | Clumps 12.0.0.4、FerriteCore 6.0.1、Jade 11.13.4、ModernFix 5.29.0 | [四模组与八插件双人实测](plugin-bridge/COMMON.md#015-实服记录与兼容边界)，含登录隔离、转账、撤权和重启 | 客户端显示与高负载。这个四模组组合不会命中三模组优化预设 |
 | 上述八个模组与插件同时启动 | [停服后读取存档](plugin-bridge/mixed-results.json)，核对机壳、炉灶和箱内合金 | 此组合没有客户端登录 |
-| EssentialsX、AuthMe、LuckPerms、Vault、PlaceholderAPI、WorldEdit、CMILib 等 | [精确版本、权限方案和已验证功能](plugin-bridge/VALIDATION.md) | CMI 本体、直接依赖特定服务端内部类的功能以及其他插件版本 |
+| EssentialsX、AuthMe、LuckPerms、Vault、PlaceholderAPI、WorldEdit、CMILib 等 | [精确版本、权限方案和已验证功能](plugin-bridge/VALIDATION.md) | 公开版的 CMI 本体支持、直接依赖特定服务端内部类的功能以及其他插件版本 |
 
 加装模组时请保留默认保护，先按自己的玩法核对存档、权限和物品。实测过的模组也不会自动获得全部并行权限。
 

@@ -19,7 +19,10 @@ import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.permissions.Permission;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.plugin.*;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.StandardMessenger;
@@ -30,10 +33,11 @@ public final class PluginRuntime extends Events implements Bridge {
     private static final class Entry {
         final ExtensionLoader loader;
         final Descriptor info;
-        final List<Permission> permissions=new ArrayList<>();
         JavaPlugin plugin;
-        boolean loaded,failed,disabling;
+        boolean loaded,failed,disabling,listenersPending;
+        long enableCycle;
         Entry(ExtensionLoader loader) { this.loader=loader;this.info=loader.description; }
+        boolean active() { return !disabling && !failed && plugin!=null && plugin.isEnabled(); }
     }
     private final List<Entry> entries=new ArrayList<>();
     private final Map<String,Set<Entry>> declaredBy=new TreeMap<>();
@@ -44,7 +48,14 @@ public final class PluginRuntime extends Events implements Bridge {
     final StandardMessenger messenger=new StandardMessenger();
     final Scheduler scheduler=new Scheduler();
     final Interconnect bus=new Interconnect(this);
+    private final Pickups pickups=new Pickups();
+    private EntityUses entityUses;
+    private final HandActions hands=new HandActions();
+    private final BridgeEvents events=new BridgeEvents();
     private final Set<String> queries=new HashSet<>();
+    // Only active command callbacks are present. A changed attachment makes
+    // the pre-event permission decision stale for that one player.
+    private final Map<UUID,Boolean> filteringCommands=new HashMap<>();
     Host host;
     GameApi api;
     private boolean initialized,online;
@@ -67,18 +78,36 @@ public final class PluginRuntime extends Events implements Bridge {
     }
     @Override public boolean movementListener() { return listening(PlayerMoveEvent.getHandlerList()); }
     @Override public Position moving(UUID id,Position from,Position to) {
+        return moving(id,from,to,()->true);
+    }
+    @Override public Position moving(UUID id,Position from,Position to,BooleanSupplier current) {
         owner();
         Player player=api.current(id);
-        if (player==null || locked(id)) return from;
+        if (player==null || closed || locked(id) || handlingMoves.containsKey(id)) return from;
         if (!movementListener()) return null;
-        var original=api.location(to);
-        var event=new PlayerMoveEvent(player,api.location(from),original.clone());
-        callEvent(event);
-        if (event.isCancelled() || event.getTo()==null || locked(id)) return from;
-        return original.equals(event.getTo()) ? null : api.position(event.getTo());
+        var session=beginAction(handlingMoves,id,player);
+        if (session==null) return from;
+        try {
+            BooleanSupplier live=()->current.getAsBoolean() && session.getAsBoolean();
+            var event=new PlayerMoveEvent(player,api.location(from),api.location(to));
+            var changed=movementTarget(event,live);
+            if (changed==null) return from;
+            if (changed.equals(to)) return null;
+            return changed.validDestination() ? changed : from;
+        } finally { handlingMoves.remove(id); }
+    }
+    Position movementTarget(PlayerMoveEvent event,BooleanSupplier live) {
+        if (!dispatchEvent(event,live) || !live.getAsBoolean() || event.isCancelled()) return null;
+        var destination=event.getTo();
+        if (destination==null) return null;
+        Position changed;
+        try { changed=api.position(destination); }
+        catch (Throwable invalid) { PluginAccess.fatal(invalid);return null; }
+        // A plugin-supplied Location can change the event or retire this login while being read.
+        return live.getAsBoolean() && !event.isCancelled() && event.getTo()==destination ? changed : null;
     }
     private volatile boolean closed;
-    private final ChatEvents chat=new ChatEvents(this);
+    final ChatEvents chat=new ChatEvents(this);
     private volatile boolean primaryChat;
     @Override public boolean primaryChat() { return primaryChat; }
     boolean dirty=true;
@@ -98,6 +127,7 @@ public final class PluginRuntime extends Events implements Bridge {
         Files.createDirectories(dir);
         if (!Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS)) throw new IllegalArgumentException("Invalid plugins folder");
         api=new GameApi(this);
+        entityUses=new EntityUses(api);
         Bukkit.setServer(api.server);
         api.initialize();
         bus.open();
@@ -122,6 +152,7 @@ public final class PluginRuntime extends Events implements Bridge {
         for (var e:entries) {
             try {
                 dependencies(e,false);
+                openPermissions(e.loader);
                 e.plugin=PluginAccess.call(e.loader,e.loader::create);
                 PluginAccess.call(e.plugin,()->{ e.plugin.onLoad();return null; });
                 e.loaded=true;
@@ -203,13 +234,23 @@ public final class PluginRuntime extends Events implements Bridge {
             if (dep!=null && dep.disabling) return;
         }
         JavaPlugin p=e.plugin;
-        try {
+        if (e.listenersPending) {
+            e.disabling=true;
+            try { cleanup(e,"listeners",()->removeListeners(e,p)); }
+            finally { e.disabling=false; }
+            if (e.listenersPending) return;
+        }
+        try (var ignored=scheduler.enteringEnable(p)) {
             dependencies(e,true);
+            // Enabling the economy after CMI loaded can acknowledge a deposit without changing either balance.
+            if (e.info.deferredInjector() && !byName.get("cmi").loader.cmiEconomyReady()) {
+                e.failed=true;
+                reject(e.info.name(),"CMI economy unavailable. Set Economy.Enabled to true in plugins/CMI/config.yml before startup and restart");
+                return;
+            }
+            openPermissions(e.loader);
             PluginAccess.call(p,()->{
-                for (var permission:p.getDescription().getPermissions()) {
-                    addPermission(permission);
-                    e.permissions.add(permission);
-                }
+                for (var permission:p.getDescription().getPermissions()) addPermission(e.loader,permission);
                 commands.registerAll(p.getName(),PluginCommandYamlParser.parse(p));
                 e.loader.executors.open();
                 if (e.loader.translations!=null) e.loader.translations.open();
@@ -226,6 +267,29 @@ public final class PluginRuntime extends Events implements Bridge {
         try { action.run(); }
         catch(Throwable t) { PluginAccess.error(e.info.name()+" cleanup "+phase,t); }
     }
+    private void removeListeners(Entry e,Plugin owner) {
+        // A custom HandlerList can interrupt unregisterAll before it reaches later events.
+        e.listenersPending=true;
+        boolean pending=false,unreadable=false;
+        for (var list:HandlerList.getHandlerLists()) {
+            try {
+                list.unregister(owner);
+                if (list.getClass()==HandlerList.class) continue;
+            } catch (Throwable t) { PluginAccess.error(e.info.name()+" cleanup listener list",t); }
+            try {
+                for (var listener:list.getRegisteredListeners()) if (listener.getPlugin()==owner)
+                    cleanup(e,"listener",()->list.unregister(listener));
+                for (var listener:list.getRegisteredListeners()) if (listener.getPlugin()==owner) pending=true;
+            } catch (Throwable t) {
+                PluginAccess.error(e.info.name()+" checking listener cleanup",t);
+                unreadable=true;
+            }
+        }
+        // The static owner lookup reads the registration slots even if a custom list's getter failed.
+        if (unreadable && !pending) pending=HandlerList.getRegisteredListeners(owner).stream().anyMatch(r->r.getPlugin()==owner);
+        e.listenersPending=pending;
+        if (pending) PluginAccess.LOG.warning("Cannot re-enable "+e.info.name()+" until listener cleanup succeeds");
+    }
     private void disable(List<Entry> group) {
         // A later disable callback must not restart a dependent we already stopped.
         // Nested requests leave entries owned by the outer cascade alone.
@@ -241,15 +305,21 @@ public final class PluginRuntime extends Events implements Bridge {
         JavaPlugin p=e.plugin!=null ? e.plugin : e.loader.getPlugin();
         if (p!=null) scheduler.disable(p);
         if (e.loader.translations!=null) cleanup(e,"translation downloads",e.loader.translations::stop);
-        if (e.plugin!=null && p.isEnabled()) {
-            callEvent(new PluginDisableEvent(p));
-            try { PluginAccess.call(p,()->{p.setEnabled(false);return null;}); }
-            catch(Throwable t) { PluginAccess.error(p.getName()+" disable",t); }
-        }
+        try {
+            // The cascade has already frozen new work. Close while listeners
+            // can still settle items, then let onDisable save the final contents.
+            if (p!=null) cleanup(e,"menus",()->api.menus.disable(p));
+            if (e.plugin!=null && p.isEnabled()) {
+                callEvent(new PluginDisableEvent(p));
+                try { PluginAccess.call(p,()->{p.setEnabled(false);return null;}); }
+                catch(Throwable t) { PluginAccess.error(p.getName()+" disable",t); }
+            }
+        } finally { e.enableCycle=nextEnableCycle(); }
         cleanup(e,"executor services",e.loader.executors::stop);
+        cleanup(e,"permissions",()->closePermissions(e.loader));
         if (p==null) return;
         cleanup(e,"channels",()->bus.disable(p));
-        cleanup(e,"listeners",()->HandlerList.unregisterAll(p));
+        cleanup(e,"listeners",()->removeListeners(e,p));
         cleanup(e,"commands",()->commands.remove(p));
         cleanup(e,"help",()->api.help.remove(p));
         cleanup(e,"services",()->services.unregisterAll(p));
@@ -258,8 +328,6 @@ public final class PluginRuntime extends Events implements Bridge {
             messenger.unregisterOutgoingPluginChannel(p);
         });
         cleanup(e,"attachments",()->api.detach(p));
-        for (var permission:e.permissions) cleanup(e,permission.getName(),()->removePermission(permission));
-        e.permissions.clear();
     }
     private Entry entry(Plugin p) {
         Entry e=byName.get(Descriptor.key(p.getName()));
@@ -317,8 +385,28 @@ public final class PluginRuntime extends Events implements Bridge {
         if (online && !closed) api.tags.reload();
     }
     @Override public boolean channelsIdle() { owner();return online && !closed && bus.channelsIdle(); }
-    @Override public boolean tryQuiesce() { owner();return online && !closed && bus.tryQuiesce(); }
-    @Override public void resumeChannels() { owner();if (!closed) bus.resumeChannels(); }
+    @Override public String shutdownBlocker() {
+        owner();
+        if (!online || closed) return "unavailable";
+        return bus.channelsIdle() ? scheduler.shutdownBlocker() : "channels";
+    }
+    @Override public boolean tryQuiesce() {
+        owner();
+        if (!online || closed || !bus.channelsIdle() || !scheduler.tryQuiesce()) return false;
+        boolean ready=false;
+        try {
+            ready=bus.tryQuiesce();
+            return ready;
+        } finally {
+            if (!ready) scheduler.resume();
+        }
+    }
+    @Override public void resumeChannels() {
+        owner();
+        if (closed) return;
+        bus.resumeChannels();
+        scheduler.resume();
+    }
     @Override public void tick(boolean start) {
         owner();
         if (!online || closed) return;
@@ -335,10 +423,16 @@ public final class PluginRuntime extends Events implements Bridge {
                 long elapsed=System.nanoTime()-tickStart;
                 callEvent(new ServerTickEndEvent(host.tick(),elapsed/1_000_000d,50_000_000L-elapsed));
             }
+            if (host.tick()%20==0) commands.prune();
             syncCommands();
         }
     }
-    private void syncCommands() { if (dirty) { dirty=false; host.commands(labels()); } }
+    private void syncCommands() {
+        if (!dirty) return;
+        var names=labels();
+        dirty=false;
+        host.commands(names);
+    }
     @Override public Set<String> labels() { return commands.labels(); }
     @Override public List<String> status() {
         var good=entries.stream().filter(e->!e.failed && e.plugin!=null && e.plugin.isEnabled())
@@ -349,11 +443,26 @@ public final class PluginRuntime extends Events implements Bridge {
         result.addAll(failures);
         return List.copyOf(result);
     }
+    // Deliberately separate from PluginManager.callEvent: a plugin can fire
+    // the same Bukkit class itself, without a corresponding game action.
+    boolean forward(org.bukkit.event.Event event) {
+        return forward(event,null);
+    }
+    boolean forward(org.bukkit.event.Event event,BooleanSupplier live) {
+        boolean success=dispatchEvent(event,live);
+        events.completed(event,success,host.tick());
+        return success;
+    }
     List<String> diagnostics(String[] args) {
         owner();
         if (args.length==0) return status();
         if (args.length==1 && args[0].equalsIgnoreCase("channels")) return bus.status();
         if (args.length==1 && args[0].equalsIgnoreCase("chunks")) return List.of(host.chunkStatus());
+        if (args[0].equalsIgnoreCase("events")) {
+            if (args.length==1) return events.lines(false);
+            if (args.length==2 && args[1].equalsIgnoreCase("json")) return events.lines(true);
+            return List.of("Usage: /soilplugins events [json]");
+        }
         if (args[0].equalsIgnoreCase("nodes")) {
             String prefix=args.length<2 || args[1].equals("*") ? "" : Descriptor.key(args[1]);
             if (args.length>3 || !prefix.matches("[a-z0-9_.:/-]{0,256}") ||
@@ -383,7 +492,49 @@ public final class PluginRuntime extends Events implements Bridge {
                     " explicit="+explicitPermission(id,key)+" forge="+host.forgePermission(id,key),
                     "  plugin="+key+" target="+host.permissionTarget(key)+" handler="+host.permissionHandler());
         }
-        return List.of("Usage: /soilplugins [channels | chunks | nodes [prefix | *] [page] | permission <online player> <node>]");
+        return List.of("Usage: /soilplugins [channels | chunks | events [json] | nodes [prefix | *] [page] | permission <online player> <node>]");
+    }
+    @Override public boolean interestedInCommandSend() {
+        return !closed && listening(PlayerCommandSendEvent.getHandlerList());
+    }
+    @Override public boolean commandSession(UUID id) { return !closed && api.current(id)!=null; }
+    @Override public boolean filteringCommands(UUID id) { return filteringCommands.containsKey(id); }
+    void commandPermissionsChanged(UUID id) {
+        if (id!=null && primary()) filteringCommands.replace(id,true);
+    }
+    private boolean loginCommand(String label) {
+        return auth!=null && auth.command(label) && host.pluginRoot(label);
+    }
+    @Override public Set<String> visibleCommands(UUID id,Set<String> labels) {
+        owner();
+        var player=api.current(id);
+        if (closed || player==null || filteringCommands(id)) return Set.of();
+        boolean watching=interestedInCommandSend(),restricted=locked(id);
+        if (!watching && !restricted) return labels;
+        // Map keys support deletion by name, iterator and removeIf but do not
+        // permit new roots or the restoration of another listener's removals.
+        var visible=new LinkedHashMap<String,Boolean>();
+        for (String label:labels)
+            if (!restricted || loginCommand(label)) visible.put(label,Boolean.TRUE);
+        if (!watching) return Set.copyOf(visible.keySet());
+        filteringCommands.put(id,false);
+        try {
+            // A native op/deop can enter here before the next player snapshot.
+            // Only refresh the wrapper that was already admitted above.
+            if (api.player(id)!=player || !forward(new PlayerCommandSendEvent(player,visible.keySet())) ||
+                    closed || api.current(id)!=player) return Set.of();
+            commands.prune();
+            if (dirty || filteringCommands.get(id)) {
+                // Recheck only bridge-owned roots. Never add a grant that the
+                // native graph or an earlier listener did not expose.
+                visible.keySet().removeIf(label->host.pluginRoot(label) && !commands.allowed(player,label));
+                if (closed || api.current(id)!=player) return Set.of();
+            }
+            // A listener may log the player out or replace a command. A
+            // newly granted root can wait for the queued post-login send.
+            if (locked(id)) visible.keySet().removeIf(label->!loginCommand(label));
+            return Set.copyOf(visible.keySet());
+        } finally { filteringCommands.remove(id); }
     }
     @Override public boolean allowed(UUID id,boolean admin,String label) {
         if (!primary() || closed || (id==null && !admin)) return false;
@@ -416,7 +567,10 @@ public final class PluginRuntime extends Events implements Bridge {
         String key=Descriptor.key(node);
         var owners=declaredBy.get(key);
         if (owners!=null) for (var entry:owners) {
-            if (!entry.disabling && !entry.failed && entry.plugin.isEnabled()) return api.pluginPermission(id,key);
+            if (!entry.active()) continue;
+            // Permission providers can synchronously restart the declaring plugin.
+            long cycle=entry.enableCycle;
+            return api.pluginPermission(id,key) && !closed && entry.enableCycle==cycle && entry.active();
         }
         return false;
     }
@@ -455,42 +609,63 @@ public final class PluginRuntime extends Events implements Bridge {
         var player=api.player(id);
         if (player==null) return Messages.json(Component.text("No player session"));
         var event=new PlayerLoginEvent(player,"",address);
-        api.entering(id);
-        try { callEvent(event); } finally { api.admitted(id); }
-        if (event.getResult()==PlayerLoginEvent.Result.ALLOWED) return null;
+        if (!api.entering(id)) return Messages.json(Component.text("Login already in progress"));
+        try { callEvent(event); } finally { api.loginEventDone(id); }
+        if (api.current(id)!=player || event.getResult()==PlayerLoginEvent.Result.ALLOWED) return null;
         api.retire(id);
         return Messages.json(event.kickMessage());
     }
     @Override public void joined(UUID id) {
         owner();
-        Player player=api.player(id);
+        Player player=api.joining(id);
         if (player==null) return;
         if (auth!=null) auth.entered(player);
         var event=new PlayerJoinEvent(player,(Component)null);
         callEvent(event);
         if (event.joinMessage()!=null) api.broadcast(event.joinMessage(),null);
     }
+    private void retireActions(UUID id) {
+        // Keep each slot occupied until its outer callback unwinds, even across a reconnect.
+        handlingClicks.replace(id,false);
+        handlingChanges.replace(id,false);
+        handlingMoves.replace(id,false);
+        var view=nativeChests.get(api.current(id));
+        if (view!=null && view.phase!=ChestView.Phase.CLOSE) view.abort();
+        hands.retire(id);
+        pickups.retire(id);
+        entityUses.retire(id);
+    }
     @Override public void quit(UUID id) {
         owner();
+        retireActions(id);
+        if (api.abortLogin(id)) return;
         Player player=api.current(id);
         if (player==null) return;
+        api.menus.leaving(player);
         try {
+            // Return the native cursor and deliver one close while the old session is still identifiable.
+            try { api.menus.retire(id); }
+            catch (Throwable t) { PluginAccess.error("Menu close on player quit",t); }
             var event=new PlayerQuitEvent(player,(Component)null);
             callEvent(event);
             if (event.quitMessage()!=null) api.broadcast(event.quitMessage(),id);
         } finally {
             if (auth!=null) auth.left(player);
-            api.retire(id);
+            api.retireAfterQuit(player);
         }
     }
     @Override public void changedWorld(UUID id,String from) {
         owner();
+        retireActions(id);
+        api.menus.retire(id);
         Player player=api.player(id);
         World old=api.world(from);
         if (player!=null && old!=null) callEvent(new PlayerChangedWorldEvent(player,old));
     }
     @Override public void respawn(UUID id) {
         owner();
+        retireActions(id);
+        api.menus.retire(id);
         Player player=api.player(id);
         if (player==null) return;
         var origin=player.getLocation();
@@ -507,8 +682,73 @@ public final class PluginRuntime extends Events implements Bridge {
         callEvent(event);
         return event.isCancelled();
     }
-    private final Map<Player,ChestView> closingChests=new IdentityHashMap<>();
-    ChestView closingChest(Player player) { owner();return closingChests.get(player); }
+    private final Map<Player,ChestView> nativeChests=new IdentityHashMap<>();
+    @Override long listenerCycle(Plugin plugin) { return isPluginEnabled(plugin) ? menuCycle(plugin) : -1; }
+    long menuCycle(Plugin plugin) {
+        if (closed || plugin==null || !plugin.isEnabled()) return -1;
+        var owner=entry(plugin);
+        return owner.failed || owner.disabling ? -1 : owner.enableCycle;
+    }
+    boolean readableMenu(Plugin plugin,long cycle) {
+        var e=byName.get(Descriptor.key(plugin.getName()));
+        // JavaPlugin clears isEnabled before calling onDisable. This exception
+        // covers existing inventories only, never a new window or bound request.
+        return e!=null && e.plugin==plugin && e.loaded && !e.failed && e.enableCycle==cycle &&
+                (e.disabling || !closed && plugin.isEnabled());
+    }
+    @Override public boolean menuClick(MenuClick click) { return api.menus.click(click); }
+    @Override public boolean menuDrag(MenuDrag drag) { return api.menus.drag(drag); }
+    @Override public List<StackData> menuInitial(UUID player,long token,List<StackData> beforeClose) {
+        return api.menus.initial(player,token,beforeClose);
+    }
+    @Override public void menuChanged(UUID player,long token,List<StackData> contents) {
+        api.menus.changed(player,token,contents);
+    }
+    @Override public void menuClosed(UUID player,long token,List<StackData> finalSlots) {
+        api.menus.closed(player,token,finalSlots);
+    }
+    ChestView nativeChest(Player player) { owner();return nativeChests.get(player); }
+    @Override public boolean interestedInChestOpen() {
+        return online && !closed && listening(InventoryOpenEvent.getHandlerList());
+    }
+    @Override public boolean interestedInChestClick() {
+        return online && !closed && listening(InventoryClickEvent.getHandlerList());
+    }
+    @Override public boolean interestedInChestDrag() {
+        return online && !closed && listening(InventoryDragEvent.getHandlerList());
+    }
+    private boolean nativeAction(ClosedChest chest,ChestView.Phase phase,Predicate<ChestView> action) {
+        owner();
+        var player=api.current(chest.player());
+        if (player==null || locked(chest.player()) || nativeChests.containsKey(player)) return false;
+        var view=new ChestView(api,player,chest,phase);
+        nativeChests.put(player,view);
+        try { return action.test(view) && view.active(); }
+        finally { nativeChests.remove(player);view.retire(); }
+    }
+    @Override public boolean chestOpening(ClosedChest chest) {
+        owner();
+        return !interestedInChestOpen() || nativeAction(chest,ChestView.Phase.OPEN,view->{
+            var event=new InventoryOpenEvent(view);
+            return forward(event,view::active) && !event.isCancelled();
+        });
+    }
+    @Override public boolean chestClick(ClosedChest chest,MenuClick click) {
+        owner();
+        if (!chest.player().equals(click.player()) || chest.containerId()!=click.token() ||
+                !chest.cursor().equals(click.cursor())) return false;
+        return !interestedInChestClick() || nativeAction(chest,ChestView.Phase.ACTION,view->{
+            var event=MenuClicks.event(view,click);
+            return event!=null && forward(event,view::active) && !event.isCancelled();
+        });
+    }
+    @Override public boolean chestDrag(ClosedChest chest,MenuDrag drag) {
+        owner();
+        if (!chest.player().equals(drag.player()) || chest.containerId()!=drag.token() ||
+                !chest.cursor().equals(drag.before())) return false;
+        return !interestedInChestDrag() || nativeAction(chest,ChestView.Phase.ACTION,
+                view->api.menus.drag(view,drag,view::active));
+    }
     @Override public boolean interestedInChestClose() {
         return online && !closed && listening(InventoryCloseEvent.getHandlerList());
     }
@@ -516,26 +756,58 @@ public final class PluginRuntime extends Events implements Bridge {
         owner();
         if (!interestedInChestClose() || locked(chest.player())) return;
         var player=api.current(chest.player());
-        if (player==null || closingChests.containsKey(player)) return;
-        var view=new ChestView(api,player,chest);
-        closingChests.put(player,view);
-        try { callEvent(new InventoryCloseEvent(view)); }
-        finally { closingChests.remove(player);view.retire(); }
+        if (player==null) return;
+        var previous=nativeChests.get(player);
+        if (previous!=null) {
+            if (previous.phase==ChestView.Phase.CLOSE) return;
+            previous.abort();
+        }
+        var view=new ChestView(api,player,chest,ChestView.Phase.CLOSE);
+        nativeChests.put(player,view);
+        try { forward(new InventoryCloseEvent(view)); }
+        finally {
+            if (previous==null) nativeChests.remove(player);
+            else nativeChests.put(player,previous);
+            view.retire();
+        }
     }
-    private final Set<UUID> handlingClicks=new HashSet<>();
-    @Override public boolean interestedInInteract() {
+    private final Map<UUID,Boolean> handlingClicks=new HashMap<>();
+    private final Map<UUID,Boolean> handlingChanges=new HashMap<>();
+    private final Map<UUID,Boolean> handlingMoves=new HashMap<>();
+    boolean activePlayer(UUID id,Player player) {
+        return !closed && api.current(id)==player && !locked(id);
+    }
+    private BooleanSupplier beginAction(Map<UUID,Boolean> active,UUID id,Player player) {
+        if (player==null || active.putIfAbsent(id,true)!=null) return null;
+        return ()->Boolean.TRUE.equals(active.get(id)) && activePlayer(id,player);
+    }
+    @Override public boolean interestedInChanges(UUID id) {
+        return handlingChanges.containsKey(id) || bus.hasChangeRules();
+    }
+    @Override public boolean denyChange(dev.soil.api.Soil.BlockChange change) {
+        owner();
+        var id=change.player();
+        if (closed || locked(id)) return true;
+        var live=beginAction(handlingChanges,id,api.current(id));
+        if (live==null) return true;
+        try {
+            return bus.denied(change,live) || !live.getAsBoolean();
+        } finally { handlingChanges.remove(id); }
+    }
+    @Override public boolean interestedInInteract(UUID id) {
         // A callback can unregister the last hook before re-entering the Forge adapter.
-        return !handlingClicks.isEmpty() || bus.hasClickRules() || listening(PlayerInteractEvent.getHandlerList());
+        return handlingClicks.containsKey(id) || bus.hasClickRules() || listening(PlayerInteractEvent.getHandlerList());
     }
     @Override public UseResult interact(Interaction click) {
         owner();
         var original=click.original();
         var id=click.player();
         if (closed || locked(id)) return UseResult.DENIED;
-        if (!interestedInInteract()) return original;
+        if (!interestedInInteract(id)) return original;
         var player=api.current(id);
-        if (player==null) return original;
-        if (!handlingClicks.add(id)) return UseResult.DENIED;
+        if (player==null && !handlingClicks.containsKey(id)) return original;
+        var live=beginAction(handlingClicks,id,player);
+        if (live==null) return UseResult.DENIED;
         try {
             var pos=click.pos();
             var hit=click.hit();
@@ -544,8 +816,8 @@ public final class PluginRuntime extends Events implements Bridge {
                     || stack.amount()>0 && api.itemType(stack)==null;
             if (bus.hasClickRules() && bus.denied(new dev.soil.api.Soil.BlockClick(id,pos.world(),
                     (int)pos.x(),(int)pos.y(),(int)pos.z(),click.block(),click.face(),stack.key(),
-                    stack.amount(),click.offHand(),hit!=null,nativeOnly))) return UseResult.DENIED;
-            if (closed || api.current(id)!=player || locked(id)) return UseResult.DENIED;
+                    stack.amount(),click.offHand(),hit!=null,nativeOnly),live)) return UseResult.DENIED;
+            if (!live.getAsBoolean()) return UseResult.DENIED;
             // No synthetic Material or mutable native object in plugin code.
             if (nativeOnly || !listening(PlayerInteractEvent.getHandlerList())) return original;
             var event=new PlayerInteractEvent(player,hit==null ? Action.LEFT_CLICK_BLOCK : Action.RIGHT_CLICK_BLOCK,
@@ -556,8 +828,7 @@ public final class PluginRuntime extends Events implements Bridge {
             // default in place would force use on Forge even when sneaking.
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.valueOf(original.block().name()));
             event.setUseItemInHand(org.bukkit.event.Event.Result.valueOf(original.item().name()));
-            callEvent(event);
-            if (closed || api.current(id)!=player || locked(id)
+            if (!forward(event,live) || !live.getAsBoolean()
                     || event.useInteractedBlock()==null || event.useItemInHand()==null) return UseResult.DENIED;
             return original.merge(Use.valueOf(event.useInteractedBlock().name()),Use.valueOf(event.useItemInHand().name()));
         } finally {
@@ -567,30 +838,145 @@ public final class PluginRuntime extends Events implements Bridge {
     @Override public boolean interestedInPlace() { return listening(BlockPlaceEvent.getHandlerList()); }
     @Override public boolean place(Placement change) {
         owner();
+        var id=change.player();
+        if (closed || locked(id) || handlingChanges.containsKey(id)) return true;
         if (!interestedInPlace()) return false;
         if (change.stack().amount()>0 && api.itemType(change.stack())==null) return false;
-        Player player=api.player(change.player());
-        if (player==null) return false;
-        var previous=change.replaced().stream().map(api::snapshot).toList();
-        var clicked=api.block(change.against());
-        var stack=api.stack(change.stack());
-        var slot=change.offHand() ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND;
-        if (stack==null) stack=new ItemStack(Material.AIR);
-        var event=previous.size()==1 ?
-                new BlockPlaceEvent(previous.get(0).getBlock(),previous.get(0),clicked,stack,player,true,slot) :
-                new BlockMultiPlaceEvent(previous,clicked,stack,player,true,slot);
-        callEvent(event);
-        return event.isCancelled() || !event.canBuild();
+        var player=api.current(id);
+        var live=beginAction(handlingChanges,id,player);
+        if (live==null) return true;
+        try {
+            var previous=change.replaced().stream().map(api::snapshot).toList();
+            var clicked=api.block(change.against());
+            var stack=api.stack(change.stack());
+            var slot=change.offHand() ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND;
+            if (stack==null) stack=new ItemStack(Material.AIR);
+            var event=previous.size()==1 ?
+                    new BlockPlaceEvent(previous.get(0).getBlock(),previous.get(0),clicked,stack,player,true,slot) :
+                    new BlockMultiPlaceEvent(previous,clicked,stack,player,true,slot);
+            return !forward(event,live) || event.isCancelled() || !event.canBuild() || !live.getAsBoolean();
+        } finally { handlingChanges.remove(id); }
+    }
+    @Override public boolean interestedInBreak() { return listening(BlockBreakEvent.getHandlerList()); }
+    @Override public boolean interestedInDrop(UUID id) { return !closed && hands.drops(id); }
+    @Override public boolean interestedInSwap(UUID id) { return !closed && hands.swaps(id); }
+    @Override public boolean interestedInHeld(UUID id) { return !closed && hands.selections(id); }
+    @Override public boolean denyHeld(UUID id,int previous,int next) {
+        owner();
+        return closed || locked(id) || hands.denyHeld(api,id,previous,next);
+    }
+    @Override public boolean denyDrop(UUID id,StackData stack) {
+        owner();
+        return closed || locked(id) || hands.denyDrop(api,id,stack);
+    }
+    @Override public HandSwap swapHands(UUID id,HandSwap proposal) {
+        owner();
+        return closed || locked(id) ? null : hands.swap(api,id,proposal);
+    }
+    @Override public boolean interestedInEntityUse(UUID player,boolean precise) {
+        return online && !closed && entityUses.interested(player,precise);
+    }
+    @Override public boolean entityUse(EntityUse input) {
+        owner();
+        return online && !closed && entityUses.use(input,-1,null);
+    }
+    @Override public boolean interestedInStandManipulation(UUID player) {
+        return online && !closed && entityUses.interestedInStand(player);
+    }
+    @Override public boolean manipulateStand(EntityUse input,int slot,StackData held) {
+        owner();
+        return online && !closed && held!=null && entityUses.use(input,slot,held);
+    }
+    @Override public boolean interestedInFrameChange(UUID player) {
+        return online && !closed && entityUses.interestedInFrame(player);
+    }
+    @Override public boolean changeFrame(EntityUse input,StackData proposed,boolean place) {
+        owner();
+        return online && !closed && proposed!=null && entityUses.changeFrame(input,proposed,place);
+    }
+    @Override public boolean interestedInBucket(UUID id,boolean fill) {
+        return online && !closed && (handlingChanges.containsKey(id) || listening(fill ?
+                PlayerBucketFillEvent.getHandlerList() : PlayerBucketEmptyEvent.getHandlerList()));
+    }
+    @Override public boolean bucket(BucketUse input) {
+        owner();
+        var id=input.player();
+        var player=api.current(id);
+        if (closed || player==null || locked(id) || handlingChanges.containsKey(id)) return false;
+        if (!interestedInBucket(id,input.fill())) return true;
+        var type=api.itemType(input.bucket());
+        if (type==null || api.itemType(input.result())==null) return true;
+        var live=beginAction(handlingChanges,id,player);
+        if (live==null) return false;
+        try {
+            var affected=api.block(input.affected());
+            var clicked=input.affected().equals(input.clicked()) ? affected : api.block(input.clicked());
+            var face=org.bukkit.block.BlockFace.valueOf(input.face());
+            var hand=input.offHand() ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND;
+            var result=api.stack(input.result());
+            PlayerBucketEvent event=input.fill() ?
+                    new PlayerBucketFillEvent(player,affected,clicked,face,type,result,hand) :
+                    new PlayerBucketEmptyEvent(player,affected,clicked,face,type,result,hand);
+            // A replacement ItemStack can run plugin code even from its getters.
+            if (!forward(event,live) || event.isCancelled() || !live.getAsBoolean()) return false;
+            var offered=event.getItemStack();
+            return input.result().equals(api.encode(offered)) && !event.isCancelled() &&
+                    event.getItemStack()==offered && live.getAsBoolean();
+        } finally { handlingChanges.remove(id); }
+    }
+    private final Set<Position> transferring=new HashSet<>();
+    @Override public boolean interestedInHopperMove() {
+        return online && !closed && listening(InventoryMoveItemEvent.getHandlerList());
+    }
+    @Override public boolean interestedInHopperPickup() {
+        return online && !closed && pickups.hopperInterested();
+    }
+    @Override public boolean hopperMove(HopperMove input) {
+        owner();
+        if (closed) return false;
+        var source=input.source().location();
+        var target=input.destination().location();
+        if (source.equals(target) || transferring.contains(source) || transferring.contains(target)) return false;
+        if (!listening(InventoryMoveItemEvent.getHandlerList()) || api.itemType(input.item())==null) return true;
+        transferring.add(source);
+        transferring.add(target);
+        try (var from=new StorageInventory(api,input.source());var to=new StorageInventory(api,input.destination())) {
+            var event=new InventoryMoveItemEvent(from.inventory,api.stack(input.item()),to.inventory,input.push());
+            // The bridge has not debited the source. An edited result must never mint a replacement stack.
+            return forward(event) && !closed && !event.isCancelled() && input.item().equals(api.encode(event.getItem()));
+        } finally {
+            transferring.remove(source);
+            transferring.remove(target);
+        }
+    }
+    @Override public boolean hopperPickup(HopperPickup input) {
+        owner();
+        var at=input.inventory().location();
+        if (closed || !transferring.add(at)) return false;
+        try { return pickups.collect(api,input) && !closed; }
+        finally { transferring.remove(at); }
+    }
+    @Override public boolean interestedInPickup() { return !closed && pickups.interested(); }
+    @Override public PickupResult pickup(Pickup input,BooleanSupplier current) {
+        owner();
+        if (closed || locked(input.player())) return new PickupResult(true,input.delay());
+        return pickups.fire(api,input,current);
     }
     @Override public BreakResult breaking(UUID id,Position pos,int experience) {
         owner();
-        if (!listening(BlockBreakEvent.getHandlerList())) return new BreakResult(false,experience);
-        var player=api.player(id);
-        if (player==null) return new BreakResult(false,experience);
-        var event=new BlockBreakEvent(api.block(pos),player);
-        event.setExpToDrop(experience);
-        callEvent(event);
-        return new BreakResult(event.isCancelled(),Math.max(0,event.getExpToDrop()));
+        var denied=new BreakResult(true,experience,true);
+        if (closed || locked(id) || handlingChanges.containsKey(id)) return denied;
+        if (!interestedInBreak()) return new BreakResult(false,experience,true);
+        var player=api.current(id);
+        var live=beginAction(handlingChanges,id,player);
+        if (live==null) return denied;
+        try {
+            var event=new BlockBreakEvent(api.block(pos),player);
+            event.setExpToDrop(experience);
+            if (!forward(event,live) || event.isCancelled() || !live.getAsBoolean())
+                return denied;
+            return new BreakResult(false,Math.max(0,event.getExpToDrop()),event.isDropItems());
+        } finally { handlingChanges.remove(id); }
     }
     @Override public Chat chat(UUID id,String raw,String decorated) {
         if (closed) return new Chat(true,null);
@@ -625,6 +1011,9 @@ public final class PluginRuntime extends Events implements Bridge {
         if (closed) return;
         if (host!=null) owner();
         closed=true;
+        hands.stop();
+        pickups.stop();
+        if (entityUses!=null) entityUses.stop();
         if (api!=null) api.stopping();
         try {
             if (online) {

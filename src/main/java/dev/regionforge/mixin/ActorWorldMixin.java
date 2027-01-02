@@ -1,8 +1,10 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.RegionForge;
 import dev.regionforge.runtime.ActorTicks;
 import dev.regionforge.runtime.LivePhase;
+import dev.regionforge.runtime.OperationHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
@@ -31,7 +33,7 @@ abstract class ActorWorldMixin {
         if (scope == null) m_8662_(vehicle, passenger);
         else {
             scope.check(level);
-            scope.ownerActor(() -> m_8662_(vehicle, passenger));
+            scope.ownerActor(PASSENGER_TICK, () -> m_8662_(vehicle, passenger));
         }
     }
 
@@ -48,6 +50,7 @@ abstract class ActorWorldMixin {
     private void regionforge$actualTick(Entity entity, CallbackInfo ci) {
         var scope = LivePhase.scope();
         if (scope != null) scope.record(entity);
+        OperationHooks.entity((ServerLevel) (Object) this, entity, scope);
     }
 
     @Inject(method = "m_214171_", at = @At("HEAD"), cancellable = true)
@@ -56,7 +59,7 @@ abstract class ActorWorldMixin {
         if (scope == null) return;
         var world = (ServerLevel) (Object) this;
         scope.check(world);
-        scope.perform(() -> world.gameEvent(event, pos, context));
+        scope.perform(GAME_EVENT, () -> world.gameEvent(event, pos, context));
         ci.cancel();
     }
 
@@ -65,7 +68,7 @@ abstract class ActorWorldMixin {
         var scope = LivePhase.scope();
         if (scope == null) return;
         scope.check((ServerLevel) (Object) this);
-        cir.setReturnValue(scope.call(() -> m_8872_(entity)));
+        cir.setReturnValue(scope.call(ENTITY_ADD, () -> m_8872_(entity)));
     }
 
     @Inject(method = "m_7605_", at = @At("HEAD"), cancellable = true)
@@ -74,7 +77,7 @@ abstract class ActorWorldMixin {
         if (scope == null) return;
         var world = (ServerLevel) (Object) this;
         scope.check(world);
-        scope.perform(() -> world.broadcastEntityEvent(entity, event));
+        scope.perform(ENTITY_EVENT, () -> world.broadcastEntityEvent(entity, event));
         ci.cancel();
     }
 
@@ -84,7 +87,7 @@ abstract class ActorWorldMixin {
         if (scope == null) return;
         var world = (ServerLevel) (Object) this;
         scope.check(world);
-        scope.perform(() -> world.levelEvent(player, event, pos, data));
+        scope.perform(LEVEL_EVENT, () -> world.levelEvent(player, event, pos, data));
         ci.cancel();
     }
 
@@ -95,7 +98,7 @@ abstract class ActorWorldMixin {
         if (scope == null) return;
         var world = (ServerLevel) (Object) this;
         scope.check(world);
-        scope.perform(() -> world.playSeededSound(player, x, y, z, sound, source, volume, pitch, seed));
+        scope.perform(SOUND, () -> world.playSeededSound(player, x, y, z, sound, source, volume, pitch, seed));
         ci.cancel();
     }
 
@@ -106,7 +109,7 @@ abstract class ActorWorldMixin {
         if (scope == null) return;
         var world = (ServerLevel) (Object) this;
         scope.check(world);
-        scope.perform(() -> world.playSeededSound(player, entity, sound, source, volume, pitch, seed));
+        scope.perform(SOUND, () -> world.playSeededSound(player, entity, sound, source, volume, pitch, seed));
         ci.cancel();
     }
 }

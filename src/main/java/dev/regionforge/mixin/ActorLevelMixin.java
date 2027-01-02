@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -19,7 +20,7 @@ abstract class ActorLevelMixin {
         Level level = (Level) (Object) this;
         scope.check(level);
         var local = scope.container(pos);
-        cir.setReturnValue(local != null ? local : scope.call(() -> level.getBlockEntity(pos)));
+        cir.setReturnValue(local != null ? local : scope.call(BLOCK_ENTITY_READ, () -> level.getBlockEntity(pos)));
     }
 
     @Inject(method = "m_6933_", at = @At("HEAD"), cancellable = true)
@@ -28,7 +29,7 @@ abstract class ActorLevelMixin {
         if (scope == null) return;
         Level level = (Level) (Object) this;
         scope.check(level);
-        cir.setReturnValue(scope.call(() -> level.setBlock(pos, state, flags, depth)));
+        cir.setReturnValue(scope.call(BLOCK_SET, () -> level.setBlock(pos, state, flags, depth)));
     }
 
     @Inject(method = "m_7740_", at = @At("HEAD"), cancellable = true)
@@ -37,6 +38,6 @@ abstract class ActorLevelMixin {
         if (scope == null) return;
         Level level = (Level) (Object) this;
         scope.check(level);
-        cir.setReturnValue(scope.call(() -> level.destroyBlock(pos, drops, cause, depth)));
+        cir.setReturnValue(scope.call(BLOCK_DESTROY, () -> level.destroyBlock(pos, drops, cause, depth)));
     }
 }

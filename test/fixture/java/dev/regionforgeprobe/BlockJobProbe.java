@@ -1,16 +1,38 @@
 package dev.regionforgeprobe;
 
 import com.mojang.brigadier.arguments.*;
+import com.mojang.serialization.JsonOps;
 import dev.regionforge.api.*;
+import dev.regionforge.core.PreparedQueue;
+import dev.regionforge.mixin.ChunkTicksAccess;
+import dev.regionforge.runtime.DimensionTicks;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.storage.ChunkStorage;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.ticks.LevelChunkTicks;
+import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.level.ChunkEvent;
 
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.UnaryOperator;
@@ -22,7 +44,131 @@ final class BlockJobProbe {
     private static final CountDownLatch release = new CountDownLatch(1);
     private BlockEntity remembered;
 
+    private record QueueIdentity(ChunkTicksAccess<?> container, PriorityQueue<?> heap) {
+        static QueueIdentity inspect(Object container) {
+            if (!(container instanceof ChunkTicksAccess<?> access) || container.getClass() != LevelChunkTicks.class)
+                throw new IllegalStateException("Unexpected tick container");
+            var heap = PreparedQueue.stockHeap(access.regionforge$getQueue(), ScheduledTick.DRAIN_ORDER);
+            if (heap == null) throw new IllegalStateException("Unexpected tick heap");
+            return new QueueIdentity(access, heap);
+        }
+        boolean unchanged(Object current) {
+            return container == current && heap == container.regionforge$getQueue();
+        }
+        boolean distinct(QueueIdentity other) {
+            return container != other.container && heap != other.heap;
+        }
+    }
+
+    private record Watch(ServerLevel level, LevelChunk chunk, BlockPos pos, Thread owner, QueueIdentity blocks, QueueIdentity fluids) {
+        boolean replacedBy(LevelChunk next) {
+            var b = QueueIdentity.inspect(next.getBlockTicks());
+            var f = QueueIdentity.inspect(next.getFluidTicks());
+            return blocks.distinct(fluids) && b.distinct(f) && blocks.distinct(b) && blocks.distinct(f)
+                    && fluids.distinct(b) && fluids.distinct(f);
+        }
+    }
+    private volatile Watch watched;
+    private boolean unloaded, absent, reticketed;
+    private LevelChunk loaded;
+    private BlockEntity replacement;
+    private final CountDownLatch unblock = new CountDownLatch(1);
+
     BlockJobProbe() { MinecraftForge.EVENT_BUS.addListener(this::register); }
+
+    // Load can precede FULL. Only record identity here, then inspect the map in observe().
+    private void onLoad(ChunkEvent.Load event) {
+        var original = watched;
+        if (original == null || event.getLevel() != original.level()
+                || !event.getChunk().getPos().equals(new ChunkPos(original.pos()))) return;
+        if (Thread.currentThread() != original.owner() || !reticketed || loaded != null
+                || !(event.getChunk() instanceof LevelChunk next)) {
+            System.err.println("RF_EVICT_FAILED early, duplicate or unexpected load");
+            return;
+        }
+        loaded = next;
+        System.out.println("RF_EVICT_LOAD");
+    }
+
+    // The test retains a reference to compare identities, not to infer garbage collection.
+    private void onUnload(ChunkEvent.Unload event) {
+        var original = watched;
+        if (original == null || event.getChunk() != original.chunk()) return;
+        if (Thread.currentThread() != original.owner() || unloaded) {
+            System.err.println("RF_EVICT_FAILED duplicate or off-owner unload");
+            return;
+        }
+        if (!original.blocks().unchanged(original.chunk().getBlockTicks())
+                || !original.fluids().unchanged(original.chunk().getFluidTicks())) {
+            System.err.println("RF_EVICT_FAILED original tick queues changed before unload");
+            return;
+        }
+        unloaded = true;
+        System.out.println("RF_EVICT_UNLOAD tick=" + original.chunk().getLevel().getGameTime());
+    }
+
+    // Forge posts Unload before the save. Read later through the ordered I/O queue.
+    // A detached position and the returned NBT are the only game data used by the continuation.
+    private static void readBarrel(ChunkStorage storage, BlockPos pos, String phase) {
+        storage.read(new ChunkPos(pos)).thenApply(nbt -> storedItems(nbt.orElseThrow(), pos))
+                .whenComplete((items, error) -> System.out.println("RF_EVICT_READ_" + phase
+                        + (error == null ? items : " RF_EVICT_FAILED " + error) + " RF_READ_DONE"));
+    }
+
+    private static String storedItems(CompoundTag chunk, BlockPos pos) {
+        var blocks = chunk.getList("block_entities", Tag.TAG_COMPOUND);
+        if (chunk.getInt("xPos") != (pos.getX() >> 4) || chunk.getInt("zPos") != (pos.getZ() >> 4)
+                || !chunk.contains("LastUpdate", Tag.TAG_LONG) || blocks.size() != 1)
+            throw new IllegalStateException("Unexpected saved chunk at " + pos);
+        var barrel = blocks.getCompound(0);
+        if (!barrel.getString("id").equals("minecraft:barrel") || barrel.getInt("x") != pos.getX()
+                || barrel.getInt("y") != pos.getY() || barrel.getInt("z") != pos.getZ()
+                || !barrel.contains("Items", Tag.TAG_LIST))
+            throw new IllegalStateException("Missing saved barrel at " + pos);
+        return " last=" + chunk.getLong("LastUpdate") + " items=" + NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, barrel.get("Items"));
+    }
+
+    // This observer must never load a chunk or instantiate a block entity from pending NBT.
+    private int observe(MinecraftServer server) {
+        if (Thread.currentThread() != server.getRunningThread() || !server.isDedicatedServer()) return 0;
+        var root = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName();
+        if (root == null || !root.toString().matches("rf-evictclock-[a-z0-9-]{1,30}")
+                || !Files.isRegularFile(Path.of(".regionforge-test-only"),LinkOption.NOFOLLOW_LINKS)
+                || !(remembered instanceof BarrelBlockEntity)) return 0;
+        var level = server.overworld();
+        if (unloaded && watched == null) return 0;
+        var pos = watched == null ? remembered.getBlockPos().immutable() : watched.pos();
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4,pos.getZ() >> 4);
+        String phase;
+        boolean read;
+        if (watched == null) {
+            if (chunk == null || remembered.getLevel() != level
+                    || chunk.getBlockEntities().get(pos) != remembered) return 0;
+            watched = new Watch(level, chunk, pos, Thread.currentThread(), QueueIdentity.inspect(chunk.getBlockTicks()),
+                    QueueIdentity.inspect(chunk.getFluidTicks()));
+            MinecraftForge.EVENT_BUS.addListener(this::onUnload);
+            MinecraftForge.EVENT_BUS.addListener(this::onLoad);
+            phase = "ARMED";
+            read = true;
+        } else if (!unloaded) return 0;
+        else if (chunk == null) {
+            read = !absent;
+            absent = true;
+            phase = "ABSENT";
+        } else {
+            var current = chunk.getBlockEntities().get(pos);
+            if (!absent || chunk != loaded || chunk == watched.chunk() || !(current instanceof BarrelBlockEntity)
+                    || current == remembered || current.isRemoved() || current.getLevel() != level
+                    || !pos.equals(current.getBlockPos()) || !watched.replacedBy(chunk)) return 0;
+            replacement = current;
+            watched = null;
+            phase = "REPLACED";
+            read = false;
+        }
+        System.out.println("RF_EVICT_" + phase + " tick=" + level.getGameTime());
+        if (read) readBarrel(level.getChunkSource().chunkMap, pos, phase);
+        return 1;
+    }
 
     private void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("rfblock").requires(s -> s.hasPermission(4))
@@ -37,12 +183,48 @@ final class BlockJobProbe {
             })))
             .then(Commands.literal("cancelcheck").then(Commands.argument("pos",BlockPosArgument.blockPos())
                 .executes(c->cancelCheck(c.getSource().getLevel().getBlockEntity(BlockPosArgument.getLoadedBlockPos(c,"pos"))))))
+            .then(Commands.literal("lifecycle").then(Commands.argument("pos",BlockPosArgument.blockPos())
+                .then(Commands.argument("unload",BoolArgumentType.bool())
+                .executes(c->lifecycle(c.getSource().getLevel().getBlockEntity(BlockPosArgument.getLoadedBlockPos(c,"pos")),
+                        BoolArgumentType.getBool(c,"unload"))))))
+            .then(Commands.literal("modewave").then(Commands.argument("disable",BoolArgumentType.bool())
+                .executes(c->modeWave(c.getSource().getServer(),BoolArgumentType.getBool(c,"disable")))))
+            .then(Commands.literal("modebatch").executes(c->modeBatch(c.getSource().getServer())))
             .then(Commands.literal("modecheck").then(Commands.argument("pos",BlockPosArgument.blockPos())
                  .then(Commands.argument("label",StringArgumentType.word())
                  .executes(c->modeCheck(c.getSource().getLevel().getBlockEntity(BlockPosArgument.getLoadedBlockPos(c,"pos")),
                          StringArgumentType.getString(c,"label"))))))
+            .then(Commands.literal("observe").executes(c -> observe(c.getSource().getServer())))
+            .then(Commands.literal("reticket").executes(c -> {
+                if (!absent || watched == null || reticketed || Thread.currentThread() != watched.owner()) return 0;
+                reticketed = true;
+                System.out.println("RF_EVICT_RETICKET");
+                return 1;
+            }))
+            .then(Commands.literal("unblock").executes(c -> {
+                System.out.println("RF_EVICT_RELEASE");
+                unblock.countDown();
+                return 1;
+            }))
             .then(Commands.literal("retired").executes(c->add(remembered,"retired",3)))
             .then(Commands.literal("release").executes(c->{release.countDown();return 1;})));
+    }
+
+    // Both registrations and the entire lifetime change precede the next owner poll.
+    private int lifecycle(BlockEntity target, boolean unload) {
+        if (!(target instanceof BarrelBlockEntity barrel) || !barrel.isEmpty()) throw new IllegalArgumentException("empty barrel required");
+        var level = Objects.requireNonNull(target.getLevel());
+        var pos = target.getBlockPos();
+        String kind = unload ? "unload" : "rebind";
+        add(target,"timerold"+kind,2);
+        if (unload) target.onChunkUnloaded();
+        else level.removeBlockEntity(pos);
+        boolean removed = target.isRemoved();
+        target.reviveCaps();
+        if (!unload) level.setBlockEntity(target);
+        if (removed == unload || target.isRemoved() || level.getBlockEntity(pos) != target)
+            throw new IllegalStateException("barrel lifetime transition failed");
+        return add(target,"timerfresh"+kind,3);
     }
 
     // Test fixture only. Deliberately hold the owner for four clock pulses.
@@ -90,6 +272,70 @@ final class BlockJobProbe {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
+    }
+
+    // A completion may post a nested tick. A later capture may turn off parallel work.
+    private int modeWave(MinecraftServer server, boolean disable) {
+        if (!server.isDedicatedServer() || Thread.currentThread()!=server.getRunningThread()) return 0;
+        var engine=Objects.requireNonNull(dev.regionforge.RegionForge.engine());
+        var dimension=server.overworld().dimension();
+        var source=server.createCommandSourceStack().withSuppressedOutput();
+        long owner=Thread.currentThread().getId();
+        RegionScheduler.submitIndependent(server,dimension,-24,-24,l->1,n->n,(level,n)->{
+            var wave=new ArrayList<RegionTask>();
+            for(int x : new int[]{-24,24}){
+                wave.add(RegionScheduler.submit(server,dimension,x,-24,l->{
+                    if (Thread.currentThread().getId()!=owner) throw new IllegalStateException("capture owner");
+                    if (x<0 && disable && server.getCommands().performPrefixedCommand(source,"regionforge off")!=1)
+                        throw new IllegalStateException("capture switch");
+                    return x;
+                },value->Thread.currentThread().getId()==owner,(world,local)->
+                    System.out.println("RF_MAIL_COMMIT x="+x+" local="+local+" owner="+(Thread.currentThread().getId()==owner))));
+            }
+            engine.beforeTick(server);
+            long completed=wave.stream().filter(t->t.result().toCompletableFuture().isDone()).count();
+            System.out.println("RF_MAIL_RETURN completed="+completed+" owner="+(Thread.currentThread().getId()==owner));
+        });
+        return 1;
+    }
+
+    // Arm only in the dedicated dimension-batch fixture. Check both sides of the worker barrier.
+    private boolean armed;
+    private int modeBatch(MinecraftServer server) {
+        if (armed || !server.isDedicatedServer() || Thread.currentThread()!=server.getRunningThread()) return 0;
+        armed=true;
+        var level=server.overworld();
+        var source=server.createCommandSourceStack().withSuppressedOutput();
+        class Hooks {
+            boolean start, body, end;
+            int tick;
+            void attempt(String phase,String mode) {
+                boolean owner=Thread.currentThread()==server.getRunningThread();
+                boolean parallel=DimensionTicks.isParallel(), primary=DimensionTicks.owner()==level;
+                int result=owner?server.getCommands().performPrefixedCommand(source,"regionforge "+mode):-1;
+                System.out.println("RF_BATCH_"+phase+" owner="+owner+" parallel="+parallel+" primary="+primary+" result="+result);
+            }
+            void phase(TickEvent.LevelTickEvent e) {
+                if (e.level!=level || end) return;
+                if (!start && e.phase==TickEvent.Phase.START) {
+                    start=true;
+                    tick=server.getTickCount();
+                    attempt("PRE","safe");
+                } else if (start && e.phase==TickEvent.Phase.END) {
+                    end=true;
+                    attempt(body && tick==server.getTickCount()?"POST":"INCOMPLETE","auto");
+                }
+            }
+            void living(LivingEvent.LivingTickEvent e) {
+                if (e.getEntity().level()!=level || !start || body || end || !e.getEntity().getTags().contains("rf_mode_batch")) return;
+                body=true;
+                attempt("BODY","off");
+            }
+        }
+        var hooks=new Hooks();
+        MinecraftForge.EVENT_BUS.addListener(hooks::phase);
+        MinecraftForge.EVENT_BUS.addListener(hooks::living);
+        return 1;
     }
 
     // Completing a task can synchronously run another mod's callback on the
@@ -142,6 +388,21 @@ final class BlockJobProbe {
         return s.advance();
     }
 
+    private static State late(State state, CountDownLatch gate) {
+        System.out.println("RF_EVICT_HELD");
+        try {
+            if (!gate.await(25,TimeUnit.SECONDS)) throw new IllegalStateException("late step timeout");
+        } catch (InterruptedException | IllegalStateException ex) {
+            // A retired resident discards failures as well as results.
+            System.err.println("RF_EVICT_FAILED late step did not resume");
+            if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+        var next = state.advance();
+        System.out.println("RF_EVICT_RETURNED");
+        return next;
+    }
+
     private void deliver(BlockEntity original,BlockEntity current,String id,int n,Thread owner) {
         if (owner!=Thread.currentThread() || current!=original || current.isRemoved()
                 || current.getLevel().getBlockEntity(current.getBlockPos())!=current)
@@ -151,8 +412,8 @@ final class BlockJobProbe {
         if (current instanceof BarrelBlockEntity barrel) {
             boolean crate=id.matches("(?:timer)?crate[0-7]r[0-4]");
             int slot=crate?id.charAt(id.length()-1)-'0':switch(id) {
-                case "far","rebound","dimension" -> 0;
-                case "timerchain","timercheck" -> 1;
+                case "far","rebound","evictnear","dimension","timerfreshrebind","timerfreshunload" -> 0;
+                case "timerchain","timercheck","timeroldrebind","timeroldunload" -> 1;
                 case "nested" -> 2;
                 default -> throw new IllegalArgumentException("unexpected barrel delivery");
             };
@@ -188,8 +449,18 @@ final class BlockJobProbe {
             if(id.equals("timerchain"))add(b,"nested",3);
         });
         else {
+            var gate = unblock;
+            if (id.equals("late") && (watched == null || target != remembered || ticks != 1))
+                throw new IllegalArgumentException("late step requires the original watched barrel");
+            if (id.equals("rebound") && replacement != null && target != replacement)
+                throw new IllegalArgumentException("replacement changed before submission");
             UnaryOperator<State> step=switch(id) {
                 case "stall" -> BlockJobProbe::stall;
+                case "late" -> s -> late(s,gate);
+                case "rebound","evictnear" -> replacement == null ? State::advance : s -> {
+                    if (s.step() == 0) System.out.println(id.equals("rebound") ? "RF_EVICT_ENTERED" : "RF_EVICT_NEIGHBOUR");
+                    return s.advance();
+                };
                 case "badstep" -> s->{throw new IllegalArgumentException("controlled compute exception");};
                 default -> State::advance;
             };

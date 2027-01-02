@@ -5,10 +5,11 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
-import {profiles,guarded,withLibrary,selectedPlugins,authConfig} from './common-profiles.mjs';
+import {profiles,guarded,withLibrary,selectedPlugins,authConfig,authOnly,legacyAuth} from './common-profiles.mjs';
 
 const [base,output,profile='bridge',cachePath]=process.argv.slice(2);
-const common=profiles.includes(profile);
+const common=profiles.includes(profile)||authOnly(profile);
+if (authOnly(profile)) assert.ok(cachePath,'A verified local AuthMe cache is required');
 const auth=guarded(profile),cmi=withLibrary(profile);
 const bundle=['forgeperms-bundle','luckperms-bundle'].includes(profile);
 const quietFarm=['forgeperms-farm-stop','luckperms-farm-stop'].includes(profile);
@@ -124,14 +125,15 @@ if (profile.startsWith('cmilib')) {
     run(compiler('javac'),['-g:none','-proc:none','-encoding','UTF-8','--release','17','-cp',cp,'-d',dest,path.join(src,'LibraryProbe.java')]);
     const jar='test-library-probe-'+profile+'.jar';
     run(compiler('jar'),['--create','--file',path.join(artifacts,jar),'--no-manifest','--date=2000-01-01T00:00:00Z',
-        '-C',dest,'example/soilprobe/LibraryProbe.class','-C',src,'plugin.yml']);
+        '-C',dest,'example/soilprobe','-C',src,'plugin.yml']);
     fs.copyFileSync(path.join(artifacts,jar),path.join(test,'plugins',jar),fs.constants.COPYFILE_EXCL);
 }
 if (auth) {
-    const profileName=profile==='authme-legacy'?'authme-6.1.0-spigot-legacy':'authme-5.7.0';
+    const profileName=legacyAuth(profile)?'authme-6.1.0-spigot-legacy':'authme-5.7.0';
     const lock=fs.readFileSync(path.join(moduleRoot,'runtime-resources/META-INF/soil-profiles',profileName+'.lock'),'utf8');
     const folder=cache||path.join(moduleRoot,'downloads');
     const cached=lock.trim().split(/\r?\n/).filter(l=>l.startsWith('runtime ')).every(l=>fs.existsSync(path.join(folder,l.split(' ')[2])));
+    if (authOnly(profile)) assert.ok(cached,'Incomplete local AuthMe cache');
     if(!preset) run(java,['-jar',path.join(artifacts,'soil-plugins-installer.jar'),'--authme',test,...(cache||cached?[folder]:[])]);
     // No MaxMind account or external location service is needed for the fixture.
     const data=path.join(test,'plugins/AuthMe');

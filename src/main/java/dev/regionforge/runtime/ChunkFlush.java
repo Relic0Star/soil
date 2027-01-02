@@ -32,16 +32,19 @@ public final class ChunkFlush {
     public static boolean drain(RegionFileStorage storage, Map<ChunkPos,?> queue, FlushGroup pool) {
         if (queue.getClass()!=LinkedHashMap.class || queue.size()<2 || !pool.available()) return false;
         var items=new ArrayList<Pending>(FlushGroup.LIMIT);
-        var tags=new IdentityHashMap<CompoundTag,Boolean>();
+        var owned=new IdentityHashMap<Object,Boolean>();
         var keys=new HashSet<Long>();
         for (var entry:queue.entrySet()) {
             if (!(entry.getValue() instanceof PendingStoreAccess pending)) break;
             var pos=entry.getKey();
             var data=pending.regionforge$data();
             var reply=pending.regionforge$result();
+            // A foreign hashCode can throw halfway through removal. Each write needs its own native reply.
+            if (pos==null || pos.getClass()!=ChunkPos.class || reply==null ||
+                    reply.getClass()!=CompletableFuture.class || owned.put(reply,true)!=null) return false;
             // Deletes, shared tags and unrecognized formats go through vanilla.
-            if (pos==null || data==null || reply==null || reply.isDone()
-                    || data.getClass()!=CompoundTag.class || tags.put(data,true)!=null
+            if (data==null || reply.isDone()
+                    || data.getClass()!=CompoundTag.class || owned.put(data,true)!=null
                     || !data.contains("xPos",Tag.TAG_INT) || !data.contains("zPos",Tag.TAG_INT)
                     || data.getInt("xPos")!=pos.x || data.getInt("zPos")!=pos.z
                     || !data.contains("Status",Tag.TAG_STRING)) break;

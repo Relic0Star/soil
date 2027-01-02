@@ -14,7 +14,7 @@ public interface RegionTask {
      */
     boolean cancel();
 
-    /** A callback's RuntimeException, AssertionError or LinkageError
+    /** A callback's non-Error throwable, AssertionError or LinkageError
      * completes this stage exceptionally. A failed commit is not retried. */
     CompletionStage<Outcome> result();
 }

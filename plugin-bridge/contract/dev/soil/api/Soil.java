@@ -25,6 +25,26 @@ public final class Soil {
      * nativeOnly means Bukkit cannot represent the block or the held stack. */
     public record BlockClick(UUID player,String world,int x,int y,int z,String block,String face,
                              String item,int amount,boolean offHand,boolean rightClick,boolean nativeOnly) {}
+    public enum BlockAction { BREAK, PLACE }
+    /** Registry names only. after is null on BREAK and when a PLACE event
+     * precedes the native write or no change is observable yet.
+     * nativeOnly refers to the blocks, not the item held by the player. */
+    public record BlockDelta(int x,int y,int z,String before,String after,boolean nativeOnly) {
+        public BlockDelta { Objects.requireNonNull(before); }
+    }
+    /** One Forge player event. Repeated writes to a position share one delta,
+     * in first-write order, from its original state to its last observed state. */
+    public record BlockChange(UUID player,String world,BlockAction action,List<BlockDelta> blocks) {
+        public BlockChange {
+            Objects.requireNonNull(player);
+            Objects.requireNonNull(world);
+            Objects.requireNonNull(action);
+            blocks=List.copyOf(blocks);
+            if (blocks.isEmpty()) throw new IllegalArgumentException("No affected blocks");
+            for (var block:blocks) if (action==BlockAction.BREAK && block.after()!=null)
+                throw new IllegalArgumentException("Unexpected replacement for "+action);
+        }
+    }
     public enum PermissionKind { NATIVE, EXPORTED, MAPPED, UNRESOLVED }
     /** Startup routing information. This never asserts that a player is authorized. */
     public record PermissionLink(String plugin,String forge,PermissionKind kind) {}
@@ -55,6 +75,14 @@ public final class Soil {
         byte[] call(String destination,byte[] data) throws Exception;
         /** From any thread. Completes on a later server tick. Never block the server on a future. */
         CompletableFuture<byte[]> request(String destination,byte[] data);
+        /** Start on the server thread from the plugin that owns this player's active
+         * chest menu. The same bounded request queue is used. Closing or replacing
+         * the window cancels the reply, even if the same inventory is reopened.
+         * This cannot undo work already started by the receiver. Recheck permissions
+         * and any relevant slot contents before applying a successful reply. */
+        default CompletableFuture<byte[]> requestForMenu(UUID player,String destination,byte[] data) {
+            throw new UnsupportedOperationException("Menu-bound requests are unavailable");
+        }
         /** Effective online player permission, including registered Forge boolean nodes and plugin permissions.
          * Server thread only. Offline players return false. */
         boolean hasPermission(UUID player,String node);
@@ -73,6 +101,13 @@ public final class Soil {
          * Close on the server thread to unregister. */
         default Subscription denyBlockClicksWhen(Predicate<BlockClick> rule) {
             throw new UnsupportedOperationException("Block click rules are unavailable");
+        }
+        /** Server thread only. Veto a real player's Forge break or placement before
+         * Bukkit mapping. True cancels the whole event, including secondary positions.
+         * False only defers. This does not cover automation, explosions or direct world writes.
+         * Inspect the snapshot without mutating the affected world or player. */
+        default Subscription denyBlockChangesWhen(Predicate<BlockChange> rule) {
+            throw new UnsupportedOperationException("Block change rules are unavailable");
         }
     }
     @FunctionalInterface public interface PermissionSource {

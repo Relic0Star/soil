@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockCollisions;
@@ -22,6 +23,6 @@ abstract class ActorCollisionMixin {
         var scope = LivePhase.scope();
         if (scope == null || scope.stockState(state)) return state.getCollisionShape(world, pos, context);
         if (world instanceof Level level) scope.check(level);
-        return scope.call(() -> state.getCollisionShape(world, pos, context));
+        return scope.call(COLLISION_SHAPE, state, () -> state.getCollisionShape(world, pos, context));
     }
 }

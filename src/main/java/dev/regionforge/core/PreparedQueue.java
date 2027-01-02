@@ -13,9 +13,14 @@ public final class PreparedQueue<T> extends AbstractQueue<T> {
      * priority queue and the ready deque may both be replaced by a mod.
      */
     public static boolean supportsTickQueues(Queue<?> containers, Comparator<?> order, Queue<?> ready) {
-        return containers != null && containers.getClass() == PriorityQueue.class
-                && ready != null && ready.getClass() == ArrayDeque.class
-                && order != null && ((PriorityQueue<?>) containers).comparator() == order;
+        return ready != null && ready.getClass() == ArrayDeque.class && stockHeap(containers, order) != null;
+    }
+
+    /** Both the outer drain queue and each chunk heap must retain their exact vanilla order. */
+    public static <T> PriorityQueue<T> stockHeap(Queue<T> queue, Comparator<?> order) {
+        if (queue == null || queue.getClass() != PriorityQueue.class || order == null) return null;
+        var heap = (PriorityQueue<T>) queue;
+        return heap.comparator() == order ? heap : null;
     }
 
     /** Static so it cannot capture the owner or the original PriorityQueue. */
@@ -43,6 +48,7 @@ public final class PreparedQueue<T> extends AbstractQueue<T> {
 
     private final PriorityQueue<T> source;
     private final Work<T> work;
+    private boolean inserted;
 
     public PreparedQueue(PriorityQueue<T> source) {
         if (source.getClass() != PriorityQueue.class) throw new IllegalArgumentException("Custom priority queue");
@@ -75,6 +81,13 @@ public final class PreparedQueue<T> extends AbstractQueue<T> {
         return work.heap;
     }
 
-    @Override public boolean offer(T t) { return release().offer(t); }
+    // Removal followed by insertion can change deadlines without changing the size.
+    public boolean changed() { return inserted || size() != source.size(); }
+
+    @Override public boolean offer(T t) {
+        boolean accepted = release().offer(t);
+        inserted |= accepted;
+        return accepted;
+    }
     @Override public Iterator<T> iterator() { return release().iterator(); }
 }

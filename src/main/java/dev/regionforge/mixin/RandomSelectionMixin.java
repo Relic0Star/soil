@@ -1,6 +1,7 @@
 package dev.regionforge.mixin;
 
 import dev.regionforge.runtime.RandomTicks;
+import dev.regionforge.runtime.OperationHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -27,7 +28,10 @@ abstract class RandomSelectionMixin {
             target = "Lnet/minecraft/world/level/block/state/BlockState;m_222972_(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/util/RandomSource;)V"))
     private void regionforge$selectPlant(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         var batch = RandomTicks.current(level);
-        if (batch == null || !batch.select(state, pos)) state.randomTick(level, pos, random);
+        if (batch == null || !batch.select(state, pos)) {
+            OperationHooks.random(level, state);
+            state.randomTick(level, pos, random);
+        }
     }
 
     @Redirect(method = "m_8714_", at = @At(value = "INVOKE",
@@ -35,6 +39,7 @@ abstract class RandomSelectionMixin {
     private void regionforge$beforeFluid(FluidState state, Level level, BlockPos pos, RandomSource random) {
         var batch = RandomTicks.current((ServerLevel) level);
         if (batch != null) batch.beforeFluid();
+        OperationHooks.random(level, state);
         state.randomTick(level, pos, random);
     }
 }

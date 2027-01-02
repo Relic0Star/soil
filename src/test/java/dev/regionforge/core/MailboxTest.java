@@ -26,9 +26,27 @@ final class MailboxTest {
         public void compute() {}
         public boolean commit() { return true; }
     }
+    private void cancelledBridge(BarrierPool pool) {
+        try (var box = new RegionMailbox<String>(pool, 4, 4, 4)) {
+            var left = box.submit(new Job(0) {});
+            var right = box.submit(new Job(8) {});
+            var bridge = box.submit(new Job(4) {});
+            var far = box.submit(new Job(32) {
+                public RegionMailbox.Location<String> capture() {
+                    check(bridge.cancel());
+                    return super.capture();
+                }
+            });
+            box.drain(true);
+            check(done(bridge) == Outcome.CANCELLED);
+            for (var task : List.of(left, right, far)) check(done(task) == Outcome.COMMITTED);
+            check(box.status().contains("modGroups=3 "));
+        }
+    }
     int run() throws Exception {
         try (var pool = new BarrierPool("RF-Mailbox", 3, owner.getThreadGroup());
              var box = new RegionMailbox<String>(pool, 4, 16, 10)) {
+            cancelledBridge(pool);
             var captureOrder = new ArrayList<Integer>();
             var commitOrder = new ArrayList<Integer>();
             var tasks = new ArrayList<RegionTask>();

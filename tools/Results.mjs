@@ -792,11 +792,39 @@ function validate(test,r,meta){
         assert.equal(first.post,4584);
         assert.ok(probes?first.overlap>=2:first.overlap===1);
         break;
-    case 'hoppers':
+    case 'hoppers': {
         assert.equal(first.moved.stages,8);
         assert.ok(first.locked.locked===144&&first.locked.source===144&&next.final.output===1296);
-        assert.ok(probes?first.final.hopperTransfers===1584&&first.moved.overlap>=2:first.final.hopperTransfers===0);
+        // Preserve the original checks only for the published 0.5.9 pair.
+        if(meta.modSha256==='fce206a320e6097af6b27b82a2125253473972bd30f24166c54fd66c95981563'
+                &&meta.probeSha256==='16cb71d97c2b36af172ffcafc8c67bb8e7e8716105d1345b6d314ae7f11b60e6') {
+            assert.ok(probes?first.final.hopperTransfers===1584&&first.moved.overlap>=2:first.final.hopperTransfers===0);
+            break;
+        }
+        assert.equal(r.runs.length,2);
+        for(const step of [first.moved,first.locked,first.final,next.final]) {
+            for(const field of ['errors','invalid','hopperTicks','hopperTransfers','joinedMachineTicks'])
+                assert.equal(step[field],0,field);
+            assert.equal(step.comparators,24);
+        }
+        for(const step of [first.moved,first.final]) {
+            assert.equal(step.overlap,1);
+            assert.match(step.proof,/threads=\[Server thread\]/);
+        }
+        for(const step of [first.final,next.final])
+            assert.deepEqual([step.source,step.moving,step.output,step.locked],[0,0,1296,0]);
+        const {head,features,operations}=first.activity;
+        assert.equal(head.recording,false);
+        assert.equal(head.dropped,0);
+        assert.equal(head.entries,operations.length);
+        assert.equal(features.length,8);
+        assert.ok(features.every(row=>row.unexpected===0&&row.failures===0));
+        const moves=operations.filter(row=>row.feature==='hoppers'&&row.operation==='move');
+        assert.equal(moves.length,1);
+        assert.deepEqual([moves[0].route,moves[0].reason,moves[0].subject,moves[0].count],
+            ['OWNER','forge-inventory-owner','minecraft:hopper',1584]);
         break;
+    }
     case 'circuits':
         assert.equal(first.waves.length,4);
         assert.ok(first.waves.every(w=>w.frames===30&&w.wrong+w.bad+w.missing===0));

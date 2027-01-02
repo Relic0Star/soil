@@ -18,14 +18,18 @@ final class PlayerStorage {
     private volatile ItemStack[] loginItems;
     void loginSnapshot(boolean enable) {
         api.owner();
-        if (!enable) { loginItems=null;return; }
+        loginItems=enable ? readableContents(api,id) : null;
+    }
+    // Only for detached scans. A missing entry may be occupied by a native
+    // stack. Never expose this as Inventory.getContents or write it back.
+    static ItemStack[] readableContents(GameApi api,UUID id) {
+        api.owner();
         var items=new ItemStack[SIZE];
         for (int i=0;i<SIZE;i++) {
             var data=api.host.item(id,i);
-            // Foreign items stay in Forge. Never write this view back to the server.
-            if (data.amount()>0 && !reserved(data)) items[i]=api.stack(data);
+            if (data.amount()>0 && api.itemType(data)!=null) items[i]=api.stack(data);
         }
-        loginItems=items;
+        return items;
     }
     boolean snapshotAccess() {
         return loginItems!=null && api.current(id)==player && api.runtime.authReader();
@@ -59,22 +63,59 @@ final class PlayerStorage {
         return item==null || item.getAmount()<=0 || item.getType().isAir();
     }
     private StackData encode(ItemStack item) {
-        if (empty(item)) return StackData.EMPTY;
-        if (!item.getType().isItem()) throw new IllegalArgumentException("No item for "+item.getType());
-        String tag=api.items.tag(item);
-        return new StackData(item.getType().getKey().toString(),item.getAmount(),tag);
+        return api.encode(item);
     }
     private ItemStack get(int index) {
         return api.stack(api.host.item(id,index));
     }
     private boolean reserved(StackData data) { return data.amount()>0 && api.itemType(data)==null; }
-    private void writable(int slot) {
-        if (reserved(api.host.item(id,slot)))
-            throw new UnsupportedOperationException("Cannot replace native item in slot "+slot);
+    private StackData[] snapshot(int start,int count) {
+        var before=new StackData[count];
+        for (int i=0;i<count;i++) before[i]=api.host.item(id,start+i);
+        return before;
     }
-    private void set(int slot,ItemStack item) {
-        writable(slot);
-        api.host.items(id,Map.of(slot,encode(item)));
+    // A plugin-supplied stack can run arbitrary code in a getter or clone().
+    private void commit(int start,StackData[] before,Map<Integer,StackData> changes) {
+        if (changes.isEmpty()) return;
+        if (api.current(id)!=player) throw new IllegalStateException("Retired inventory");
+        for (int slot:changes.keySet()) {
+            if (!before[slot-start].equals(api.host.item(id,slot)))
+                throw new IllegalStateException("Inventory slot changed during write: "+slot);
+        }
+        if (api.current(id)!=player) throw new IllegalStateException("Retired inventory");
+        api.host.items(id,changes);
+    }
+    private void set(Object target,ItemStack item) {
+        int index=slot(target);
+        var before=snapshot(index,1);
+        if (reserved(before[0])) throw new UnsupportedOperationException("Cannot replace native item in slot "+index);
+        var value=encode(item);
+        if (target==EquipmentSlot.HAND && (api.current(id)!=player || api.host.selected(id)!=index))
+            throw new IllegalStateException("Main hand changed during write");
+        commit(index,before,Map.of(index,value));
+    }
+    // A kit's requested slot comes first. Reserve only empty storage slots, then commit once.
+    static void splitKit(GameApi api,Player player,int target,StackData stack) {
+        api.owner();
+        var id=player.getUniqueId();
+        if (!api.runtime.activePlayer(id,player)) throw new IllegalStateException("Inactive kit recipient");
+        var type=api.itemType(stack);
+        if (type==null || target<0 || target>=STORAGE || api.host.item(id,target).amount()!=0)
+            throw new UnsupportedOperationException("Kit requires an empty storage slot");
+        int max=Math.min(64,type.getMaxStackSize()),left=stack.amount();
+        if (max<1 || left<=max) throw new IllegalArgumentException("Expected oversized kit stack");
+        var changes=new LinkedHashMap<Integer,StackData>();
+        changes.put(target,new StackData(stack.key(),max,stack.tag()));
+        left-=max;
+        for (int i=STORAGE-1;i>=0 && left>0;i--) {
+            if (i==target || api.host.item(id,i).amount()!=0) continue;
+            int count=Math.min(max,left);
+            changes.put(i,new StackData(stack.key(),count,stack.tag()));
+            left-=count;
+        }
+        if (left!=0) throw new UnsupportedOperationException("Insufficient storage for kit stack");
+        if (!api.runtime.activePlayer(id,player)) throw new IllegalStateException("Retired kit recipient");
+        api.host.items(id,changes);
     }
     private ItemStack[] read(int start,int count) {
         var result=new ItemStack[count];
@@ -83,12 +124,13 @@ final class PlayerStorage {
     }
     private void write(int start,int count,ItemStack[] items) {
         if (items.length>count) throw new IllegalArgumentException("Too many slots");
+        var before=snapshot(start,count);
+        for (int i=0;i<count;i++) if (reserved(before[i]))
+            throw new UnsupportedOperationException("Cannot replace native item in slot "+(start+i));
         var changes=new LinkedHashMap<Integer,StackData>();
-        for(int i=0;i<count;i++) {
-            writable(start+i);
+        for(int i=0;i<count;i++)
             changes.put(start+i,i<items.length ? encode(items[i]) : StackData.EMPTY);
-        }
-        api.host.items(id,changes);
+        commit(start,before,changes);
     }
     private boolean match(ItemStack item,Object wanted,boolean exact) {
         if (empty(item)) return wanted==null || wanted==Material.AIR;
@@ -100,8 +142,9 @@ final class PlayerStorage {
         // Keep a separate mask. A missing Bukkit representation is never a free slot.
         var storage=new ItemStack[count];
         var occupied=new BitSet(count);
+        var before=snapshot(0,count);
         for(int i=0;i<count;i++) {
-            var data=api.host.item(id,i);
+            var data=before[i];
             if (reserved(data)) occupied.set(i);
             else storage[i]=api.stack(data);
         }
@@ -132,7 +175,7 @@ final class PlayerStorage {
                 remaining.put(n,copy);
             }
         }
-        if (!changes.isEmpty()) api.host.items(id,changes);
+        commit(0,before,changes);
         return remaining;
     }
     private Object call(Object target,Method m,Object[] a) throws Throwable {
@@ -156,7 +199,7 @@ final class PlayerStorage {
             case "getHeldItemSlot": return api.host.selected(id);
             case "setHeldItemSlot": api.host.selected(id,(int)a[0]);return null;
             case "getItem": return get(slot(a[0]));
-            case "setItem": set(slot(a[0]),(ItemStack)a[1]);return null;
+            case "setItem": set(a[0],(ItemStack)a[1]);return null;
             case "getContents": return read(0,SIZE);
             case "getStorageContents": return read(0,STORAGE);
             case "getExtraContents": return read(40,1);
@@ -170,7 +213,7 @@ final class PlayerStorage {
                 return item==null ? new ItemStack(Material.AIR) : item;
             }
             case "setItemInHand": case "setItemInMainHand": case "setItemInOffHand":
-                set(name.endsWith("OffHand") ? 40 : api.host.selected(id),(ItemStack)a[0]);return null;
+                set(name.endsWith("OffHand") ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND,(ItemStack)a[0]);return null;
             case "getBoots": return get(36);
             case "getLeggings": return get(37);
             case "getChestplate": return get(38);
@@ -183,7 +226,7 @@ final class PlayerStorage {
                 return transfer((ItemStack[])a[0],name.equals("addItem"),name.equals("removeItemAnySlot")?SIZE:STORAGE);
             case "clear":
                 if (a.length==0) write(0,SIZE,new ItemStack[0]);
-                else set(slot(a[0]),null);
+                else set(a[0],null);
                 return null;
             case "isEmpty":
                 for(int i=0;i<SIZE;i++) if (api.host.item(id,i).amount()>0) return false;
@@ -194,8 +237,9 @@ final class PlayerStorage {
             case "first": case "all": case "contains": case "containsAtLeast": case "remove": {
                 int count=0;
                 var matches=new LinkedHashMap<Integer,ItemStack>();
+                var before=name.equals("remove") ? snapshot(0,STORAGE) : null;
                 for(int i=0;i<STORAGE;i++) {
-                    var data=api.host.item(id,i);
+                    var data=before==null ? api.host.item(id,i) : before[i];
                     if (reserved(data)) continue;
                     var item=api.stack(data);
                     if (!match(item,a[0],!name.equals("containsAtLeast"))) continue;
@@ -209,7 +253,7 @@ final class PlayerStorage {
                 if (name.equals("remove")) {
                     var changes=new HashMap<Integer,StackData>();
                     matches.keySet().forEach(index->changes.put(index,StackData.EMPTY));
-                    if (!changes.isEmpty()) api.host.items(id,changes);
+                    commit(0,before,changes);
                     return null;
                 }
                 return count>=(a.length==2 ? (int)a[1] : 1);

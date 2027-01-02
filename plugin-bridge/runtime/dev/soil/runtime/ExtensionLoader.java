@@ -25,6 +25,8 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
     private final boolean observePools;
     private final boolean worldEdit;
     private final boolean cmi;
+    private volatile boolean cmiBinding;
+    private volatile Class<?> cmiDisplay,cmiKits,cmiVersion;
     final EssentialsAccess essentials;
     final LuckPermsDownloads translations;
     private static final String ADAPTER_DIR="/META-INF/soil-adapters/worldedit/";
@@ -128,7 +130,9 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
         imports=List.copyOf(seen);
     }
     @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
-        if (!observePools && !cmi && essentials==null && translations==null) return super.findClass(name);
+        boolean binding=CmiNms.target(name) && imports.stream().anyMatch(dep->dep.cmi &&
+                "1.5.9.9".equals(dep.description.meta().getVersion()));
+        if (!observePools && !cmi && !binding && essentials==null && translations==null) return super.findClass(name);
         var entry=jar.getJarEntry(name.replace('.','/')+".class");
         if (entry==null || entry.getSize()>8_388_608) return super.findClass(name);
         try {
@@ -136,12 +140,16 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
             try (var in=jar.getInputStream(entry)) { bytes=in.readAllBytes(); }
             String content=new String(bytes,StandardCharsets.ISO_8859_1);
             if (entry.getCodeSigners()!=null) return super.findClass(name);
-            byte[] observed=cmi ? CmiAccess.adapt(bytes) :
+            byte[] observed=binding ? CmiNms.adapt(description,name,bytes) :
+                    cmi ? CmiAccess.adapt(bytes,"1.5.9.9".equals(description.meta().getVersion())) :
                     essentials!=null ? essentials.adapt(name,bytes) :
                     translations!=null ? LuckPermsLoader.adaptLoader(name,bytes) : bytes;
+            boolean mapped=binding && observed!=bytes;
             if (observePools && (content.contains("java/util/concurrent/Executors") || content.contains("java/util/Timer")))
                 observed=PluginExecutors.observe(observed);
-            if (bytes==observed) return super.findClass(name);
+            // Remember the exact original command class. Its lookup and version checks stay intact.
+            boolean version=binding && observed==bytes && CmiNms.verifiedVersion(description,name,bytes);
+            if (bytes==observed && !version) return super.findClass(name);
             var location=description.jar().toUri().toURL();
             int split=name.lastIndexOf('.');
             if (split>0) {
@@ -156,7 +164,15 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
                     if (defined.isSealed() && !defined.isSealed(location)) throw new SecurityException("Sealed package "+pkg);
                 }
             }
-            return defineClass(name,observed,0,observed.length,new CodeSource(location,entry.getCodeSigners()));
+            var result=defineClass(name,observed,0,observed.length,new CodeSource(location,entry.getCodeSigners()));
+            if (version) cmiVersion=result;
+            if (mapped && CmiNms.DISPLAY.equals(name)) cmiDisplay=result;
+            if (mapped && CmiNms.KITS.equals(name)) cmiKits=result;
+            if (mapped && CmiNms.BINDING.equals(name)) {
+                cmiBinding=true;
+                PluginAccess.LOG.info("CMI 9.7.6.5 verified NBT binding active for Forge 1.20.1");
+            }
+            return result;
         } catch (IOException e) { throw new ClassNotFoundException(name,e); }
     }
     @Override public void close() throws IOException {
@@ -194,6 +210,12 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
             if (checkGlobal) {
                 Class<?> shared=group.getClassByName(name,resolve,this);
                 if (shared!=null) return shared;
+                if (cmi && CmiNms.shared(name)) {
+                    var provider=server.getPluginManager().getPlugin("CMI");
+                    if (provider!=null && provider.isEnabled() && provider.getClass().getClassLoader() instanceof ExtensionLoader loader &&
+                            loader.cmiBinding && loader.imports.contains(this))
+                        return loader.loadClass(name,resolve,false,false);
+                }
                 // Legacy Bukkit service consumers often discover providers at runtime,
                 // before declaring an optional dependency. Never expose their implementation classes.
                 if (!description.paper()) {
@@ -212,6 +234,26 @@ final class ExtensionLoader extends URLClassLoader implements ConfiguredPluginCl
     @Override public PluginClassLoaderGroup getGroup() { return group; }
     @Override public PluginMeta getConfiguration() { return description.meta(); }
     @Override public JavaPlugin getPlugin() { return plugin; }
+    boolean verifiedCmiGui(Class<?> caller) {
+        return cmi && caller==findLoadedClass("net.Zrips.CMILib.GUI.GUIListener");
+    }
+    boolean verifiedCmiDisplay(Class<?> caller) { return cmiBinding && caller==cmiDisplay; }
+    boolean verifiedCmiKits(Class<?> caller) { return cmiBinding && caller==cmiKits; }
+    boolean verifiedVersionReturn(List<StackWalker.StackFrame> callers) {
+        if (!cmiBinding || callers.size()!=3 || callers.get(2).getDeclaringClass()!=cmiVersion ||
+                !callers.get(2).getMethodName().equals("lambda$0")) return false;
+        var impl=callers.get(0).getDeclaringClass();
+        return impl.getClassLoader() instanceof ExtensionLoader lib && lib.cmi && imports.contains(lib) &&
+                "1.5.9.9".equals(lib.description.meta().getVersion()) &&
+                impl==lib.findLoadedClass("net.Zrips.CMILib.Version.Schedulers.CMIBukkitImpl") &&
+                callers.get(1).getDeclaringClass()==lib.findLoadedClass("net.Zrips.CMILib.Version.Schedulers.CMIScheduler") &&
+                callers.get(0).getMethodName().equals("runTask") && callers.get(1).getMethodName().equals("runTask");
+    }
+    boolean cmiEconomyReady() throws ReflectiveOperationException {
+        if (!cmiBinding || !plugin.isEnabled()) return false;
+        var manager=plugin.getClass().getMethod("getEconomyManager").invoke(plugin);
+        return manager!=null && Boolean.TRUE.equals(manager.getClass().getMethod("isEnabled").invoke(manager));
+    }
     @Override public void init(JavaPlugin value) {
         if (!initializing || plugin!=null || value.getClass().getClassLoader()!=this)
             throw new IllegalStateException("Plugin main initialized twice or outside its loader");

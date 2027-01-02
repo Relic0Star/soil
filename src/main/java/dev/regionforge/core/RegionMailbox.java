@@ -5,15 +5,22 @@ import dev.regionforge.api.RegionTask.Outcome;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
+import java.util.function.BooleanSupplier;
 
 /**
  * Multiple producers and a single owner. Only immutable snapshot computation
  * is dispatched. No user callbacks, including completions, run under the lock.
- * Isolate runtime, assertion and linkage failures at the callback boundary.
+ * JVM callbacks from other languages can also throw checked exceptions.
  * Do not treat a VM failure, thread termination or a broken scheduler as a
  * recoverable mod callback failure.
  */
 public final class RegionMailbox<D> implements AutoCloseable {
+    // JVM callbacks can throw Throwable directly, outside both Exception and Error.
+    public static void rethrowFatal(Throwable problem) {
+        if (problem instanceof Error fatal && !(fatal instanceof AssertionError || fatal instanceof LinkageError))
+            throw fatal;
+    }
+
     public record Location<D>(D dimension, int chunkX, int chunkZ) {}
     public interface Work<D> {
         Location<D> capture(); // null if not loaded
@@ -23,18 +30,35 @@ public final class RegionMailbox<D> implements AutoCloseable {
     static final class Handle implements RegionTask {
         final AtomicInteger phase = new AtomicInteger(); // open, cancelled, finalizing
         final CompletableFuture<Outcome> future = new CompletableFuture<>();
-        @Override public boolean cancel() { return phase.compareAndSet(0, 1); }
+        // A completed handle must never retain a scheduler, lane or target.
+        private final Queue<AtomicInteger> cancellations;
+        Handle() { this(null); }
+        Handle(Queue<AtomicInteger> cancellations) { this.cancellations = cancellations; }
+        @Override public boolean cancel() {
+            if (!phase.compareAndSet(0, 1)) return false;
+            if (cancellations != null) cancellations.add(phase);
+            return true;
+        }
         @Override public CompletionStage<Outcome> result() { return future.minimalCompletionStage(); }
         boolean open() { return phase.get() == 0; }
         boolean claim() { return phase.getAndSet(2) == 0; }
+        // A throwing commit has already claimed its ticket, but its future
+        // still needs the failure. Preserve cancellations won before the abort.
+        void abort(Throwable failure) {
+            if (phase.getAndSet(2) == 1) future.complete(Outcome.CANCELLED);
+            else future.completeExceptionally(failure);
+        }
         // A second terminal request can arrive synchronously from within
         // the first effect. It must not overwrite an already claimed result.
-        boolean beginDelivery() {
+        boolean beginDelivery(Runnable onCancel) {
             int previous = phase.getAndSet(2);
-            if (previous == 1) future.complete(Outcome.CANCELLED);
+            if (previous == 1) {
+                try { if (onCancel != null) onCancel.run(); }
+                finally { future.complete(Outcome.CANCELLED); }
+            }
             return previous == 0;
         }
-        void reject(Outcome result) { if (beginDelivery()) future.complete(result); }
+        void reject(Outcome result) { if (beginDelivery(null)) future.complete(result); }
     }
     private static final class Entry<D> {
         final Handle handle = new Handle();
@@ -45,7 +69,7 @@ public final class RegionMailbox<D> implements AutoCloseable {
         void compute() {
             if (handle.open()) {
                 try { work.compute(); }
-                catch (RuntimeException | AssertionError | LinkageError ex) { failure = ex; }
+                catch (Throwable ex) { rethrowFatal(ex); failure = ex; }
             }
         }
     }
@@ -86,17 +110,18 @@ public final class RegionMailbox<D> implements AutoCloseable {
         public void finish(Outcome status) { handle.reject(status); }
         public void fail(Throwable error) {
             Objects.requireNonNull(error);
-            if (handle.beginDelivery()) handle.future.completeExceptionally(error);
+            if (handle.beginDelivery(null)) handle.future.completeExceptionally(error);
         }
-        public void deliver(Runnable effect) {
-            if (!handle.beginDelivery()) return;
+        public void deliver(Runnable effect) { deliver(effect, null); }
+        // Account for cancellation at the claim, before synchronous completion listeners run.
+        public void deliver(Runnable effect, Runnable onCancel) {
+            if (!handle.beginDelivery(onCancel)) return;
             try {
                 effect.run();
                 handle.future.complete(Outcome.COMMITTED);
-            } catch (RuntimeException | AssertionError | LinkageError e) { handle.future.completeExceptionally(e); }
-            catch (Error fatal) {
-                handle.future.completeExceptionally(fatal);
-                throw fatal;
+            } catch (Throwable ex) {
+                handle.future.completeExceptionally(ex);
+                rethrowFatal(ex);
             }
         }
     }
@@ -116,7 +141,9 @@ public final class RegionMailbox<D> implements AutoCloseable {
         return entry.handle;
     }
     /** Called at a tick boundary. Work submitted from callbacks waits for another tick. */
-    public void drain(boolean parallel) {
+    public void drain(boolean parallel) { drain(() -> parallel); }
+    public void drain(BooleanSupplier parallel) {
+        Objects.requireNonNull(parallel);
         List<Entry<D>> wave;
         synchronized (queue) {
             if (queue.isEmpty() || closed || draining) return;
@@ -126,22 +153,21 @@ public final class RegionMailbox<D> implements AutoCloseable {
             draining = true;
         }
         try {
+            // Capture can run commands. A wave needs permission both at entry and at dispatch.
+            boolean canGroup = wave.size() > 1 && pool.width() > 1 && parallel.getAsBoolean();
             capture(wave);
             if (!closed) {
-                var regions = parallel && wave.size() > 1 && pool.width() > 1
-                        ? plan(wave) : List.<RegionPlan.Group<Entry<D>>>of();
-                if (!closed && regions.size() > 1) {
+                var regions = canGroup ? plan(wave) : List.<RegionPlan.Group<Entry<D>>>of();
+                boolean dispatch = regions.size() > 1 && !closed && parallel.getAsBoolean();
+                if (dispatch && !closed) {
                     groups.add(regions.size());
                     pool.run(regions, group -> compute(group.items()));
                 } else compute(wave);
             }
             for (var entry : wave) finish(entry);
-        } catch (RuntimeException | Error fatal) {
+        } catch (Throwable fatal) {
             // Avoid leaving a mod waiting forever after an infrastructure failure.
-            for (var entry : wave) {
-                entry.handle.claim();
-                entry.handle.future.completeExceptionally(fatal);
-            }
+            for (var entry : wave) entry.handle.abort(fatal);
             throw fatal;
         } finally {
             List<Entry<D>> rest;
@@ -159,7 +185,7 @@ public final class RegionMailbox<D> implements AutoCloseable {
             try {
                 var target = entry.work.capture();
                 if (entry.handle.open()) entry.target = target;
-            } catch (RuntimeException | AssertionError | LinkageError ex) { entry.failure = ex; }
+            } catch (Throwable ex) { rethrowFatal(ex); entry.failure = ex; }
         }
     }
     private void compute(List<Entry<D>> entries) {
@@ -177,7 +203,8 @@ public final class RegionMailbox<D> implements AutoCloseable {
         int cx = 0, cz = 0;
         for (var entry : wave) {
             var pos = entry.target;
-            if (pos == null) continue;
+            // A later capture can cancel a bridge between two independent cells.
+            if (pos == null || !entry.handle.open()) continue;
             int x = Math.floorDiv(pos.chunkX(), cellChunks);
             int z = Math.floorDiv(pos.chunkZ(), cellChunks);
             if (first == null) {
@@ -197,7 +224,7 @@ public final class RegionMailbox<D> implements AutoCloseable {
         LinkedHashMap<D, RegionPlan<Entry<D>>> others = null;
         for (var entry : wave) {
             var pos = entry.target;
-            if (pos == null) continue;
+            if (pos == null || !entry.handle.open()) continue;
             var region = primary;
             if (!Objects.equals(dimension, pos.dimension())) {
                 if (others == null) others = new LinkedHashMap<>();
@@ -224,7 +251,8 @@ public final class RegionMailbox<D> implements AutoCloseable {
                 return;
             } else if (entry.target == null) outcome = Outcome.UNLOADED;
             else outcome = entry.work.commit() ? Outcome.COMMITTED : Outcome.STALE;
-        } catch (RuntimeException | AssertionError | LinkageError ex) {
+        } catch (Throwable ex) {
+            rethrowFatal(ex);
             failed.increment();
             ticket.future.completeExceptionally(ex);
             return;

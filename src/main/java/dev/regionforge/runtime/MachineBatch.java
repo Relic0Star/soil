@@ -1,5 +1,6 @@
 package dev.regionforge.runtime;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.core.RegionPlan;
 import dev.regionforge.mixin.*;
 import net.minecraft.server.level.ServerLevel;
@@ -22,12 +23,15 @@ public final class MachineBatch {
     private final List<BlockEntity> entities = new ArrayList<>();
     private final Set<BlockEntity> seen = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<HopperBlockEntity,HopperTransfer> routes = new IdentityHashMap<>();
-    private boolean transferEnabled, hasFurnace;
+    private boolean transferEnabled, hasFurnace, observing;
     private record Range(int start, int end) {}
 
     public MachineBatch(Engine engine, ServerLevel level) { this.engine = engine; this.level = level; }
     public boolean belongsTo(Engine current) { return engine == current; }
-    public void begin() { transferEnabled = engine.canTransfer(level); }
+    public void begin() {
+        transferEnabled = engine.canTransfer(level);
+        observing = engine.operations.current() != null;
+    }
 
     public static boolean forbiddenChunkLookup() { return ACTIVE.get() > 0 && LOCAL_TICK.get() != null; }
 
@@ -57,6 +61,7 @@ public final class MachineBatch {
             }
         }
         flush();
+        if (observing) OperationHooks.ticker(engine, level, ticker, "outside-batch");
         ticker.tick();
     }
 
@@ -104,11 +109,18 @@ public final class MachineBatch {
             var ticker = pending.get(i);
             var hopper = (HopperBlockEntity) entities.get(i);
             var route = routes.get(hopper);
-            if (scope == null) ticker.tick();
-            else if (route != null && route.current()) scope.transfer(route, ticker);
-            else if (!hopper.isRemoved() && ((HopperAccess) hopper).regionforge$cooldown() > 1) ticker.tick();
-            else scope.perform(ticker::tick);
+            if (scope == null) tick(ticker, "inline");
+            else if (route != null && route.current()) {
+                if (observing) OperationHooks.ticker(engine, level, ticker, "barrel-route");
+                scope.transfer(route, ticker);
+            } else if (!hopper.isRemoved() && ((HopperAccess) hopper).regionforge$cooldown() > 1) tick(ticker, "cooldown");
+            else scope.perform(HOPPER_TICK, () -> tick(ticker, "revalidation"));
         }
+    }
+
+    private void tick(TickingBlockEntity ticker, String reason) {
+        if (observing) OperationHooks.ticker(engine, level, ticker, reason);
+        ticker.tick();
     }
 
     public void flush() {
@@ -137,7 +149,7 @@ public final class MachineBatch {
                             LOCAL_TICK.set(Boolean.TRUE);
                             try {
                                 for (var run : group.items()) {
-                                    for (int i = run.start(); i < run.end(); i++) pending.get(i).tick();
+                                    for (int i = run.start(); i < run.end(); i++) tick(pending.get(i), "counter");
                                 }
                             }
                             finally { LOCAL_TICK.remove(); }
@@ -147,7 +159,8 @@ public final class MachineBatch {
                     return;
                 }
             }
-            pending.forEach(TickingBlockEntity::tick);
+            for (var ticker : pending)
+                tick(ticker, pending.size() < engine.settings.minMachines() ? "below-threshold" : "not-separable");
         } finally {
             pending.clear();
             entities.clear();

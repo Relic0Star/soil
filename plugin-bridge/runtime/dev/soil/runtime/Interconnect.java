@@ -4,6 +4,7 @@ import dev.soil.api.Soil;
 import dev.soil.api.Soil.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -19,7 +20,8 @@ final class Interconnect implements Connector,AutoCloseable {
     private final Map<String,Route> routes=new HashMap<>();
     private final Set<String> stack=new HashSet<>();
     private final List<Source> providers=new ArrayList<>();
-    private final Set<ClickRule> clickRules=new LinkedHashSet<>();
+    private final Set<Rule<BlockClick>> clickRules=new LinkedHashSet<>();
+    private final Set<Rule<BlockChange>> changeRules=new LinkedHashSet<>();
     private final ArrayDeque<Pending<?>> pending=new ArrayDeque<>();
     private final List<Deferred> waiting=new ArrayList<>();
     private int bytes;
@@ -48,22 +50,23 @@ final class Interconnect implements Connector,AutoCloseable {
     }
     // Use registration identity, so close/re-register during dispatch cannot
     // revive an entry in the snapshot currently being visited.
-    private final class ClickRule implements Subscription {
+    private final class Rule<T> implements Subscription {
         final Port port;
-        final java.util.function.Predicate<BlockClick> rule;
-        ClickRule(Port port,java.util.function.Predicate<BlockClick> rule) {
-            this.port=port;this.rule=rule;
+        final Set<Rule<T>> rules;
+        final java.util.function.Predicate<T> rule;
+        Rule(Port port,Set<Rule<T>> rules,java.util.function.Predicate<T> rule) {
+            this.port=port;this.rules=rules;this.rule=Objects.requireNonNull(rule);
         }
         @Override public void close() {
             runtime.owner();
-            clickRules.remove(this);
+            rules.remove(this);
         }
     }
     @FunctionalInterface private interface Action<T> { void run(CompletableFuture<T> result) throws Exception; }
     private record Deferred(Port sender,Route route,CompletableFuture<byte[]> target,CompletableFuture<byte[]> response,
-                            long deadline) {
+                            long deadline,Menus.Binding menu) {
         Pending<byte[]> delivery(long generation,boolean timedOut) {
-            return new Pending<>(sender,route,Soil.MAX_BYTES,target,generation,out->{
+            return new Pending<>(sender,route,Soil.MAX_BYTES,target,generation,menu,out->{
                 if (timedOut) out.completeExceptionally(new TimeoutException("Soil channel response timed out"));
                 else response.whenComplete((value,error)->{
                     if (error!=null) out.completeExceptionally(error); else out.complete(value);
@@ -71,11 +74,13 @@ final class Interconnect implements Connector,AutoCloseable {
             });
         }
     }
-    private record Pending<T>(Port sender,Route route,int cost,CompletableFuture<T> result,long generation,Action<T> action) {
+    private record Pending<T>(Port sender,Route route,int cost,CompletableFuture<T> result,long generation,
+                              Menus.Binding menu,Action<T> action) {
         void dispatch() {
             withSender(out->{
                 sender.check();
-                action.run(out);
+                if (sender.current(menu)) action.run(out);
+                else out.cancel(false);
             });
         }
         void cancel() { withSender(out->out.cancel(false)); }
@@ -85,8 +90,10 @@ final class Interconnect implements Connector,AutoCloseable {
                     // Inline continuations must see the sender's loader on every outcome.
                     try { task.run(result); }
                     catch(Throwable failure) {
+                        // A synchronous handler can retire its window, then fail before returning a reply.
+                        if (menu!=null && !sender.current(menu)) result.cancel(false);
+                        else result.completeExceptionally(failure);
                         PluginAccess.fatal(failure);
-                        result.completeExceptionally(failure);
                     }
                     return null;
                 });
@@ -177,6 +184,19 @@ final class Interconnect implements Connector,AutoCloseable {
             return invoke(this,address,route,data.clone());
         }
         public CompletableFuture<byte[]> request(String address,byte[] data) {
+            return submit(address,data,null);
+        }
+        private boolean current(Menus.Binding menu) {
+            return menu==null || runtime.api.menus.current(menu);
+        }
+        public CompletableFuture<byte[]> requestForMenu(UUID player,String address,byte[] data) {
+            runtime.owner();
+            var menu=runtime.api.menus.bind(Objects.requireNonNull(player),plugin);
+            if (menu==null)
+                return CompletableFuture.failedFuture(new IllegalStateException("No active menu owned by "+id));
+            return submit(address,data,menu);
+        }
+        private CompletableFuture<byte[]> submit(String address,byte[] data,Menus.Binding menu) {
             destination(address);
             size(data);
             synchronized(pending) {
@@ -188,9 +208,18 @@ final class Interconnect implements Connector,AutoCloseable {
                     return CompletableFuture.failedFuture(new RejectedExecutionException("Soil message queue is full"));
                 var result=new CompletableFuture<byte[]>();
                 var snapshot=data.clone();
-                pending.add(new Pending<>(this,route,data.length,result,generation,out->{
-                    if (route.async==null) out.complete(invoke(this,address,route,snapshot));
-                    else defer(this,address,route,snapshot,out);
+                pending.add(new Pending<>(this,route,data.length,result,generation,menu,out->{
+                    if (route.async==null) {
+                        byte[] reply;
+                        try { reply=invoke(this,address,route,snapshot); }
+                        catch (Error failure) {
+                            // Fatal errors bypass invoke's ordinary reply check.
+                            if (!liveReply(this,address,route)) out.cancel(false);
+                            throw failure;
+                        }
+                        // A synchronous handler can close its own source window after dequeue.
+                        if (current(menu)) out.complete(reply); else out.cancel(false);
+                    } else defer(this,address,route,snapshot,out,menu);
                 }));
                 bytes+=data.length;
                 return result;
@@ -205,7 +234,7 @@ final class Interconnect implements Connector,AutoCloseable {
                 if (pending.size()+waiting.size()>=MAX_REQUESTS || bytes+cost>MAX_QUEUED_BYTES)
                     return CompletableFuture.failedFuture(new RejectedExecutionException("Soil message queue is full"));
                 var result=new CompletableFuture<Boolean>();
-                pending.add(new Pending<>(this,null,cost,result,generation,out->{
+                pending.add(new Pending<>(this,null,cost,result,generation,null,out->{
                     boolean allowed=hasPermission(player,node);
                     // A provider can disable the requester during this lookup.
                     if (active) out.complete(allowed); else out.cancel(false);
@@ -218,18 +247,26 @@ final class Interconnect implements Connector,AutoCloseable {
             runtime.owner();
             check();
             var p=runtime.api.player(player);
-            return p!=null && p.hasPermission(node);
+            return p!=null && p.hasPermission(node) && active;
         }
         public Decision explicitPermission(UUID player,String node) {
             runtime.owner();
             check();
-            return runtime.explicitPermission(player,node);
+            var decision=runtime.explicitPermission(player,node);
+            return active ? decision : Decision.DENY;
         }
         public Subscription denyBlockClicksWhen(java.util.function.Predicate<BlockClick> rule) {
             runtime.owner();
             check();
-            var entry=new ClickRule(this,Objects.requireNonNull(rule));
+            var entry=new Rule<>(this,clickRules,rule);
             clickRules.add(entry);
+            return entry;
+        }
+        public Subscription denyBlockChangesWhen(java.util.function.Predicate<BlockChange> rule) {
+            runtime.owner();
+            check();
+            var entry=new Rule<>(this,changeRules,rule);
+            changeRules.add(entry);
             return entry;
         }
         public Subscription permissions(PermissionSource provider) {
@@ -242,35 +279,52 @@ final class Interconnect implements Connector,AutoCloseable {
         }
     }
     boolean hasClickRules() { return !clickRules.isEmpty(); }
-    boolean denied(BlockClick click) {
+    boolean hasChangeRules() { return !changeRules.isEmpty(); }
+    boolean denied(BlockClick click,BooleanSupplier live) { return denied(clickRules,click,"block click",live); }
+    boolean denied(BlockChange change,BooleanSupplier live) { return denied(changeRules,change,"block change",live); }
+    private <T> boolean denied(Set<Rule<T>> rules,T input,String operation,BooleanSupplier live) {
         runtime.owner();
-        for (var entry:List.copyOf(clickRules)) {
-            if (!entry.port.active || !clickRules.contains(entry)) continue;
+        for (var entry:List.copyOf(rules)) {
+            if (!entry.port.active || !rules.contains(entry)) continue;
+            if (entry.port.plugin!=null && runtime.listenerCycle(entry.port.plugin)<0) continue;
+            if (!live.getAsBoolean()) return true;
             try {
-                if (PluginAccess.call(entry.port.loader,()->entry.rule.test(click))) return true;
+                if (PluginAccess.call(entry.port.loader,()->entry.rule.test(input))) return true;
             } catch (Throwable t) {
-                PluginAccess.error(entry.port.id+" block click rule",t);
+                PluginAccess.error(entry.port.id+" "+operation+" rule",t);
                 return true;
             }
         }
         return false;
     }
     Decision explicit(UUID player,String node) {
-        Decision result=Decision.UNSET;
-        if (providers.isEmpty()) return result;
-        for (var provider:List.copyOf(providers)) {
+        if (providers.isEmpty()) return Decision.UNSET;
+        var snapshot=providers.toArray(Source[]::new);
+        int grants=0;
+        for (var provider:snapshot) {
             if (!provider.active || !provider.port.active) continue;
             try {
                 Decision next=Objects.requireNonNull(PluginAccess.call(provider.port.loader,
                     ()->provider.source.check(player,node)));
                 if (next==Decision.DENY) return next;
-                if (next==Decision.ALLOW) result=next;
+                if (next==Decision.ALLOW) snapshot[grants++]=provider;
             } catch (Throwable t) {
                 PluginAccess.error(provider.port.id+" permission provider",t);
                 return Decision.DENY;
             }
         }
-        return result;
+        // A later callback can withdraw a grant already seen in this query.
+        for (int i=0;i<grants;i++) {
+            var source=snapshot[i];
+            if (source.active && source.port.active) return Decision.ALLOW;
+        }
+        return Decision.UNSET;
+    }
+    private boolean liveReply(Port sender,String address,Route route) {
+        return sender.active && route.port.active && routes.get(address)==route;
+    }
+    private void checkReply(Port sender,String address,Route route) {
+        if (!liveReply(sender,address,route)) throw new CancellationException("Channel closed "+address);
     }
     private byte[] invoke(Port sender,String address,Route route,byte[] data) throws Exception {
         sender.check();
@@ -278,22 +332,26 @@ final class Interconnect implements Connector,AutoCloseable {
         if (routes.get(address)!=route) throw new CancellationException("Channel closed "+address);
         if (stack.size()>=MAX_DEPTH || !stack.add(address)) throw new IllegalStateException("Recursive channel "+address);
         try {
-            byte[] result=PluginAccess.call(route.port.loader,()->route.handler.handle(sender.id,data));
-            // The handler may have retired an endpoint or replaced its own
-            // registration after this request left the pending queue.
-            if (!sender.active || !route.port.active || routes.get(address)!=route)
-                throw new CancellationException("Channel closed "+address);
+            byte[] result;
+            try { result=PluginAccess.call(route.port.loader,()->route.handler.handle(sender.id,data)); }
+            catch (Throwable failure) {
+                PluginAccess.fatal(failure);
+                checkReply(sender,address,route);
+                throw failure;
+            }
+            checkReply(sender,address,route);
             size(result);
             return result.clone();
         } finally { stack.remove(address); }
     }
-    private void defer(Port sender,String address,Route route,byte[] request,CompletableFuture<byte[]> result) throws Exception {
+    private void defer(Port sender,String address,Route route,byte[] request,CompletableFuture<byte[]> result,
+                       Menus.Binding menu) throws Exception {
         sender.check();
         route.port.check();
         if (routes.get(address)!=route) throw new CancellationException("Channel closed "+address);
         var response=new CompletableFuture<byte[]>();
         long deadline=System.nanoTime()+TIMEOUT;
-        var ticket=new Deferred(sender,route,result,response,deadline);
+        var ticket=new Deferred(sender,route,result,response,deadline,menu);
         synchronized(pending) {
             if (waiting.size()>=MAX_DEFERRED || pending.size()+waiting.size()>=MAX_REQUESTS ||
                     bytes+Soil.MAX_BYTES>MAX_QUEUED_BYTES)
@@ -307,7 +365,7 @@ final class Interconnect implements Connector,AutoCloseable {
             // Capture only the response mailbox in the external stage. A never-ending
             // worker must not retain the plugin, caller or the original request here.
             Objects.requireNonNull(stage,"handler stage").whenComplete((data,error)->accept(response,deadline,data,error));
-        } catch(Exception|Error e) {
+        } catch(Throwable e) {
             synchronized(pending) { if (waiting.remove(ticket)) bytes-=Soil.MAX_BYTES; }
             response.cancel(false);
             throw e;
@@ -357,6 +415,11 @@ final class Interconnect implements Connector,AutoCloseable {
             if (!q.result.isDone()) q.dispatch();
             if (System.nanoTime()-start>=2_000_000L) break;
         }
+    }
+    void cancelMenu(Menus.Binding menu) {
+        runtime.owner();
+        Objects.requireNonNull(menu);
+        cancel(q->q.menu==menu);
     }
     private void cancel(java.util.function.Predicate<Pending<?>> match) {
         var cancelled=new ArrayList<Pending<?>>();
@@ -420,6 +483,7 @@ final class Interconnect implements Connector,AutoCloseable {
         }
         providers.removeIf(source->source.port==port);
         clickRules.removeIf(entry->entry.port==port);
+        changeRules.removeIf(entry->entry.port==port);
         hasProviders=!providers.isEmpty();
         cancel(q->q.sender==port || (q.route!=null && q.route.port==port));
     }

@@ -6,7 +6,11 @@ import net.minecraft.network.chat.*;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
@@ -18,7 +22,51 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class PlayPacketMixin {
     @Unique private CompletableFuture<?> soil$decoration;
     @Unique private PlayerChatMessage soil$message;
+    @Unique private boolean soil$watchSelection;
+    @Unique private ServerboundSetCarriedItemPacket soil$staleSelection;
     @Shadow private void m_243086_(PlayerChatMessage message) { throw new AssertionError(); }
+
+    // Vanilla reaches this call only for a valid, changed slot, after its
+    // packet-thread check and before it stops using an item in the main hand.
+    @Inject(method="m_7798_(Lnet/minecraft/network/protocol/game/ServerboundSetCarriedItemPacket;)V",
+            at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;"+
+                    "m_7655_()Lnet/minecraft/world/InteractionHand;"),cancellable=true,require=1,allow=1)
+    private void soil$held(ServerboundSetCarriedItemPacket packet,CallbackInfo ci) {
+        var action=PacketHooks.select((ServerGamePacketListenerImpl)(Object)this,packet.getSlot());
+        // Remember the decision for this packet even if the final listener
+        // unregistered itself. No plugin runs between this and stopUsingItem.
+        soil$watchSelection=action==PacketHooks.Selection.WATCH;
+        if (action==PacketHooks.Selection.CANCEL) ci.cancel();
+    }
+
+    @Redirect(method="m_7798_(Lnet/minecraft/network/protocol/game/ServerboundSetCarriedItemPacket;)V",
+            at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;m_5810_()V"),require=1,allow=1)
+    private void soil$stopForSelection(ServerPlayer player,ServerboundSetCarriedItemPacket packet) {
+        soil$staleSelection=PacketHooks.stopForSelection(player,soil$watchSelection) ? packet : null;
+    }
+    // The second inventory lookup is the write, after the native stop callback.
+    @Inject(method="m_7798_(Lnet/minecraft/network/protocol/game/ServerboundSetCarriedItemPacket;)V",
+            at=@At(value="INVOKE",ordinal=1,target="Lnet/minecraft/server/level/ServerPlayer;"+
+                    "m_150109_()Lnet/minecraft/world/entity/player/Inventory;"),cancellable=true,require=1,allow=1)
+    private void soil$commitSelection(ServerboundSetCarriedItemPacket packet,CallbackInfo ci) {
+        if (soil$staleSelection==packet) ci.cancel();
+        soil$staleSelection=null;
+    }
+
+    @Redirect(method="m_7502_(Lnet/minecraft/network/protocol/game/ServerboundPlayerActionPacket;)V",
+            at=@At(value="INVOKE",target="Lnet/minecraftforge/common/ForgeHooks;"+
+                    "onLivingSwapHandItems(Lnet/minecraft/world/entity/LivingEntity;)"+
+                    "Lnet/minecraftforge/event/entity/living/LivingSwapItemsEvent$Hands;"),require=1,allow=1)
+    private net.minecraftforge.event.entity.living.LivingSwapItemsEvent.Hands soil$swapHands(
+            net.minecraft.world.entity.LivingEntity actor) {
+        return PacketHooks.swapHands((ServerGamePacketListenerImpl)(Object)this,actor);
+    }
+    @Inject(method="m_7502_(Lnet/minecraft/network/protocol/game/ServerboundPlayerActionPacket;)V",
+            at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;m_5810_()V",
+                    shift=At.Shift.AFTER),require=1,allow=1)
+    private void soil$swapped(CallbackInfo ci) {
+        PacketHooks.afterSwap((ServerGamePacketListenerImpl)(Object)this);
+    }
 
     @Redirect(method="m_244887_",at=@At(value="INVOKE",target=
             "Lnet/minecraft/network/chat/ChatDecorator;m_236961_(Lnet/minecraft/server/level/ServerPlayer;"+
@@ -58,6 +106,37 @@ abstract class PlayPacketMixin {
     @Inject(method="m_7185_",at=@At("HEAD"),cancellable=true,require=1)
     private void soil$move(ServerboundMovePlayerPacket packet,CallbackInfo ci) {
         if (PacketHooks.move((ServerGamePacketListenerImpl)(Object)this,packet)) ci.cancel();
+    }
+    // Keep the HEAD login gate first. Vanilla has checked the window, spectator
+    // status, menu validity and slot, but has not yet suppressed remote updates.
+    @Inject(method="m_5914_",at=@At(value="INVOKE",target=
+            "Lnet/minecraft/world/inventory/AbstractContainerMenu;m_150443_()V"),cancellable=true,require=1)
+    private void soil$menuClick(ServerboundContainerClickPacket packet,CallbackInfo ci) {
+        if (PacketHooks.menuClick((ServerGamePacketListenerImpl)(Object)this,packet)) ci.cancel();
+    }
+    @Inject(method="m_5914_",at=@At(value="INVOKE",shift=At.Shift.AFTER,target=
+            "Lnet/minecraft/world/inventory/AbstractContainerMenu;m_150399_(IILnet/minecraft/world/inventory/ClickType;"+
+            "Lnet/minecraft/world/entity/player/Player;)V"),require=1,allow=1)
+    private void soil$afterNativeClick(ServerboundContainerClickPacket packet,CallbackInfo ci) {
+        PacketHooks.afterNativeClick((ServerGamePacketListenerImpl)(Object)this,packet);
+    }
+    @Inject(method="m_7951_",at=@At(value="INVOKE",target=
+            "Lnet/minecraft/server/level/ServerPlayer;m_9230_()V"),cancellable=true,require=1)
+    private void soil$menuClose(ServerboundContainerClosePacket packet,CallbackInfo ci) {
+        if (PacketHooks.rejectMenuClose((ServerGamePacketListenerImpl)(Object)this,packet)) ci.cancel();
+    }
+    @Redirect(method="m_6946_(Lnet/minecraft/network/protocol/game/ServerboundInteractPacket;)V",
+            at=@At(value="INVOKE",target="Lnet/minecraft/network/protocol/game/ServerboundInteractPacket;"+
+                    "m_179617_(Lnet/minecraft/network/protocol/game/ServerboundInteractPacket$Handler;)V"),
+            require=1,allow=1)
+    private void soil$entityPacket(ServerboundInteractPacket packet,ServerboundInteractPacket.Handler handler) {
+        PacketHooks.entityPacket((ServerGamePacketListenerImpl)(Object)this,packet,handler);
+    }
+    @Inject(method="m_5964_",at=@At(value="INVOKE",shift=At.Shift.AFTER,target=
+            "Lnet/minecraft/network/protocol/PacketUtils;m_131359_(Lnet/minecraft/network/protocol/Packet;"+
+            "Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V"),cancellable=true,require=1)
+    private void soil$creativeSlot(CallbackInfo ci) {
+        if (PacketHooks.rejectCreativeSlot((ServerGamePacketListenerImpl)(Object)this)) ci.cancel();
     }
     @Inject(method={
             "m_5659_","m_5681_","m_5918_","m_5938_","m_6828_", // vehicles, commands, movement, flight

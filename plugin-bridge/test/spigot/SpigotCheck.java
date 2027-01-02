@@ -8,6 +8,11 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
 
 public final class SpigotCheck extends JavaPlugin {
+    // A service call from a different plugin leaves the caller's context
+    // loader in place. The declaration still belongs to this provider.
+    public void declare(org.bukkit.permissions.Permission permission) {
+        getServer().getPluginManager().addPermission(permission);
+    }
     @Override public void onEnable() {
         if (!Bukkit.getPluginManager().isPluginEnabled("SoilWelcome")) throw new AssertionError("dependency order");
         new BukkitRunnable() {

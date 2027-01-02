@@ -13,6 +13,7 @@ final class TickHealthTest {
         var h = new TickHealth();
         long t = 0;
         h.start(t);
+        ok(h.lastWorkNanos()==0);
         long boot = h.mark();
         ok(h.since(boot).isEmpty() && h.since(boot+1).isEmpty() && h.since(-1).isEmpty());
         for (int i=0;i<5;i++) {
@@ -24,11 +25,13 @@ final class TickHealthTest {
         long after=h.mark();
         h.end(t+55*MS);
         h.start(t+=65*MS);
+        ok(h.lastWorkNanos()==55*MS);
         var b=h.since(after).orElseThrow();
         ok(b.samples()==1 && b.workMax()==55 && b.over100()==0 && b.over50()==1);
         ok(b.describe().contains("workOver50=1") && b.describe().contains("workOver56=1"));
         ok(h.since(boot).orElseThrow().samples()==6);
         h.start(t+=30*MS); // missing END invalidates even a just-issued mark
+        ok(h.lastWorkNanos()==0);
         h.end(t+50*MS);
         h.start(t+=50*MS);
         ok(h.since(after).isEmpty() && h.since(h.mark()-1).orElseThrow().over50()==0);
@@ -38,6 +41,7 @@ final class TickHealthTest {
             h.start(t+=10*MS);
         }
         ok(h.since(beforeRing).orElseThrow().samples()==TickHealth.HISTORY);
+        ok(h.lastWorkNanos()==MS);
         h.end(t+MS);
         h.start(t+=10*MS);
         ok(h.since(beforeRing).isEmpty());

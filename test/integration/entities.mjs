@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {lab,nums} from './lab.mjs';
 
 const [dir,profile,mode='guard']=process.argv.slice(2);
-assert.ok(['probe','guard','disabled'].includes(mode));
+assert.ok(['probe','guard','disabled','uuid','rejoin'].includes(mode));
+const uuid=mode==='uuid', rejoin=mode==='rejoin';
 const {session,save,results}=lab(dir,profile,mode,'entities');
 assert.ok(results.mods.includes('regionforgeprobe.jar'));
 const at=[[-380,-380],[388,388],[-380,388],[388,-380]];
@@ -13,12 +14,47 @@ const add=(tag,id,n)=>'rfentity add '+target(tag)+' '+id+' '+n;
 const result=(id,v='COMMITTED')=>'RF_ENTITY_RESULT_'+id+'_'+v+'_owner=true';
 const status='regionforge status';
 const allReady=at.map((p,i)=>'execute if loaded '+where(p)+' run say RF_E_LOADED_'+i);
-const reload=['execute if entity @e[tag=ok_stall,tag=mover,x=-380,y=90,z=388,distance=..2] run say RF_RELOAD_MOVE',
+const paths=['clock','mail','timer','sim'];
+const reload=uuid?['execute if entity @e[type=armor_stand,tag=rf_uuid,tag=ok_uuidfresh,tag=!ok_uuidold,nbt={UUID:[I;0,0,0,188],Marker:1b}] run say RF_RELOAD_UUID']
+  :rejoin?['execute if entity @e[type=armor_stand,tag=rf_cycle,nbt={UUID:[I;0,0,0,190],Marker:1b},'+
+      paths.map(id=>'tag=ok_'+id+'fresh,tag=!ok_'+id+'old').join(',')+'] run say RF_RELOAD_CYCLE']
+  :['execute if entity @e[tag=ok_stall,tag=mover,x=-380,y=90,z=388,distance=..2] run say RF_RELOAD_MOVE',
   'execute if entity @e[tag=replacement,tag=ok_rebound,tag=!ok_obsolete] run say RF_RELOAD_ID',
   'execute in minecraft:the_nether if entity @e[tag=dimension,tag=ok_newworld,tag=!ok_oldworld] run say RF_RELOAD_DIM'];
-const checked=s=>['MOVE','ID','DIM'].every(k=>s.includes('[Server] RF_RELOAD_'+k));
+const checked=s=>(uuid?['UUID']:rejoin?['CYCLE']:['MOVE','ID','DIM']).every(k=>s.includes('[Server] RF_RELOAD_'+k));
 await session(async ({batch,until,wait,text})=>{
    const start=text().length;
+   if(uuid || rejoin){
+      await batch('forceload add -380 -380');
+      await until(allReady[0],s=>s.includes('[Server] RF_E_LOADED_0'));
+      if(rejoin){
+         await batch(['summon armor_stand '+where(at[0])+' {Marker:1b,NoGravity:1b,Tags:["rf_cycle"],UUID:[I;0,0,0,190]}',
+             'rfentity rejoin '+target('rf_cycle')]);
+         const events=()=>text().slice(start).match(/RF_ENTITY_RESULT_\S+/g)??[];
+         await until(status,()=>events().length>=9,6000);
+         const out=await batch([...reload,status]),s=nums(out),log=text().slice(start);
+         assert.deepEqual(log.match(/RF_CYCLE_\w+/g),['RF_CYCLE_CLOCK','RF_CYCLE_MAIL','RF_CYCLE_REMOVED','RF_CYCLE_REJOINED']);
+         assert.ok(log.search(/RF_ENTITY_(?:RESULT|COMMIT)_/)>log.indexOf('RF_CYCLE_REJOINED'),'job finished before rejoin');
+         const outcomes=events().sort(),commits=(log.match(/RF_ENTITY_COMMIT_\S+/g)??[]).sort();
+         assert.deepEqual(outcomes,[result('cycle'),...paths.flatMap(id=>[result(id+'old','STALE'),result(id+'fresh')])].sort());
+         assert.deepEqual(commits,paths.map(id=>'RF_ENTITY_COMMIT_'+id+'fresh_'+(['timer','sim'].includes(id)?2:1)+'_-24_-24').sort());
+         assert.ok(checked(out),'missing fresh or unexpected old marker after rejoin');
+         assert.deepEqual([s.modCommitted,s.modSkipped,s.clockCommitted,s.clockSkipped,s.entityJobCommits,s.entityJobRetired],[2,1,1,1,2,2]);
+         assert.deepEqual([s.modPending,s.modRejected,s.modErrors,s.clockPending,s.clockRejected,s.clockErrors,
+             s.entityJobs,s.entityJobRejected,s.entityJobErrors],Array(9).fill(0));
+         return {outcomes,commits};
+      }
+      await batch(['summon armor_stand '+where(at[0])+' {Marker:1b,NoGravity:1b,Tags:["rf_uuid"],UUID:[I;0,0,0,188]}',
+          'rfentity uuid '+target('rf_uuid')]);
+      await wait(result('uuidfresh'),start,5000);
+      const out=await batch([...reload,status]),s=nums(out);
+      assert.ok(checked(out),'restored marker or fresh commit missing');
+      const events=text().slice(start).match(/RF_UUID_\w+|RF_ENTITY_(?:COMMIT|RESULT)_\S+/g);
+      assert.deepEqual(events,['RF_UUID_CAPTURED','RF_UUID_SPLIT',result('uuidold','STALE'),'RF_UUID_RESTORED',
+          result('uuidcapture','UNLOADED'),'RF_ENTITY_COMMIT_uuidfresh_1_-24_-24',result('uuidfresh')]);
+      assert.deepEqual([s.modCommitted,s.modSkipped,s.modPending,s.modRejected,s.modErrors],[2,2,0,0,0]);
+      return {events,committed:s.modCommitted,skipped:s.modSkipped};
+   }
    await batch([...at.map(([x,z])=>'forceload add '+x+' '+z),'execute in minecraft:the_nether run forceload add 388 388']);
    await until(allReady,s=>(s.match(/\[Server\] RF_E_LOADED_/g)||[]).length===4);
    await until('execute in minecraft:the_nether if loaded 388 90 388 run say RF_E_WARM',s=>s.includes('[Server] RF_E_WARM'));
@@ -38,7 +74,7 @@ await session(async ({batch,until,wait,text})=>{
    if(mode==='guard')await batch('regionforge safe');
    await batch(add('mover','stall',18));
    await wait('RF_ENTITY_HELD',start,5000);
-   let held;
+   let held,dormant;
    try{
       await batch([add('distant','far',8),add('distant','timerchain',4)]);
       await wait(result('nested'),start,4500);
@@ -47,7 +83,23 @@ await session(async ({batch,until,wait,text})=>{
          await batch('tp '+target('mover')+' '+where(at[index]));
          await until(status,s=>nums(s).entityJobMoves>=i+1,4000);
       }
-      await batch('save-all flush');
+      const width=nums(initial).cellChunks;
+      const key='minecraft:overworld cell=['+Math.floor(-24/width)+','+Math.floor(24/width)+'] ';
+      const view=['time query gametime','regionforge regions'];
+      const time=out=>Number(/The time is (\d+)/.exec(out)?.[1]);
+      function waiting(out){
+         const cells=out.split(/\r?\n/).filter(line=>line.includes(key));
+         assert.equal(cells.length,1,key);
+         assert.match(cells[0],/busy=false .*cellActive=true .*cellParked=false .*cellDraining=false/);
+         const s=nums(cells[0]);
+         assert.deepEqual([s.queued,s.ticks,s.cellSamples,s.cellBusyMS],[1,0,0,0],'in-flight transfer used its destination');
+         return time(out);
+      }
+      const before=waiting(await batch(view));
+      assert.match(await batch('save-all flush'),/Saved the game/);
+      const after=waiting(await until(view,out=>time(out)>=before+3,4000));
+      dormant={before,after};
+      assert.ok(!text().includes('RF_ENTITY_RESUMED',start));
       held=nums(await batch(status));
       assert.equal(held.entityJobs,1);
       assert.equal(held.entityJobCommits,3);
@@ -96,13 +148,18 @@ await session(async ({batch,until,wait,text})=>{
    assert.equal((log.match(/RF_ENTITY_RESULT_/g)||[]).length,17);
    assert.ok(!log.includes('_owner=false'));
    console.log('routing proof',JSON.stringify({outcomes,commits}));
-   return {heldMoves:held.entityJobMoves,heldCommits:held.entityJobCommits,staleReturns:final.residentStale,
+   return {heldMoves:held.entityJobMoves,heldCommits:held.entityJobCommits,dormant,staleReturns:final.residentStale,
       outcomes,commits,rejected:final.entityJobRejected,retired:final.entityJobRetired,errors:final.entityJobErrors};
 });
-if(mode!=='disabled')await session(async ({until,batch})=>{
+if(mode!=='disabled')await session(async ({until,batch,text})=>{
     await until(reload,checked,40000);
     const info=nums(await batch(status));
     assert.equal(info.entityJobs+info.entityJobCommits+info.entityJobErrors,0);
+    if(uuid || rejoin){
+        assert.deepEqual([info.modPending,info.modCommitted,info.modSkipped,info.modErrors],[0,0,0,0]);
+        if(rejoin)assert.deepEqual([info.clockPending,info.clockCommitted,info.clockSkipped,info.clockErrors,info.entityJobRetired],[0,0,0,0,0]);
+        assert.doesNotMatch(text(),/RF_ENTITY_(?:COMMIT|RESULT)_/);
+    }
     return {reopened:true,replayed:0};
 });
 save();

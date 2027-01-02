@@ -9,9 +9,13 @@ import org.bukkit.event.player.*;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class PaperCheck extends JavaPlugin implements Listener {
+    private final HotCloseMenu hotClose=new HotCloseMenu(this);
+    @Override public void onDisable() { hotClose.save(); }
     @Override public void onEnable() {
         if (!Bukkit.getPluginManager().isPluginEnabled("SoilWelcome")) throw new AssertionError("dependency");
         Bukkit.getPluginManager().registerEvents(this,this);
+        // The intentional mid-test restart must not repeat the startup witness.
+        if (Boolean.getBoolean("soilcheck.clicks") && hotClose.enable()) return;
         Bukkit.getGlobalRegionScheduler().runDelayed(this, task -> {
             if (!Bukkit.isPrimaryThread() || !"SoilPaper".equals(getPluginMeta().getName()))
                 throw new AssertionError("region scheduler");

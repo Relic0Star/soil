@@ -14,7 +14,10 @@ export const regression=[
     ['forgeperms','store'],['forgeperms','restore'],['luckperms','store'],['luckperms','restore']
 ];
 export const knownPlatform='SEVERE: You are running a server that does not properly support Bukkit plugins. Bukkit plugins should not be used with Forge/Fabric mods! For Forge: Consider using ForgeEssentials, or SpongeForge + Nucleus.';
-export const guarded=mode=>['authme','authme-legacy','common-stack','full-stack','full-forge','full-utility'].includes(mode);
+// Focused controls, separate from the pinned multi-plugin release matrix.
+export const authOnly=mode=>mode==='authme-only'||mode==='authme-legacy-only';
+export const legacyAuth=mode=>mode==='authme-legacy'||mode==='authme-legacy-only';
+export const guarded=mode=>authOnly(mode)||['authme','authme-legacy','common-stack','full-stack','full-forge','full-utility'].includes(mode);
 export const withLibrary=mode=>['cmilib','cmilib-1596','common-stack','full-stack','full-forge','full-utility'].includes(mode);
 export const withChat=mode=>['essentials-chat','essentials-play','full-stack','full-forge','full-utility'].includes(mode);
 export const nativePermissions=mode=>['essentials-forge','full-forge'].includes(mode);
@@ -22,13 +25,13 @@ export const dualLogin=mode=>mode==='full-forge'||mode==='full-utility';
 export const authConfig=mode=>'Protection:\n    geoIpDatabase:\n        enabled: false\n'+
     (dualLogin(mode)?'settings:\n    restrictions:\n        maxRegPerIp: 2\n':'');
 export function selectedPlugins(mode) {
-    assert.ok(profiles.includes(mode));
-    const names=['PlaceholderAPI-2.11.6.jar'];
-    if (!mode.startsWith('cmilib')) names.push('Vault.jar','EssentialsX-2.21.2.jar','EssentialsXSpawn-2.21.2.jar',
+    assert.ok(profiles.includes(mode)||authOnly(mode));
+    const names=authOnly(mode)?[]:['PlaceholderAPI-2.11.6.jar'];
+    if (!authOnly(mode) && !mode.startsWith('cmilib')) names.push('Vault.jar','EssentialsX-2.21.2.jar','EssentialsXSpawn-2.21.2.jar',
         nativePermissions(mode)?'LuckPerms-Forge-5.4.102.jar':'LuckPerms-Bukkit-5.5.103.jar');
     if (withChat(mode)) names.push('EssentialsXChat-2.21.2.jar');
     if (withLibrary(mode)) names.push(mode==='cmilib-1596'?'CMILib1.5.9.6.jar':'CMILib1.6.1.6.jar');
-    if (guarded(mode)) names.push(mode==='authme-legacy'?'AuthMe-6.1.0-Spigot-Legacy.jar':'AuthMe-5.7.0.jar');
+    if (guarded(mode)) names.push(legacyAuth(mode)?'AuthMe-6.1.0-Spigot-Legacy.jar':'AuthMe-5.7.0.jar');
     return names.map(name=>{
         const plugin=manifest.find(e=>e.name===name);
         assert.ok(plugin,name);
@@ -50,7 +53,7 @@ export function utilityMods() {
     return files;
 }
 export function inventory(mode,build) {
-    assert.ok(profiles.includes(mode));
+    assert.ok(profiles.includes(mode)||authOnly(mode));
     const files={};
     for(const name of ['mods/regionforge-1.20.1-0.5.9.jar','mods/soil-plugins-1.20.1-0.1.5.jar','soil-libs/soil-runtime-1.20.1-0.1.5.jar'])
         files[name]=build[path.basename(name)];
@@ -63,7 +66,7 @@ export function inventory(mode,build) {
     if(mode==='full-utility')Object.assign(files,utilityMods());
     libraries('dependencies.lock','soil-libs/');
     if (guarded(mode)) libraries('runtime-resources/META-INF/soil-profiles/authme-'+
-        (mode==='authme-legacy'?'6.1.0-spigot-legacy':'5.7.0')+'.lock','soil-libs/authme/');
+        (legacyAuth(mode)?'6.1.0-spigot-legacy':'5.7.0')+'.lock','soil-libs/authme/');
     for (const plugin of selectedPlugins(mode))
         files[(plugin.type==='forge'?'mods/':'plugins/')+plugin.name]=plugin.sha256;
     if(mode.startsWith('cmilib')) {

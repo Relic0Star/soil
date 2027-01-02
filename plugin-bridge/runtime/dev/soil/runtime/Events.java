@@ -4,12 +4,18 @@ import java.io.File;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import io.papermc.paper.plugin.PermissionManager;
 import org.bukkit.event.*;
 import org.bukkit.plugin.*;
 
 abstract class Events extends Permissions implements PluginManager {
     private final SoilLoader factory=new SoilLoader();
+    // Each completed disable gives its owner a new, globally ordered cycle.
+    // Transaction dispatch can then use one scalar instead of a per-listener map.
+    private long enableSequence;
+    final long nextEnableCycle() { return ++enableSequence; }
+    long listenerCycle(Plugin p) { return isPluginEnabled(p) ? 0 : -1; }
     abstract boolean primary();
     final void owner() {
         if (!primary()) throw new IllegalStateException("Live server access requires the Forge server thread");
@@ -46,25 +52,38 @@ abstract class Events extends Permissions implements PluginManager {
         }
         throw new IllegalPluginAccessException("Missing or invalid static getHandlerList on "+type.getName());
     }
-    private void check(Listener listener,Plugin p) {
+    private long check(Listener listener,Plugin p) {
         if (listener==null) throw new IllegalArgumentException("Listener cannot be null");
         if (p==null) throw new IllegalArgumentException("Plugin cannot be null");
         owner();
-        if (!isPluginEnabled(p)) throw new IllegalPluginAccessException("Disabled plugin "+p.getName());
+        long cycle=listenerCycle(p);
+        if (cycle<0) throw new IllegalPluginAccessException("Disabled plugin "+p.getName());
+        return cycle;
+    }
+    private void requireCycle(Plugin p,long cycle) {
+        if (listenerCycle(p)!=cycle)
+            throw new IllegalPluginAccessException("Plugin changed during listener registration: "+p.getName());
     }
     public final void registerEvents(Listener listener,Plugin p) {
-        check(listener,p);
+        long cycle=check(listener,p);
         // Resolve every accessor before publishing anything. Several event
         // types may share a list, so retain each group in discovery order.
         record Batch(HandlerList list,Set<RegisteredListener> handlers) {}
         var batches=new ArrayList<Batch>();
-        factory.createRegisteredListeners(listener,p).forEach((type,handlers)->
-                batches.add(new Batch(list(type),handlers)));
+        // Both the accessor and a custom HandlerList can run plugin code.
+        var scanned=factory.createRegisteredListeners(listener,p);
+        requireCycle(p,cycle);
+        scanned.forEach((type,handlers)->{
+            var target=list(type);
+            requireCycle(p,cycle);
+            batches.add(new Batch(target,handlers));
+        });
         int attempted=0;
         try {
             for (var batch:batches) {
                 attempted++;
                 batch.list().registerAll(batch.handlers());
+                requireCycle(p,cycle);
             }
         } catch (RuntimeException | Error failure) {
             PluginAccess.fatal(failure);
@@ -92,17 +111,20 @@ abstract class Events extends Permissions implements PluginManager {
         if (type==null) throw new IllegalArgumentException("Event class cannot be null");
         if (priority==null) throw new IllegalArgumentException("Priority cannot be null");
         if (executor==null) throw new IllegalArgumentException("Executor cannot be null");
-        check(listener,p);
+        long cycle=check(listener,p);
         // The annotation scanner already filters by type. Dynamically registered
         // executors need the same guard when sibling events share a list.
         var handlers=list(type);
+        requireCycle(p,cycle);
         var handler=new RegisteredListener(listener,executor,priority,p,ignoreCancelled) {
             @Override public void callEvent(Event event) throws EventException {
                 if (type.isInstance(event)) super.callEvent(event);
             }
         };
-        try { handlers.register(handler); }
-        catch (RuntimeException | Error failure) {
+        try {
+            handlers.register(handler);
+            requireCycle(p,cycle);
+        } catch (RuntimeException | Error failure) {
             PluginAccess.fatal(failure);
             rollback(handlers,handler,failure);
             throw failure;
@@ -111,14 +133,64 @@ abstract class Events extends Permissions implements PluginManager {
     static boolean listening(HandlerList list) { return list.getRegisteredListeners().length!=0; }
     void beforeListeners(Event event) {}
     public final void callEvent(Event event) {
+        dispatchEvent(event);
+    }
+    // Stale handlers must not act on a transaction after a previous listener
+    // unregistered them or restarted their owner.
+    @SuppressWarnings("deprecation")
+    private static boolean transactional(Event event) {
+        return event instanceof org.bukkit.event.inventory.InventoryEvent ||
+                event instanceof org.bukkit.event.inventory.InventoryMoveItemEvent ||
+                event instanceof org.bukkit.event.inventory.InventoryPickupItemEvent ||
+                event instanceof org.bukkit.event.player.PlayerBucketEvent ||
+                event instanceof org.bukkit.event.player.PlayerMoveEvent ||
+                event instanceof org.bukkit.event.player.PlayerInteractEntityEvent ||
+                event instanceof io.papermc.paper.event.player.PlayerItemFrameChangeEvent ||
+                event instanceof org.bukkit.event.player.PlayerDropItemEvent ||
+                event instanceof org.bukkit.event.player.PlayerSwapHandItemsEvent ||
+                event instanceof org.bukkit.event.player.PlayerItemHeldEvent ||
+                event instanceof org.bukkit.event.player.PlayerCommandSendEvent ||
+                event instanceof org.bukkit.event.player.PlayerPickupItemEvent ||
+                event instanceof org.bukkit.event.entity.EntityPickupItemEvent ||
+                event instanceof org.bukkit.event.player.PlayerInteractEvent ||
+                event instanceof org.bukkit.event.block.BlockPlaceEvent ||
+                event instanceof org.bukkit.event.block.BlockBreakEvent;
+    }
+    private static boolean contains(RegisteredListener[] current,RegisteredListener handler) {
+        for (var entry:current) if (entry==handler) return true;
+        return false;
+    }
+    // A failed listener cannot give consent to a transaction.
+    final boolean dispatchEvent(Event event) {
+        return dispatchEvent(event,null);
+    }
+    final boolean dispatchEvent(Event event,BooleanSupplier live) {
         if (event.isAsynchronous()==primary())
             throw new IllegalStateException(event.getEventName()+" fired on the wrong thread");
         beforeListeners(event);
-        for (var handler:event.getHandlers().getRegisteredListeners()) {
+        boolean success=true;
+        var handlers=event.getHandlers();
+        var snapshot=handlers.getRegisteredListeners();
+        if (snapshot.length==0) return true;
+        boolean recheck=transactional(event);
+        long started=recheck ? enableSequence : 0;
+        for (var handler:snapshot) {
             Plugin p=handler.getPlugin();
             if (!p.isEnabled()) continue;
+            if (recheck) {
+                // A closing owner may settle its inventory, but cannot start a new guarded action.
+                if (live!=null || started!=enableSequence) {
+                    long cycle=listenerCycle(p);
+                    if (cycle>started || live!=null && cycle<0) continue;
+                }
+                var current=handlers.getRegisteredListeners();
+                if (current!=snapshot && !contains(current,handler)) continue;
+            }
+            // A previous listener can retire the target without failing or cancelling the event.
+            if (live!=null && !live.getAsBoolean()) break;
             try { PluginAccess.call(p,()->{handler.callEvent(event);return null;}); }
-            catch(Throwable t) { PluginAccess.error(p.getName()+" "+event.getEventName(),t); }
+            catch(Throwable t) { success=false;PluginAccess.error(p.getName()+" "+event.getEventName(),t); }
         }
+        return success;
     }
 }

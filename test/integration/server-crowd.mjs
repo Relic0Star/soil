@@ -7,6 +7,7 @@ import net from 'node:net';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {followTeleports} from './teleport.mjs';
@@ -16,9 +17,17 @@ import {parallelWriting,storageControls,verifyStorage} from './storage-proof.mjs
 import {waitForEmpty} from './disconnect.mjs';
 import {crowdTerrain,createPlatforms,terrainProperties} from './crowd-terrain.mjs';
 import {parseHealth,parseTravelHealth} from './tick-health.mjs';
+import {strictArguments,strictPack,readStrictGates,checkStrictSample} from './crowd-guards.mjs';
 import {startFarm} from '../../plugin-bridge/test/farm.mjs';
 const mc=createRequire(import.meta.url)('minecraft-protocol');
-const [directory,label,mode='auto',route='cold',rawCount='40',rawWindows='12',layout='chests',kind='flat',extra]=process.argv.slice(2);
+// The normal CLI always requires a single core. The separate strict entry
+// fixes the whole workload and validates the three pinned mods and policy.
+export function runStrictCrowd(args){return exercise(strictArguments(args),true)}
+if(process.argv[1]&&fs.existsSync(process.argv[1])&&fs.realpathSync(process.argv[1])===fs.realpathSync(fileURLToPath(import.meta.url)))
+ await exercise(process.argv.slice(2),false);
+
+async function exercise(args,strict){
+const [directory,label,mode='auto',route='cold',rawCount='40',rawWindows='12',layout='chests',kind='flat',extra]=args;
 assert(directory&&label&&['cold','pace','warm','prepare'].includes(route)&&['chests','barrels','soak'].includes(layout)&&extra===undefined,
     'server-crowd.mjs <test-server> <new-label> [auto|off|safe] [cold|pace|warm|prepare] [players] [windows] [chests|barrels|soak] [flat|normal4|normal6]');
 const count=Number(rawCount),windows=Number(rawWindows);
@@ -38,8 +47,16 @@ if(fs.existsSync(file('ops.json')))assert.deepEqual(JSON.parse(read('ops.json'))
 assert.equal(fs.realpathSync(file('mods')),file('mods'));
 for(const dir of ['plugins','soil-libs'])if(fs.existsSync(file(dir)))assert.equal(fs.realpathSync(file(dir)),file(dir));
 if(fs.existsSync(file('plugins')))assert.deepEqual(fs.readdirSync(file('plugins')),[]);
-const [mod,...additional]=fs.readdirSync(file('mods'));
-assert.deepEqual(additional,[]);
+let mod,guarded;
+if(strict){
+ guarded=strictPack(root);
+ mod=guarded.core;
+}else{
+ const installed=fs.readdirSync(file('mods'));
+ assert.equal(installed.length,1,'The core-only trial requires exactly one JAR');
+ mod=installed[0];
+}
+const experiment=strict?'strict-three':mode;
 const current=mod==='regionforge-1.20.1-0.5.9.jar';
 const modern=current||mod==='regionforge-1.20.1-0.5.8.jar';
 const plan=crowdTerrain(kind,route,layout,mode,current);
@@ -100,6 +117,7 @@ async function sample(stage,minimum=1){
  const note={stage,elapsed:Date.now()-startAt,players,tick,cpu};
  for(const k of ['regionPeak','entityPeak','hopperPeak','entityTicks','hopperTicks','hopperTransfers','hopperBatches','hopperOwnerCalls','hopperBuffered','machineTicks','machineBatches','errors','workers'])if(k in m)note[k]=m[k];
  assert.equal(note.errors,0);
+ if(strict)Object.assign(note,checkStrictSample(m));
  console.log(stage,'players',players,'TPS',tick[0].tps,'p95',tick[0].workP95,'ms, >100ms',tick[0].intervalOver100,'CPU',cpu.jvmCores,cpu.regionCores,'peak',m.entityPeak,m.hopperPeak);
  return note;
 }
@@ -133,6 +151,7 @@ async function run(){
  await barrier(...(normal?['gamerule doTileDrops false']:[]),'gamerule doMobSpawning false',
      'gamerule doWeatherCycle false','weather clear','time set day','regionforge '+activeMode);
  await delay(1900);
+ if(strict)guarded.before=readStrictGates(await barrier('regionforge compat report 1'));
  phases.push(await sample('boot'));
  for(let base=0;base<count;base+=4){
   const t=Date.now(),group=Array.from({length:4},(_,i)=>join(i+base));
@@ -285,6 +304,10 @@ async function run(){
   }
  }
  assert(bots.every(b=>b.keep>0&&!b.closed&&b.chunks>0));
+ if(strict){
+  guarded.after=readStrictGates(await barrier('regionforge compat report 1'));
+  assert.deepEqual(guarded.after,guarded.before);
+ }
  const farm=await finish();
  assert.equal(farm.itemsBefore,farm.itemsAfter);
  stats={travel,layout,timeline,spreadMs,positions,steps:positions*40,keepMin:Math.min(...bots.map(b=>b.keep)),chunksMin:Math.min(...bots.map(b=>b.chunks)),farm};
@@ -303,8 +326,8 @@ async function run(){
       ...(normal?['regionforge writes','regionforge randomindex','regionforge autosave']:[]));
   const arrivals=report.match(/arrivals candidates=[^\r\n]+/)?.[0]||'';
   const packing=report.match(/packing active=[^\r\n]+/)?.[0]||'';
-  const holds=mode==='auto'&&!label.includes('-nohold-');
-  const uniformWrites=mode==='auto'&&!label.includes('-normal-');
+  const holds=experiment==='auto'&&!label.includes('-nohold-');
+  const uniformWrites=experiment==='auto'&&!label.includes('-normal-');
   assert.ok(arrivals.includes('active='+holds)&&packing.includes('active='+uniformWrites),
       'Configuration does not match the requested comparison');
   const accepted=holds&&travel==='cold'&&count>=16?count/4:0;
@@ -319,9 +342,9 @@ async function run(){
   stats.packing={uniform,mixed};
   if(normal){
    for(const [key,pattern,expected] of [
-    ['writing',/flush active=[^\r\n]+/,parallelWriting(mode,label,rows[0].workers)],
-    ['tickIndex',/randomIndex active=[^\r\n]+/,mode==='auto'&&!label.includes('-noidx-')],
-    ['autosave',/autosave active=[^\r\n]+/,mode==='auto'&&!label.includes('-nopace-')]
+    ['writing',/flush active=[^\r\n]+/,parallelWriting(experiment,label,rows[0].workers)],
+    ['tickIndex',/randomIndex active=[^\r\n]+/,experiment==='auto'&&!label.includes('-noidx-')],
+    ['autosave',/autosave active=[^\r\n]+/,experiment==='auto'&&!label.includes('-nopace-')]
    ]){
     const line=report.match(pattern)?.[0]||'';
     assert.ok(line.includes('active='+expected+' '),'Unexpected '+key+' policy');
@@ -347,7 +370,12 @@ finally{
 }
 saved=data.includes('All dimensions are saved');
 const logErrors=data.split(/\r?\n/).filter(l=>/\/ERROR\]|^Exception in thread|^Caused by:|^java\..*(Error|Exception):/.test(l)).length;
-const result={core,label,mode,route,count,windows,...(normal?plan:{}),loginMs,phases,rows,stats,errors,failed,exitCode,stopMs,saved,logErrors};
+const result={core,label,mode:experiment,route,count,windows,...(normal?plan:{}),loginMs,phases,rows,stats,errors,failed,exitCode,stopMs,saved,logErrors};
+if(strict){
+ assert.deepEqual(strictPack(root).sha256,guarded.sha256);
+ result.serverMode=mode;
+ result.guarded=guarded;
+}
 let scan;
 if(exitCode===0&&!failed&&saved&&logErrors===0&&!errors.length){
  try{
@@ -371,4 +399,5 @@ if(scan){
   experiment:plan,mode,players:count,audit:result.audit,coverage:'continuous',windows,summary:{ticks}});
 }
 assert.equal(exitCode,0);assert(!failed&&saved&&logErrors===0&&!errors.length);assert.equal(rows.length,windows);
-console.log('PASS',count,mode,windows,'stops',stopMs,'farm',stats.farm.areas,stats.farm.cows,stats.farm.itemsAfter);
+console.log('PASS',count,experiment,windows,'stops',stopMs,'farm',stats.farm.areas,stats.farm.cows,stats.farm.itemsAfter);
+}

@@ -1,5 +1,6 @@
 package dev.regionforge.runtime;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.core.RegionPlan;
 import dev.regionforge.mixin.EntityStateAccess;
 import dev.regionforge.mixin.FallingStateAccess;
@@ -45,6 +46,8 @@ public final class ActorTicks {
     public interface ProtectedFalling {}
     public interface ProtectedBody {}
     public interface ProtectedMotion {}
+    public interface ProtectedJump {}
+    public interface ProtectedClimb {}
     public interface ProtectedCollision {}
     public interface ProtectedTravel {}
     public interface ProtectedPath {}
@@ -60,6 +63,10 @@ public final class ActorTicks {
     static boolean dropHooksReady() {
         return ProtectedDrop.class.isAssignableFrom(ItemEntity.class);
     }
+    static boolean livingHooksReady(boolean stockModSet) {
+        return pathHooksReady(stockModSet) && ProtectedJump.class.isAssignableFrom(Entity.class)
+                && ProtectedClimb.class.isAssignableFrom(LivingEntity.class);
+    }
     static boolean pathHooksReady(boolean stockModSet) {
         return stockModSet || ProtectedPath.class.isAssignableFrom(WalkNodeEvaluator.class);
     }
@@ -68,7 +75,7 @@ public final class ActorTicks {
     private final ServerLevel level;
     private final Consumer<Entity> visitor;
     private final ArrayList<Entity> pending = new ArrayList<>();
-    private final LivePhase phase;
+    private LivePhase phase;
     private long batches, groups;
     private int eligible;
     private record Visit(Entity entity, long chunk, boolean region) {}
@@ -77,7 +84,6 @@ public final class ActorTicks {
         this.engine = engine;
         this.level = level;
         this.visitor = visitor;
-        this.phase = new LivePhase(engine, level, "entities", Math.max(8, engine.settings.cellChunks()));
     }
 
     public static void tick(Engine engine, ServerLevel level, EntityTickList list, Consumer<Entity> visitor) {
@@ -113,7 +119,7 @@ public final class ActorTicks {
     public static boolean freeBelow(BlockState state) {
         var scope = LivePhase.scope();
         if (scope == null || scope.stockState(state)) return FallingBlock.isFree(state);
-        return scope.call(() -> FallingBlock.isFree(state));
+        return scope.call(FALLING_SUPPORT, () -> FallingBlock.isFree(state));
     }
 
     private boolean allowed(Entity e) {
@@ -125,9 +131,8 @@ public final class ActorTicks {
                 || e.isOnFire() || e.isFreezing() || e.isInLava() || e.isOnPortalCooldown()
                 || ((EntityStateAccess) e).regionforge$inPortal()
                 || !(e.getDeltaMovement().lengthSqr() < 4.0)) return false;
-        // Only the living candidates use WalkNodeEvaluator. Leave unrelated
-        // actors eligible if another mod takes over a pathfinding call.
-        if (e instanceof LivingEntity && !pathHooksReady(engine.stockModSet)) return false;
+        // Nonliving actors do not depend on path, climb or jump redirects.
+        if (e instanceof LivingEntity && !livingHooksReady(engine.stockModSet)) return false;
         if (e instanceof FallingBlockEntity falling) {
             var state = falling.getBlockState();
             return falling instanceof ProtectedFalling && state.getClass() == BlockState.class && stockGravity(state.getBlock())
@@ -190,7 +195,7 @@ public final class ActorTicks {
         var e = job.entity();
         if (scope == null) { visitor.accept(e); return; }
         if (!job.region() || e.isRemoved() || e.level() != level || e.chunkPosition().toLong() != job.chunk() || !allowed(e)) {
-            scope.ownerActor(() -> visitor.accept(e));
+            scope.ownerActor(ENTITY_TICK, () -> visitor.accept(e));
         } else visitor.accept(e);
     }
 
@@ -240,6 +245,7 @@ public final class ActorTicks {
                 pending.forEach(visitor);
                 return;
             }
+            if (phase == null) phase = new LivePhase(engine, level, "entities", size);
             var tuner = engine.dispatch(level);
             if (tuner == null) dispatch(lanes);
             else {

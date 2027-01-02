@@ -3,12 +3,14 @@ package dev.regionforge.runtime;
 import dev.regionforge.api.RegionTask;
 import dev.regionforge.core.IndependentRegions;
 import dev.regionforge.core.RegionMailbox;
+import dev.regionforge.mixin.EntityStateAccess;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.entity.EntityInLevelCallback;
 
 import java.util.*;
 import java.util.function.BiConsumer;
@@ -25,11 +27,13 @@ public final class EntityRegions extends TargetJobs {
 
     @Override boolean configured() { return engine.settings.entityClocks(); }
 
-    private RegionMailbox.Location<ResourceKey<Level>> current(Entity e, UUID id) {
-        if (!(e.level() instanceof ServerLevel level) || server.getLevel(level.dimension()) != level
+    private RegionMailbox.Location<ResourceKey<Level>> current(Entity e, UUID id, EntityInLevelCallback registration) {
+        if (registration == null || registration == EntityInLevelCallback.NULL
+                || !(e.level() instanceof ServerLevel level) || server.getLevel(level.dimension()) != level
                 || e.isRemoved() || !e.isAlive() || !id.equals(e.getUUID()) || level.getEntity(id) != e) return null;
         var pos = e.chunkPosition();
-        if (level.getChunkSource().getChunkNow(pos.x, pos.z) == null) return null;
+        if (level.getChunkSource().getChunkNow(pos.x, pos.z) == null
+                || ((EntityStateAccess) e).regionforge$levelCallback() != registration) return null;
         return new RegionMailbox.Location<>(level.dimension(),pos.x,pos.z);
     }
 
@@ -44,8 +48,12 @@ public final class EntityRegions extends TargetJobs {
         if (target instanceof ServerPlayer p)
             return engine.players.simulate(p,ticks,initial,step,(who,value)->commit.accept(who,value));
         if (!enabled()) return RegionMailbox.stopped();
+        long before = generation;
+        // Section moves keep the callback. Even a same-instance rejoin installs a new one.
+        var registration = ((EntityStateAccess) target).regionforge$levelCallback();
         UUID id = target.getUUID();
-        return schedule(()->current(target,id),ticks,initial,step,value->commit.accept(target,value));
+        if (generation != before) return RegionMailbox.stopped();
+        return schedule(()->current(target,id,registration),ticks,initial,step,value->commit.accept(target,value));
     }
 
     public String status() { return describe("entity","entityClocks",true); }

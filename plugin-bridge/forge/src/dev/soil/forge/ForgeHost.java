@@ -6,6 +6,7 @@ import dev.soil.contract.Bridge.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
@@ -15,38 +16,65 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.datafixers.DSL;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
-import net.minecraft.world.CompoundContainer;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.TrappedChestBlockEntity;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Team.CollisionRule;
 import net.minecraftforge.fml.ModList;
 
 final class ForgeHost implements Bridge.Host {
     final MinecraftServer server;
     final PluginChunks chunks;
+    final ForgeMenus menus=new ForgeMenus(this);
     private final Path root;
     private final Consumer<Set<String>> registration;
     private final ForgePermissions permissions;
     private Set<String> itemKeys=Set.of(),blockKeys=Set.of();
-    private final Map<UUID,Boolean> priorLogins=new HashMap<>();
+    private record Login(net.minecraft.server.network.ServerGamePacketListenerImpl connection,boolean playedBefore) {}
+    private final Map<UUID,Login> logins=new HashMap<>();
+    private final Map<UUID,net.minecraft.server.network.ServerGamePacketListenerImpl> ignoredSleep=new HashMap<>();
     private final Set<ServerPlayer> closingChests=Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<ClosedChest,NativeStorage> viewing=new IdentityHashMap<>();
+    private final Map<Storage,NativeHoppers.Endpoint> inspecting=new IdentityHashMap<>();
+    private ServerPlayer selecting;
     private int pluginDispatchDepth;
+    private PendingPlacement pending;
+    // Forge owns these positions until its placement event returns. A write
+    // here could be silently lost when Forge unwinds its block snapshots.
+    final class PendingPlacement implements AutoCloseable {
+        private final PendingPlacement previous=pending;
+        private final ServerLevel world;
+        private final Set<BlockPos> cells;
+        PendingPlacement(ServerLevel world,Set<BlockPos> cells) {
+            owner();
+            this.world=world;
+            this.cells=cells;
+            pending=this;
+        }
+        @Override public void close() { pending=previous; }
+    }
+    private void checkPlacement(ServerLevel world,BlockPos pos) {
+        for (var p=pending;p!=null;p=p.previous)
+            if (p.world==world && p.cells.contains(pos))
+                throw new IllegalStateException("Cannot edit pending Forge placement at "+pos);
+    }
     ForgeHost(MinecraftServer server,Path root,ForgePermissions permissions,Consumer<Set<String>> registration) {
         this.server=server;
         chunks=new PluginChunks(server);
@@ -78,7 +106,32 @@ final class ForgeHost implements Bridge.Host {
     public List<UUID> online() {
         owner();
         var list=server.getPlayerList();
-        return list==null ? List.of() : list.getPlayers().stream().map(ServerPlayer::getUUID).toList();
+        return list==null ? List.of() : list.getPlayers().stream().filter(this::admitted).map(ServerPlayer::getUUID).toList();
+    }
+    // Forge posts logout before removing the player from its list and UUID map.
+    // Late listeners must not be able to create a new wrapper for that connection.
+    private boolean admitted(ServerPlayer player) {
+        var login=logins.get(player.getUUID());
+        return login!=null && login.connection()==player.connection;
+    }
+    boolean ownsSession(ServerPlayer player) {
+        // A wrapped packet listener must not suppress a plugin's login denial.
+        return find(player.getUUID())==player && admitted(player) && !player.isRemoved() &&
+                player.connection!=null && player.connection.isAcceptingMessages();
+    }
+    boolean exportedPermissionSubject(ServerPlayer player) {
+        return liveConnection(player) && admitted(player);
+    }
+    boolean nativePermissionSubject(ServerPlayer player) {
+        if (!liveConnection(player)) return false;
+        // HIGHEST can query a native node before our HIGH login listener runs.
+        var login=logins.get(player.getUUID());
+        return login==null ? player.connection.player==player : login.connection()==player.connection;
+    }
+    private boolean liveConnection(ServerPlayer player) {
+        var listener=player.connection;
+        return find(player.getUUID())==player && !player.isRemoved() && !player.hasDisconnected() &&
+                listener!=null && listener.isAcceptingMessages() && listener.connection.getPacketListener()==listener;
     }
     ServerPlayer find(UUID id) {
         owner();
@@ -88,7 +141,7 @@ final class ForgeHost implements Bridge.Host {
     private ServerPlayer player(UUID id) { return Objects.requireNonNull(find(id),"Player offline"); }
     public User user(UUID id) {
         var p=find(id);
-        if (p==null) return null;
+        if (p==null || !admitted(p)) return null;
         var position=new Position(key(p.serverLevel()),p.getX(),p.getY(),p.getZ(),p.getYRot(),p.getXRot());
         return new User(id,p.getGameProfile().getName(),server.getPlayerList().isOp(p.getGameProfile()),position,
                 p.latency,p.experienceLevel,p.getHealth(),p.getFoodData().getFoodLevel(),
@@ -101,10 +154,15 @@ final class ForgeHost implements Bridge.Host {
         return new ObjectiveInfo(criteria.isReadOnly(),criteria.getDefaultRenderType()==
                 net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType.HEARTS);
     }
-    private static TeamInfo teamInfo(net.minecraft.world.scores.PlayerTeam team) {
+    // Standard PlayerTeam uses identity equality. A snapshot must not keep a removed team alive.
+    private final Map<PlayerTeam,Long> teamTokens=new WeakHashMap<>();
+    private long nextTeamToken;
+    private TeamInfo teamInfo(PlayerTeam team) {
+        long token=team.getClass()==PlayerTeam.class ? teamTokens.computeIfAbsent(team,k->++nextTeamToken) : 0;
         return new TeamInfo(team.getName(),Component.Serializer.toJson(team.getDisplayName()),
                 Component.Serializer.toJson(team.getPlayerPrefix()),Component.Serializer.toJson(team.getPlayerSuffix()),
-                team.getColor().getName(),Set.copyOf(team.getPlayers()));
+                team.getColor().getName(),Set.copyOf(team.getPlayers()),token,team.canSeeFriendlyInvisibles(),
+                team.getCollisionRule().name());
     }
     public TeamInfo team(String key,boolean byEntry) {
         owner();
@@ -114,15 +172,92 @@ final class ForgeHost implements Bridge.Host {
     }
     public List<TeamInfo> teams() {
         owner();
-        return server.getScoreboard().getPlayerTeams().stream().map(ForgeHost::teamInfo).toList();
+        return server.getScoreboard().getPlayerTeams().stream().map(this::teamInfo).toList();
+    }
+    // scoreboard.dat uses modified UTF-8 with a 65535-byte limit, even for JSON components.
+    private static void checkTeamText(String text) {
+        if (text.length()<=65535/3) return;
+        try { new DataOutputStream(OutputStream.nullOutputStream()).writeUTF(text); }
+        catch (IOException invalid) { throw new IllegalArgumentException("Team data exceeds the NBT string limit",invalid); }
+    }
+    public TeamInfo registerTeam(String name) {
+        owner();
+        checkTeamText(TeamInfo.checkKey(name));
+        checkTeamText(Component.Serializer.toJson(Component.literal(name)));
+        var board=server.getScoreboard();
+        if (board.getPlayerTeam(name)!=null) throw new IllegalArgumentException("Team already registered");
+        var team=board.addPlayerTeam(name);
+        if (board.getPlayerTeam(name)!=team) throw new IllegalStateException("Team replaced during registration");
+        return teamInfo(team);
+    }
+    public TeamInfo changeTeam(TeamInfo expected,TeamEdit edit,String value) {
+        owner();
+        var board=server.getScoreboard();
+        var team=board.getPlayerTeam(expected.name());
+        if (team==null || team.getClass()!=PlayerTeam.class || team.getScoreboard()!=board ||
+                !Objects.equals(teamTokens.get(team),expected.token()))
+            throw new IllegalStateException("Team is no longer writable");
+        switch (edit) {
+            case ADD_ENTRY, REMOVE_ENTRY -> {
+                checkTeamText(TeamInfo.checkKey(value));
+                boolean present=board.getPlayersTeam(value)==team;
+                if (edit==TeamEdit.REMOVE_ENTRY) {
+                    if (!present) return null;
+                    board.removePlayerFromTeam(value,team);
+                } else if (!present) board.addPlayerToTeam(value,team);
+            }
+            case FRIENDLY_INVISIBLES -> {
+                if (!"true".equals(value) && !"false".equals(value)) throw new IllegalArgumentException("Invalid team visibility");
+                boolean visible=Boolean.parseBoolean(value);
+                if (team.canSeeFriendlyInvisibles()!=visible) team.setSeeFriendlyInvisibles(visible);
+            }
+            case COLOR -> {
+                var color=ChatFormatting.valueOf(value.toUpperCase(Locale.ROOT));
+                if (!color.isColor() && color!=ChatFormatting.RESET) throw new IllegalArgumentException("Invalid team color");
+                if (team.getColor()!=color) team.setColor(color);
+            }
+            case COLLISION -> {
+                var rule=CollisionRule.valueOf(value);
+                if (rule!=CollisionRule.ALWAYS && rule!=CollisionRule.NEVER)
+                    throw new IllegalArgumentException("Unsupported team collision rule");
+                if (team.getCollisionRule()!=rule) team.setCollisionRule(rule);
+            }
+            case PREFIX, SUFFIX -> {
+                var component=Objects.requireNonNull(Component.Serializer.fromJson(value));
+                checkTeamText(Component.Serializer.toJson(component));
+                if (edit==TeamEdit.PREFIX) {
+                    if (!component.equals(team.getPlayerPrefix())) team.setPlayerPrefix(component);
+                } else if (!component.equals(team.getPlayerSuffix())) team.setPlayerSuffix(component);
+            }
+            case UNREGISTER -> {
+                board.removePlayerTeam(team);
+                teamTokens.remove(team);
+                return null;
+            }
+        }
+        if (board.getPlayerTeam(expected.name())!=team) throw new IllegalStateException("Team replaced during update");
+        return teamInfo(team);
     }
     public String language(UUID id) { return player(id).getLanguage(); }
-    void login(UUID id) {
+    void login(ServerPlayer player) {
         owner();
-        priorLogins.put(id,Files.isRegularFile(server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(id+".dat")));
+        var id=player.getUUID();
+        ignoredSleep.remove(id);
+        boolean played=Files.isRegularFile(server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(id+".dat"));
+        logins.put(id,new Login(player.connection,played));
     }
-    void logout(UUID id) { owner();priorLogins.remove(id); }
-    public boolean playedBefore(UUID id) { owner();return priorLogins.getOrDefault(id,false); }
+    void logout(ServerPlayer player) {
+        owner();
+        if (admitted(player)) {
+            logins.remove(player.getUUID());
+            ignoredSleep.remove(player.getUUID());
+        }
+    }
+    public boolean playedBefore(UUID id) {
+        owner();
+        var entry=logins.get(id);
+        return entry!=null && entry.playedBefore();
+    }
     static String key(ServerLevel level) { return level.dimension().location().toString(); }
     static Position at(ServerLevel level,BlockPos pos) {
         return new Position(key(level),pos.getX(),pos.getY(),pos.getZ(),0,0);
@@ -250,13 +385,16 @@ final class ForgeHost implements Bridge.Host {
                         e.isInstantenous(),e.getColor(),e.getCategory().name())).toList();
     }
     public List<Effect> effects(UUID id) {
-        return player(id).getActiveEffects().stream().map(e->new Effect(BuiltInRegistries.MOB_EFFECT.getKey(e.getEffect()).toString(),
-                e.getDuration(),e.getAmplifier(),e.isAmbient(),e.isVisible(),e.showIcon())).toList();
+        return player(id).getActiveEffects().stream().map(ForgeHost::effect).toList();
+    }
+    private static Effect effect(MobEffectInstance e) {
+        return new Effect(BuiltInRegistries.MOB_EFFECT.getKey(e.getEffect()).toString(),
+                e.getDuration(),e.getAmplifier(),e.isAmbient(),e.isVisible(),e.showIcon());
     }
     public boolean addEffect(UUID id,Effect effect) {
         var p=player(id);
         var type=BuiltInRegistries.MOB_EFFECT.getOptional(new ResourceLocation(effect.key())).orElseThrow();
-        return p.addEffect(new net.minecraft.world.effect.MobEffectInstance(type,effect.duration(),effect.amplifier(),
+        return p.addEffect(new MobEffectInstance(type,effect.duration(),effect.amplifier(),
                 effect.ambient(),effect.particles(),effect.icon()));
     }
     public boolean removeEffect(UUID id,String key) {
@@ -272,6 +410,10 @@ final class ForgeHost implements Bridge.Host {
     public int invulnerableTicks(UUID id) { return player(id).invulnerableTime; }
     public void invulnerableTicks(UUID id,int ticks) { player(id).invulnerableTime=Math.max(0,ticks); }
     public boolean hasPassengers(UUID id) { return player(id).isVehicle(); }
+    public int entityId(UUID id) { return player(id).getId(); }
+    public List<EntityInfo> passengers(UUID id) {
+        return player(id).getPassengers().stream().map(ForgeHost::snapshot).toList();
+    }
     public boolean passenger(UUID id) { return player(id).isPassenger(); }
     public boolean dismount(UUID id) {
         var p=player(id);
@@ -279,7 +421,7 @@ final class ForgeHost implements Bridge.Host {
         p.stopRiding();
         return !p.isPassenger();
     }
-    private static EntityInfo snapshot(net.minecraft.world.entity.Entity entity) {
+    static EntityInfo snapshot(net.minecraft.world.entity.Entity entity) {
         var d=entity.getDeltaMovement();
         var location=new Position(key((ServerLevel)entity.level()),entity.getX(),entity.getY(),entity.getZ(),
                 entity.getYRot(),entity.getXRot());
@@ -327,9 +469,7 @@ final class ForgeHost implements Bridge.Host {
         player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket(pos(p),p.yaw()));
     }
     private static void validateDestination(Position p) {
-        if (!Double.isFinite(p.x()) || !Double.isFinite(p.y()) || !Double.isFinite(p.z()) ||
-                !Float.isFinite(p.yaw()) || !Float.isFinite(p.pitch()) ||
-                Math.abs(p.x())>=30_000_000 || Math.abs(p.z())>=30_000_000 || Math.abs(p.y())>20_000_000)
+        if (!p.validDestination())
             throw new IllegalArgumentException("Invalid teleport destination");
     }
     public void teleport(UUID id,Position p) {
@@ -376,11 +516,24 @@ final class ForgeHost implements Bridge.Host {
         return new Position(p.getRespawnDimension().location().toString(),at.getX(),at.getY(),at.getZ(),p.getRespawnAngle(),0);
     }
     public int selected(UUID id) { return player(id).getInventory().selected; }
+    // An explicit plugin selection takes effect immediately. During a
+    // client change, ForgeHands sends the final choice once after dispatch.
+    boolean selectionDenied(Bridge bridge,ServerPlayer player,int slot,int next) {
+        var outer=selecting;
+        selecting=player;
+        try { return bridge.denyHeld(player.getUUID(),slot,next); }
+        finally { selecting=outer; }
+    }
     public void selected(UUID id,int slot) {
         if (slot<0 || slot>8) throw new IndexOutOfBoundsException("Hotbar slot "+slot);
         var p=player(id);
         p.getInventory().selected=slot;
-        p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(slot));
+        if (p!=selecting) syncSelection(p);
+    }
+    public void syncSelection(UUID id) { syncSelection(player(id)); }
+    static void syncSelection(ServerPlayer player) {
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(
+                player.getInventory().selected));
     }
     public void materialKeys(Set<String> items,Set<String> blocks) {
         owner();
@@ -404,11 +557,12 @@ final class ForgeHost implements Bridge.Host {
                 !stack.areCapsCompatible((net.minecraftforge.common.capabilities.CapabilityDispatcher)null) ||
                 (stack.hasTag() && nativePayload(stack.getTag())))
             return new StackData(key.toString(),stack.getCount(),"",true);
-        String raw=stack.hasTag() ? stack.getTag().toString() : "";
+        // Empty CompoundTag and no tag differ for native stacking rules.
+        String raw=stack.getTag()==null ? "" : stack.getTag().toString();
         if (raw.length()>1_048_576) return new StackData(key.toString(),stack.getCount(),"",true);
         return new StackData(key.toString(),stack.getCount(),raw);
     }
-    private net.minecraft.world.item.ItemStack stack(StackData data) {
+    net.minecraft.world.item.ItemStack stack(StackData data) {
         if (data.nativeOnly()) throw new UnsupportedOperationException("Cannot reconstruct Forge stack "+data.key());
         if (data.amount()<=0) return net.minecraft.world.item.ItemStack.EMPTY;
         var key=Objects.requireNonNull(ResourceLocation.tryParse(data.key()));
@@ -430,12 +584,22 @@ final class ForgeHost implements Bridge.Host {
     public void items(UUID id,Map<Integer,StackData> changes) {
         var p=player(id);
         var inv=p.getInventory();
-        // Validate every input before committing any slot. Never silently convert a modded stack to air.
+        int selected=inv.selected;
+        var before=new LinkedHashMap<Integer,StackData>();
+        for (int slot:changes.keySet()) {
+            var current=item(id,slot);
+            if (current.nativeOnly()) throw new UnsupportedOperationException("Cannot overwrite Forge slot "+slot);
+            before.put(slot,current);
+        }
+        // Constructing a later stack can run a Forge capability callback that replaces an earlier slot.
         var ready=new LinkedHashMap<Integer,net.minecraft.world.item.ItemStack>();
-        changes.forEach((slot,data)->{
-            if (item(id,slot).nativeOnly()) throw new UnsupportedOperationException("Cannot overwrite Forge slot "+slot);
-            ready.put(slot,stack(data));
-        });
+        changes.forEach((slot,data)->ready.put(slot,stack(data)));
+        for (var entry:before.entrySet()) {
+            if (!entry.getValue().equals(stackData(inv.getItem(entry.getKey()))))
+                throw new IllegalStateException("Forge inventory changed during write: "+entry.getKey());
+        }
+        if (find(id)!=p || p.getInventory()!=inv || inv.selected!=selected && changes.containsKey(selected))
+            throw new IllegalStateException("Forge inventory owner or selection changed during write");
         ready.forEach(inv::setItem);
         inv.setChanged();
         p.inventoryMenu.broadcastChanges();
@@ -445,72 +609,109 @@ final class ForgeHost implements Bridge.Host {
     public void closeInventory(UUID id) {
         var p=player(id);
         if (closingChests.contains(p)) return;
-        if (p.containerMenu!=p.inventoryMenu) p.closeContainer();
+        if (p.containerMenu instanceof ForgeMenus.PluginMenu menu) menus.closeMenu(id,menu.token);
+        else if (p.containerMenu!=p.inventoryMenu) p.closeContainer();
     }
-    private static boolean readableChest(ChestBlockEntity tile) {
-        // Reading an unopened container can generate its loot. Reject mod subclasses before accessing them.
-        return (tile.getClass()==ChestBlockEntity.class || tile.getClass()==TrappedChestBlockEntity.class) &&
-                vanillaTile(tile,tile.getBlockState()) && !tile.saveWithFullMetadata().contains("LootTable");
+    public boolean sleeping(UUID id) { return player(id).isSleeping(); }
+    public boolean sleepingIgnored(UUID id) {
+        var p=player(id);
+        return p.connection!=null && ignoredSleep.get(id)==p.connection;
     }
-    private static ChestBlockEntity loadedChest(ServerLevel level,BlockPos pos) {
-        var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
-        if (chunk==null || !(chunk.getBlockEntities().get(pos) instanceof ChestBlockEntity tile) ||
-                tile.isRemoved() || tile.getLevel()!=level) return null;
-        var state=chunk.getBlockState(pos);
-        if ((!state.is(Blocks.CHEST) && !state.is(Blocks.TRAPPED_CHEST)) || state!=tile.getBlockState()) return null;
-        return tile;
+    public void sleepingIgnored(UUID id,boolean ignored) {
+        var p=player(id);
+        var connection=p.connection;
+        // During PlayerRespawnEvent the player list already owns the new
+        // ServerPlayer, but connection.player is assigned only after it returns.
+        if (connection==null || !admitted(p) || !connection.isAcceptingMessages())
+            throw new IllegalStateException("Player is offline");
+        boolean changed=ignored ? ignoredSleep.put(id,connection)!=connection : ignoredSleep.remove(id,connection);
+        if (changed) p.serverLevel().updateSleepingPlayerList();
     }
-    private Bridge.ClosedChest closedChest(ServerPlayer player,AbstractContainerMenu menu,BlockPos target) {
-        owner();
-        if (player.containerMenu!=menu || !(menu instanceof ChestMenu chest) || menu.getClass()!=ChestMenu.class ||
-                find(player.getUUID())!=player) return null;
-        var top=chest.getContainer();
-        int size=chest.getRowCount()*9;
-        var level=player.serverLevel();
-        Position location;
-        Component title;
-        if (size==27 && top instanceof ChestBlockEntity tile) {
-            var pos=tile.getBlockPos();
-            if (loadedChest(level,pos)!=tile || !readableChest(tile) ||
-                    tile.getBlockState().getValue(ChestBlock.TYPE)!=ChestType.SINGLE) return null;
-            location=at(level,pos);
-            title=tile.getDisplayName();
-        } else if (size==54 && top.getClass()==CompoundContainer.class && target!=null) {
-            var pair=(CompoundContainer)top;
-            var a=loadedChest(level,target);
-            if (a==null || !pair.contains(a) || !readableChest(a)) return null;
-            var state=a.getBlockState();
-            var side=state.getValue(ChestBlock.TYPE);
-            if (side==ChestType.SINGLE) return null;
-            var other=target.relative(ChestBlock.getConnectedDirection(state));
-            var b=loadedChest(level,other);
-            if (b==null || b.getClass()!=a.getClass() || !pair.contains(b) || !readableChest(b) ||
-                    b.getBlockState().getBlock()!=state.getBlock() ||
-                    b.getBlockState().getValue(ChestBlock.FACING)!=state.getValue(ChestBlock.FACING) ||
-                    b.getBlockState().getValue(ChestBlock.TYPE)!=side.getOpposite()) return null;
-            var first=side==ChestType.RIGHT ? a : b;
-            var second=first==a ? b : a;
-            title=first.hasCustomName() ? first.getDisplayName() : second.hasCustomName() ? second.getDisplayName() :
-                    Component.translatable("container.chestDouble");
-            location=new Position(key(level),(target.getX()+other.getX())/2d,target.getY(),
-                    (target.getZ()+other.getZ())/2d,0,0);
-        } else return null;
-        if (top.getContainerSize()!=size || menu.slots.size()!=size+36) return null;
-        var items=new ArrayList<StackData>(size);
-        for (int i=0;i<size;i++) {
-            var slot=menu.getSlot(i);
-            if (slot.container!=top || slot.getClass()!=net.minecraft.world.inventory.Slot.class ||
-                    slot.getContainerSlot()!=i) return null;
-            items.add(stackData(slot.getItem()));
+    List<ServerPlayer> sleepParticipants(List<ServerPlayer> players) {
+        if (ignoredSleep.isEmpty()) return players;
+        List<ServerPlayer> participants=null;
+        for (int i=0;i<players.size();i++) {
+            var p=players.get(i);
+            if (p.connection!=null && ignoredSleep.get(p.getUUID())==p.connection && !p.isSleeping()) {
+                if (participants==null) participants=new ArrayList<>(players.subList(0,i));
+            } else if (participants!=null) participants.add(p);
         }
-        return new Bridge.ClosedChest(player.getUUID(),menu.containerId,title.getString(),location,List.copyOf(items));
+        return participants==null ? players : participants;
     }
-    void fireChestClose(Bridge runtime,ServerPlayer player,AbstractContainerMenu menu,BlockPos target) {
+    public boolean openMenu(UUID id,long token,long inventory,String title,List<StackData> contents) {
+        return !closingChests.contains(find(id)) && menus.openMenu(id,token,inventory,title,contents);
+    }
+    public boolean menuActive(UUID id,long token) { return menus.menuActive(id,token); }
+    public boolean menuClosing(UUID id,long token) { return menus.menuClosing(id,token); }
+    public void refreshMenu(long inventory) { menus.refreshMenu(inventory); }
+    public void menuItems(UUID id,long token,List<StackData> expected,Map<Integer,StackData> changes,Runnable publish) {
+        menus.menuItems(id,token,expected,changes,publish);
+    }
+    public void closeMenu(UUID id,long token) { menus.closeMenu(id,token); }
+    public StackData menuCursor(UUID id,long token) { return menus.menuCursor(id,token); }
+    public void menuCursor(UUID id,long token,StackData value) { menus.menuCursor(id,token,value); }
+    // Use the exact callback snapshot, not a coordinate or a reused window ID.
+    // Query the other viewers only when a plugin actually asks for them.
+    boolean withChest(ClosedChest chest,NativeStorage storage,BooleanSupplier callback) {
         owner();
-        if (!closingChests.add(player)) return;
+        viewing.put(chest,storage);
+        try { return callback.getAsBoolean(); }
+        finally { viewing.remove(chest); }
+    }
+    @Override public boolean chestCurrent(ClosedChest chest) {
+        var p=find(chest.player());
+        var storage=viewing.get(chest);
+        return p!=null && storage!=null && p.containerMenu==storage.menu() && admitted(p) && PacketHooks.currentPlayer(p);
+    }
+    @Override public void closeChest(ClosedChest chest) {
+        if (chestCurrent(chest)) closeInventory(chest.player());
+    }
+    boolean withStorage(Storage storage,NativeHoppers.Endpoint endpoint,BooleanSupplier callback) {
+        owner();
+        inspecting.put(storage,endpoint);
+        try { return callback.getAsBoolean(); }
+        finally { inspecting.remove(storage); }
+    }
+    @Override public List<UUID> storageViewers(Storage storage) {
+        owner();
+        var endpoint=inspecting.get(storage);
+        if (endpoint==null) throw new IllegalStateException("Retired native storage");
+        return viewers(endpoint.first(),endpoint.second(),null);
+    }
+    @Override public List<UUID> chestViewers(ClosedChest chest) {
+        owner();
+        var storage=viewing.get(chest);
+        if (storage==null) throw new IllegalStateException("Retired native chest");
+        return viewers(storage.first(),storage.second(),chest.player());
+    }
+    private List<UUID> viewers(RandomizableContainerBlockEntity first,RandomizableContainerBlockEntity second,UUID caller) {
+        var ids=new ArrayList<UUID>();
+        if (first.getLevel() instanceof ServerLevel level && NativeStorage.loaded(this,level,first)) {
+            for (var p:level.players()) {
+                var menu=p.containerMenu;
+                if (p.getUUID().equals(caller) || !NativeStorage.supports(menu) || menu.slots.isEmpty()) continue;
+                if (second==null) {
+                    if (menu.getSlot(0)==null || menu.getSlot(0).container!=first) continue;
+                } else if (!(menu instanceof ChestMenu chest) || menu.getClass()!=ChestMenu.class ||
+                        !(chest.getContainer() instanceof dev.soil.forge.mixin.ChestHalves pair) ||
+                        pair.soil$first()!=first || pair.soil$second()!=second) continue;
+                if (p.isRemoved() || !admitted(p) || find(p.getUUID())!=p ||
+                        p.connection==null || p.connection.player!=p || !p.connection.isAcceptingMessages()) continue;
+                var other=NativeStorage.resolve(this,p,menu);
+                if (other!=null && other.first()==first && other.second()==second) ids.add(p.getUUID());
+            }
+        }
+        return ids;
+    }
+    void fireChestClose(Bridge runtime,ServerPlayer player,AbstractContainerMenu menu) {
+        owner();
+        if (player.containerMenu!=menu || find(player.getUUID())!=player || !closingChests.add(player)) return;
         try {
-            var chest=closedChest(player,menu,target);
-            if (chest!=null) runtime.chestClosed(chest);
+            var storage=NativeStorage.resolve(this,player,menu);
+            if (storage!=null) {
+                var chest=storage.snapshot(this,player);
+                withChest(chest,storage,()->{ runtime.chestClosed(chest);return true; });
+            }
         } finally { closingChests.remove(player); }
     }
     private static net.minecraft.nbt.CompoundTag parse(String raw) {
@@ -562,9 +763,172 @@ final class ForgeHost implements Bridge.Host {
         }
         return tag.isEmpty() ? "" : tag.toString();
     }
+    public Map<String,Integer> enchantments(String raw) {
+        if (raw.isEmpty()) return Map.of();
+        var field=parse(raw).get("Enchantments");
+        if (field==null) return Map.of();
+        if (!(field instanceof ListTag list))
+            throw new UnsupportedOperationException("Invalid native Enchantments list");
+        var levels=new LinkedHashMap<String,Integer>();
+        for (var entry:list) {
+            if (!(entry instanceof CompoundTag saved) || saved.getAllKeys().size()!=2 ||
+                    !saved.contains("id",Tag.TAG_STRING) || !saved.contains("lvl",Tag.TAG_SHORT))
+                throw new UnsupportedOperationException("Invalid native enchantment fields");
+            var id=saved.getString("id");
+            var key=ResourceLocation.tryParse(id);
+            int level=saved.getShort("lvl");
+            if (key==null || !id.equals(key.toString()) || !key.getNamespace().equals("minecraft") ||
+                    !BuiltInRegistries.ENCHANTMENT.containsKey(key) || level<1 || level>255 ||
+                    levels.putIfAbsent(id,level)!=null)
+                throw new UnsupportedOperationException("Unsupported or duplicate native enchantment "+id);
+        }
+        // List order is significant for the NBT round trip.
+        return Collections.unmodifiableMap(levels);
+    }
+
+    public String applyEnchantments(String raw,Map<String,Integer> values) {
+        // Validate the entire existing list even when the caller removes every enchantment.
+        var before=enchantments(raw);
+        var levels=new LinkedHashMap<String,Integer>();
+        for (var entry:values.entrySet()) {
+            var id=entry.getKey();
+            var key=id==null ? null : ResourceLocation.tryParse(id);
+            var level=entry.getValue();
+            if (key==null || !id.equals(key.toString()) || !key.getNamespace().equals("minecraft") ||
+                    !BuiltInRegistries.ENCHANTMENT.containsKey(key) || level==null || level<1 || level>255 ||
+                    levels.putIfAbsent(id,level)!=null)
+                throw new IllegalArgumentException("Invalid or duplicate enchantment "+id);
+        }
+        if (before.equals(levels)) return raw;
+        var tag=parse(raw);
+        if (levels.isEmpty()) tag.remove("Enchantments");
+        else {
+            var list=new ListTag();
+            for (var entry:levels.entrySet()) {
+                var saved=new CompoundTag();
+                saved.putString("id",entry.getKey());
+                saved.putShort("lvl",entry.getValue().shortValue());
+                list.add(saved);
+            }
+            tag.put("Enchantments",list);
+        }
+        return tag.isEmpty() ? "" : tag.toString();
+    }
+
+    public boolean serializableItem(String raw) {
+        if (raw==null) return false;
+        if (raw.isEmpty()) return true;
+        try {
+            var tag=parse(raw);
+            var meta=details(tag);
+            var display=new ItemDetails(meta.name(),meta.lore(),null,0,false,0);
+            var rebuilt=applyEnchantments(applyDetails("",display),enchantments(raw));
+            // An absent tag and an explicit empty compound have different stacking semantics.
+            return !rebuilt.isEmpty() && tag.equals(parse(rebuilt));
+        } catch (IllegalArgumentException | UnsupportedOperationException invalid) {
+            return false;
+        }
+    }
+    private static final Set<String> EFFECT_FIELDS=Set.of("Id","forge:id","Duration","Amplifier","Ambient","ShowParticles","ShowIcon");
+    public PotionDetails potionDetails(String raw) { return potionDetails(parse(raw)); }
+    private static PotionDetails potionDetails(CompoundTag tag) {
+        var base=tag.contains("Potion",8) ? ResourceLocation.tryParse(tag.getString("Potion")) : null;
+        var color=tag.contains("CustomPotionColor",99) ? tag.getInt("CustomPotionColor") : null;
+        var effects=new ArrayList<Effect>();
+        var list=tag.getList("CustomPotionEffects",10);
+        if ((base==null && tag.contains("Potion")) || (color==null && tag.contains("CustomPotionColor")) ||
+                (tag.contains("CustomPotionEffects") && tag.get("CustomPotionEffects")!=list))
+            throw new UnsupportedOperationException("Invalid native potion data");
+        for (int i=0;i<list.size();i++) {
+            // Loading CurativeItems would construct modded stacks just to inspect metadata.
+            var saved=list.getCompound(i);
+            var fields=new CompoundTag();
+            for (var key:EFFECT_FIELDS) if (saved.contains(key)) {
+                if (!saved.contains(key,key.equals("forge:id") ? 8 : 99))
+                    throw new UnsupportedOperationException("Invalid potion effect field "+key);
+                fields.put(key,saved.get(key));
+            }
+            var instance=MobEffectInstance.load(fields);
+            if (instance==null) throw new UnsupportedOperationException("Unknown native potion effect");
+            effects.add(effect(instance));
+        }
+        return new PotionDetails(base==null ? null : base.toString(),color,effects);
+    }
+    public String applyPotionDetails(String raw,PotionDetails meta) {
+        var tag=parse(raw);
+        var before=potionDetails(tag);
+        if (before.equals(meta)) return raw;
+        if (!Objects.equals(before.base(),meta.base())) {
+            if (meta.base()==null) tag.remove("Potion");
+            else {
+                var key=new ResourceLocation(meta.base());
+                if (!BuiltInRegistries.POTION.containsKey(key)) throw new IllegalArgumentException("Unknown potion "+key);
+                tag.putString("Potion",key.toString());
+            }
+        }
+        if (!Objects.equals(before.color(),meta.color())) {
+            if (meta.color()==null) tag.remove("CustomPotionColor");
+            else {
+                if ((meta.color()&0xff000000)!=0) throw new IllegalArgumentException("Invalid potion RGB");
+                tag.putInt("CustomPotionColor",meta.color());
+            }
+        }
+        if (!before.effects().equals(meta.effects())) applyPotionEffects(tag,before.effects(),meta.effects());
+        return tag.isEmpty() ? "" : tag.toString();
+    }
+    private static void applyPotionEffects(CompoundTag tag,List<Effect> before,List<Effect> after) {
+        var original=tag.getList("CustomPotionEffects",10);
+        var remaining=new HashMap<String,Integer>();
+        for (int i=0;i<before.size();i++) if (remaining.put(before.get(i).key(),i)!=null)
+            throw new UnsupportedOperationException("Ambiguous native potion effects");
+        var updated=new ListTag();
+        var seen=new HashSet<String>();
+        for (var next:after) {
+            if (!seen.add(next.key())) throw new IllegalArgumentException("Duplicate potion effect");
+            var index=remaining.remove(next.key());
+            var old=index==null ? null : before.get(index);
+            var saved=index==null ? new CompoundTag() : original.getCompound(index);
+            if (old==null) {
+                var key=new ResourceLocation(next.key());
+                var type=BuiltInRegistries.MOB_EFFECT.getOptional(key).orElseThrow();
+                saved.putInt("Id",BuiltInRegistries.MOB_EFFECT.getId(type));
+                saved.putString("forge:id",key.toString());
+            }
+            if (old==null || old.duration()!=next.duration()) saved.putInt("Duration",next.duration());
+            if (old==null || old.amplifier()!=next.amplifier()) {
+                if (next.amplifier()<0 || next.amplifier()>Byte.MAX_VALUE)
+                    throw new IllegalArgumentException("Potion amplifier cannot round-trip as a signed byte");
+                saved.putByte("Amplifier",(byte)next.amplifier());
+            }
+            if (old==null || old.ambient()!=next.ambient()) saved.putBoolean("Ambient",next.ambient());
+            if (old==null || old.particles()!=next.particles()) saved.putBoolean("ShowParticles",next.particles());
+            // An absent ShowIcon inherits ShowParticles on 1.20.1.
+            if (old==null || old.icon()!=next.icon() || (!saved.contains("ShowIcon",1) && next.icon()!=next.particles()))
+                saved.putBoolean("ShowIcon",next.icon());
+            updated.add(saved);
+        }
+        for (int i:remaining.values()) if (!EFFECT_FIELDS.containsAll(original.getCompound(i).getAllKeys()))
+            throw new UnsupportedOperationException("Cannot discard native potion effect data");
+        if (updated.isEmpty()) tag.remove("CustomPotionEffects"); else tag.put("CustomPotionEffects",updated);
+    }
     public void experience(UUID id,int value,boolean levels) {
         if (levels) player(id).giveExperienceLevels(value); else player(id).giveExperiencePoints(value);
     }
+    // Bukkit setters are independent. Let the next vanilla update combine
+    // writes into one packet, including when the total stays the same.
+    public void experienceProgress(UUID id,float value) {
+        var p=player(id);
+        if (p.experienceProgress==value) return;
+        p.experienceProgress=value;
+        // 1.20.1 only compares the total. This setter invalidates lastSentExp
+        // without quantizing progress or firing an experience gain callback.
+        p.setExperienceLevels(p.experienceLevel);
+    }
+    public void experienceLevel(UUID id,int value) {
+        var p=player(id);
+        if (p.experienceLevel!=value) p.setExperienceLevels(value);
+    }
+    public void totalExperience(UUID id,int value) { player(id).totalExperience=value; }
     public void time(String world,long ticks) { level(world).setDayTime(ticks); }
     private static BlockPos pos(Position p) { return BlockPos.containing(p.x(),p.y(),p.z()); }
     public boolean loaded(Position p) { return level(p.world()).hasChunkAt(pos(p)); }
@@ -606,7 +970,7 @@ final class ForgeHost implements Bridge.Host {
                 block.getClass().getModule()==net.minecraft.world.level.block.Block.class.getModule() &&
                 BuiltInRegistries.BLOCK.getOptional(key).orElse(null)==block;
     }
-    private static boolean vanillaTile(net.minecraft.world.level.block.entity.BlockEntity entity,
+    static boolean vanillaTile(net.minecraft.world.level.block.entity.BlockEntity entity,
             net.minecraft.world.level.block.state.BlockState state) {
         var type=entity.getType();
         var id=BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type);
@@ -618,6 +982,7 @@ final class ForgeHost implements Bridge.Host {
     // Keep the native replacement rules separate from WorldEdit's writeBlock path.
     private boolean changeBlock(ServerLevel world,BlockPos at,
             net.minecraft.world.level.block.state.BlockState next,boolean physics) {
+        checkPlacement(world,at);
         var old=world.getBlockState(at);
         if (old==next) return true;
         var block=old.getBlock();
@@ -671,7 +1036,8 @@ final class ForgeHost implements Bridge.Host {
                 var item=BuiltInRegistries.ITEM.getOptional(key).orElse(null);
                 if (item==null || item.getClass().getModule()!=net.minecraft.world.item.Item.class.getModule()) return true;
             }
-            for (String field:data.getAllKeys()) if (nativePayload(data.get(field))) return true;
+            // Binary NBT permits an empty key. The 1.20.1 text parser used on return rejects it.
+            for (String field:data.getAllKeys()) if (field.isEmpty() || nativePayload(data.get(field))) return true;
         } else if (value instanceof net.minecraft.nbt.ListTag list) {
             for (var element:list) if (nativePayload(element)) return true;
         }
@@ -778,6 +1144,7 @@ final class ForgeHost implements Bridge.Host {
     public void updateBlock(Position p,boolean physics) {
         var world=level(p.world());
         var at=pos(p);
+        checkPlacement(world,at);
         editable(world,at);
         var current=world.getBlockState(at);
         world.sendBlockUpdated(at,current,current,2);
@@ -786,6 +1153,7 @@ final class ForgeHost implements Bridge.Host {
     public boolean writeBlock(Position p,String state,byte[] data,boolean physics) {
         var world=level(p.world());
         var at=pos(p);
+        checkPlacement(world,at);
         editable(world,at);
         var next=parseState(state);
         if (!vanillaBlock(next.getBlock())) throw new UnsupportedOperationException("No lossless adapter for "+state);
@@ -856,5 +1224,14 @@ final class ForgeHost implements Bridge.Host {
         finally { pluginDispatchDepth--; }
     }
     public void updateCommands(UUID id) { owner();server.getCommands().sendCommands(player(id)); }
+    public void queueCommands(UUID id) {
+        var player=find(id);
+        if (player!=null) PacketHooks.deferCommands(player);
+    }
+    public boolean pluginRoot(String name) {
+        owner();
+        var node=server.getCommands().getDispatcher().getRoot().getChild(name);
+        return node!=null && node.getRequirement() instanceof SoilPlugins.PluginRequirement;
+    }
     public void commands(Set<String> labels) { owner();registration.accept(labels); }
 }

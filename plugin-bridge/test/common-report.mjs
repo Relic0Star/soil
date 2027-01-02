@@ -10,8 +10,16 @@ import {loadTrials,profiles,guarded,withLibrary,withChat,inventory,receipt,selec
 import {verifyCrowd,quantiles,population} from './common-load.mjs';
 import {rejectionLabels} from './auth-failures.mjs';
 import {verifyAudience,audienceCounts} from './viewer-proof.mjs';
-import {verifyRegistry,expectedRegistry,expectedEdit,verifyEditedContainers,verifySealedLoot} from './registry-proof.mjs';
+import {verifyRegistry,verifyPlayerSaves,expectedRegistry,expectedEdit,verifyEditedContainers,verifySealedLoot} from './registry-proof.mjs';
 import {verifyInteractions,expectedInteractions,interactionChecks} from './interaction-proof.mjs';
+import {verifyNativeChest} from './native-chest-proof.mjs';
+import {verifyNativeViewers} from './native-viewers-proof.mjs';
+import {verifyHopperMove} from './hopper-move-proof.mjs';
+import {verifyHopperPickup} from './hopper-pickup-proof.mjs';
+import {verifyBucket} from './bucket-proof.mjs';
+import {verifyEntityUse} from './entity-use-proof.mjs';
+import {verifyMove} from './move-proof.mjs';
+import {verifyEvents} from './event-proof.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const file=name=>path.join(root,name);
@@ -171,8 +179,17 @@ function chunkResults(restart) {
     return {queued:5,shared:1,loading:0,retained:0,completed:4,timedOut:0,
         rejected:0,failed:0,released:4,releaseErrors:0,checked:restart?2:1,absent:1,reading:0};
 }
-function recordRegression([fixture,run],dir,build,archived=false) {
-    const row=json(dir(fixture,'plugin-'+run+'.json'));
+function recordRegressions(runs,dir,build,archived=false) {
+    const bridge={};
+    const results=runs.map(([fixture,run])=>{
+        const row=json(dir(fixture,'plugin-'+run+'.json'));
+        if (fixture==='bridge') bridge[run]=row;
+        return recordRegression(fixture,run,row,dir,build,archived);
+    });
+    if (!archived) verifyPlayerSaves(bridge.first,bridge.returning);
+    return results;
+}
+function recordRegression(fixture,run,row,dir,build,archived) {
     const mode=fixture==='guard'?'luckperms':fixture;
     assert.equal(row.mode,mode);
     assert.equal(row.phase,['store','restore'].includes(run)?'group-'+run:'normal');
@@ -191,6 +208,14 @@ function recordRegression([fixture,run],dir,build,archived=false) {
         if (!archived) {
             registry=verifyRegistry(row,log);
             interactions=verifyInteractions(row,log);
+            verifyNativeChest(row.nativeChestProof,log);
+            verifyNativeViewers(row.nativeViewersProof,log);
+            verifyHopperPickup(row.hopperPickupProof,log);
+            verifyHopperMove(row.hopperMoveProof,log);
+            verifyBucket(row.bucketProof,log);
+            verifyEntityUse(row.entityUseProof,log);
+            verifyMove(row.moveProof,log);
+            verifyEvents(row.eventProof,log);
         }
         for (const marker of ['solo recipient reset and unchanged filter excluded console',
                 'oversized Bukkit, Paper and private changes stopped before delivery',
@@ -300,7 +325,7 @@ function checkpoint(args) {
         }
         const build=Object.fromEntries(artifacts.map(n=>[n,sha(fs.readFileSync(file((n===names[0]?'../build/':'build/')+n)))]));
         proof={...versions,sha256:build,profile:recordProfile('full-utility',dir,build),
-            regressions:runs.map(item=>recordRegression(item,dir,build,true))};
+            regressions:recordRegressions(runs,dir,build,true)};
     } else proof=json(target);
     const build=proof.sha256;
     assert.deepEqual(Object.keys(build).sort(),artifacts.sort());
@@ -336,7 +361,7 @@ async function releaseReport(args) {
         verifySealedLoot(saved('bridge'),13,82,3);
         const output={...versions,sha256:build,profiles:profiles.map(p=>recordProfile(p,dir,build)),
             crowd:loadTrials.map(mode=>recordProfile(mode,dir,build)),
-            authFailures:recordProfile(extras[0],dir,build),regressions:regression.map(item=>recordRegression(item,dir,build)),
+            authFailures:recordProfile(extras[0],dir,build),regressions:recordRegressions(regression,dir,build),
             exampleBundles:extras.slice(1).map(f=>json(dir(f,'examples.json')))};
         check(output);
         if(inspect) {

@@ -1,5 +1,6 @@
 package dev.regionforge.mixin;
 
+import static dev.regionforge.core.HandoffOperation.*;
 import dev.regionforge.runtime.LivePhase;
 import dev.regionforge.runtime.ActorTicks;
 import net.minecraft.world.item.ItemStack;
@@ -23,7 +24,7 @@ abstract class ItemMergeMixin {
         var scope = LivePhase.scope();
         if (scope == null || ActorTicks.stockItem(stack)) return stack.onEntityItemUpdate(item);
         scope.check(item.level());
-        return scope.call(() -> stack.onEntityItemUpdate(item));
+        return scope.call(ITEM_UPDATE, stack, () -> stack.onEntityItemUpdate(item));
     }
 
     @Redirect(method = "m_8119_()V", require = 0, at = @At(value = "INVOKE", target =
@@ -39,7 +40,7 @@ abstract class ItemMergeMixin {
         if (scope == null) fluid.setItemMovement(item);
         else {
             scope.check(item.level());
-            scope.perform(() -> fluid.setItemMovement(item));
+            scope.perform(FLUID_ITEM_MOVEMENT, () -> fluid.setItemMovement(item));
         }
     }
 
@@ -58,7 +59,7 @@ abstract class ItemMergeMixin {
         var access = (ItemMergeAccess) item;
         if (scope == null || ActorTicks.stockItem(item.getItem())) return access.regionforge$canMerge();
         scope.check(item.level());
-        return scope.call(access::regionforge$canMerge);
+        return scope.call(ITEM_MERGE_CHECK, access::regionforge$canMerge);
     }
 
     // Redirect the caller. Cancelling at the method head and then reentering
@@ -71,7 +72,7 @@ abstract class ItemMergeMixin {
         if (scope == null) { access.regionforge$scan(); return; }
         scope.check(item.level());
         if (!ActorTicks.stockItem(item.getItem()) || !scope.deferMerge(item))
-            scope.perform(access::regionforge$scan);
+            scope.perform(ITEM_MERGE_SCAN, access::regionforge$scan);
     }
 
     @Redirect(method = "m_8119_()V", require = 0, at = @At(value = "INVOKE", target =
@@ -80,6 +81,6 @@ abstract class ItemMergeMixin {
         var scope = LivePhase.scope();
         if (scope == null) return ForgeEventFactory.onItemExpire(item, stack);
         scope.check(item.level());
-        return scope.call(() -> ForgeEventFactory.onItemExpire(item, stack));
+        return scope.call(ITEM_EXPIRE, stack, () -> ForgeEventFactory.onItemExpire(item, stack));
     }
 }

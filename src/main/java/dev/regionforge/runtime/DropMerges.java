@@ -12,7 +12,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
+import java.lang.ref.WeakReference;
 import java.util.*;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 
 /**
  * Coalesce vanilla stationary-item scans by cell. At the next boundary the
@@ -30,7 +33,7 @@ public final class DropMerges {
     private final List<Request> incoming = new ArrayList<>();
     private long scans, searches, pairs, merged, stale, fallback, moved, epoch;
     private record Cell(ResourceKey<Level> dimension, int x, int z) {}
-    private record Request(UUID id, Cell cell, int x, int z) {}
+    private record Request(UUID id, Cell cell, int x, int z, WeakReference<ItemEntity> source) {}
 
     DropMerges(Engine engine, MinecraftServer server) {
         this.engine = engine;
@@ -47,10 +50,11 @@ public final class DropMerges {
         var pos = entity.chunkPosition();
         var id = entity.getUUID();
         synchronized (pending) {
-            if (pending.containsKey(id)) return true;
+            var old = pending.get(id);
+            if (old != null) return old.source.refersTo(entity);
             if (pending.size() >= LIMIT) return false;
             var cell = new Cell(level.dimension(), Math.floorDiv(pos.x, size), Math.floorDiv(pos.z, size));
-            var request = new Request(id, cell, pos.x, pos.z);
+            var request = new Request(id, cell, pos.x, pos.z, new WeakReference<>(entity));
             pending.put(id, request);
             incoming.add(request);
         }
@@ -69,27 +73,36 @@ public final class DropMerges {
             for (var request : incoming) cells.computeIfAbsent(request.cell, ignored -> new ArrayList<>()).add(request);
             incoming.clear();
         }
-        for (var cell : cells.entrySet()) {
-            var batch = new Batch(cell.getKey(), cell.getValue(), epoch);
-            if (batch.requests.size() < engine.settings.minMergeItems()) {
-                // A small cell cannot be promoted to a detached search. Run
-                // the original scan now, without consuming a clock ticket.
-                try { batch.capture(); }
-                finally { release(batch); }
-                continue;
+        long version = epoch;
+        var batches = cells.entrySet().iterator();
+        while (batches.hasNext() && version == epoch) {
+            var cell = batches.next();
+            try {
+                var batch = new Batch(cell.getKey(), cell.getValue(), version);
+                if (batch.requests.size() < engine.settings.minMergeItems()) {
+                    // Scan small cells inline without consuming a clock ticket.
+                    batch.capture();
+                    release(batch.requests);
+                    continue;
+                }
+                var task = engine.clocks.submit(batch, 1);
+                task.result().whenComplete((outcome, failure) -> {
+                    release(batch.requests);
+                    if (failure != null) RegionForge.LOG.error("Detached item search failed. Items retained.", failure);
+                    if (outcome != RegionTask.Outcome.COMMITTED && !batch.inline) stale += batch.requests.size();
+                });
+            } catch (Throwable failure) {
+                // Earlier submissions retain their requests until their completion callbacks run.
+                release(cell.getValue());
+                while (batches.hasNext()) release(batches.next().getValue());
+                throw failure;
             }
-            var task = engine.clocks.submit(batch, 1);
-            task.result().whenComplete((outcome, failure) -> {
-                release(batch);
-                if (failure != null) RegionForge.LOG.error("Detached item search failed. Items retained.", failure);
-                if (outcome != RegionTask.Outcome.COMMITTED && !batch.inline) stale += batch.requests.size();
-            });
         }
     }
 
-    private void release(Batch batch) {
+    private void release(List<Request> requests) {
         synchronized (pending) {
-            for (var r : batch.requests) if (pending.get(r.id) == r) pending.remove(r.id);
+            for (var r : requests) if (pending.get(r.id) == r) pending.remove(r.id);
         }
     }
 
@@ -120,9 +133,12 @@ public final class DropMerges {
         }
 
         private boolean valid(ItemEntity item) {
-            return item.level() == level && mergeable(item) && level.getEntity(item.getUUID()) == item
-                    && level.isPositionEntityTicking(item.blockPosition())
-                    && level.getChunkSource().getChunkNow(item.chunkPosition().x, item.chunkPosition().z) != null;
+            if (version != epoch || item.level() != level || !mergeable(item) || level.getEntity(item.getUUID()) != item
+                    || !level.isPositionEntityTicking(item.blockPosition())) return false;
+            var cache = level.getChunkSource();
+            var pos = item.chunkPosition();
+            try { return cache.getChunkNow(pos.x, pos.z) != null; }
+            catch (CancellationException | CompletionException unavailable) { return false; }
         }
         @Override public RegionMailbox.Location<ResourceKey<Level>> capture() {
             level = server.getLevel(cell.dimension);
@@ -131,7 +147,7 @@ public final class DropMerges {
             AABB bounds = null;
             var sources = new ArrayList<ItemEntity>();
             for (var request : requests) {
-                if (!(level.getEntity(request.id) instanceof ItemEntity item) || !valid(item)) continue;
+                if (!(level.getEntity(request.id) instanceof ItemEntity item) || !request.source.refersTo(item) || !valid(item)) continue;
                 if (item.chunkPosition().x != request.x || item.chunkPosition().z != request.z || !stationary(item)) {
                     moved++;
                     continue;
@@ -142,8 +158,13 @@ public final class DropMerges {
             if (bounds == null) return null;
             if (sources.size() < engine.settings.minMergeItems()) {
                 inline = true;
-                for (var item : sources) if (valid(item)) ((ItemMergeAccess) item).regionforge$scan();
-                fallback += sources.size();
+                for (var item : sources) {
+                    if (version != epoch) break;
+                    if (valid(item) && version == epoch) {
+                        ((ItemMergeAccess) item).regionforge$scan();
+                        fallback++;
+                    }
+                }
                 return null;
             }
             entities = level.getEntitiesOfClass(ItemEntity.class, bounds.inflate(.5, 0, .5), DropMerges::mergeable);
@@ -175,6 +196,7 @@ public final class DropMerges {
             searches++;
             pairs += output.pairs();
             for (int row = 0; row < input.sources().size(); row++) {
+                if (epoch != version) return false;
                 int origin = input.sources().get(row);
                 ItemEntity source = entities.get(origin);
                 if (!valid(source)) continue;
@@ -184,21 +206,37 @@ public final class DropMerges {
                 }
                 var access = (ItemMergeAccess) source;
                 if (output.fallback()) {
+                    if (epoch != version) return false;
                     access.regionforge$scan();
                     fallback++;
                     continue;
                 }
-                var range = source.getBoundingBox().inflate(.5, 0, .5);
+                var box = source.getBoundingBox();
+                var range = box.inflate(.5, 0, .5);
                 for (int index : output.neighbours()[row]) {
                     ItemEntity other = entities.get(index);
-                    if (!valid(other) || chunks[index] != other.chunkPosition().toLong()
+                    if (!valid(other)) continue;
+                    // A previous merge or target callback can replace or move the source within this row.
+                    if (!valid(source)) break;
+                    if (!stationary(source) || chunks[origin] != source.chunkPosition().toLong()) {
+                        moved++;
+                        break;
+                    }
+                    var current = source.getBoundingBox();
+                    if (current != box) {
+                        box = current;
+                        range = box.inflate(.5, 0, .5);
+                    }
+                    if (chunks[index] != other.chunkPosition().toLong() || level.getEntity(other.getUUID()) != other
                             || !range.intersects(other.getBoundingBox())) continue;
+                    if (epoch != version) return false;
                     access.regionforge$tryMerge(other);
                     if (other.isRemoved() || source.isRemoved()) merged++;
-                    if (source.isRemoved() || !access.regionforge$canMerge()) break;
+                    if (epoch != version) return false;
+                    if (source.isRemoved()) break;
                 }
             }
-            return true;
+            return version == epoch;
         }
     }
 

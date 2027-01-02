@@ -2,11 +2,15 @@
 // addition to EssentialsX replies, then use the offline recipient's saved mail.
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
+import {exerciseDisposal} from './disposal-gui.mjs';
+import {assertRestartCommands} from './command-visibility.mjs';
 
 export async function exerciseEssentials({connect,disconnect,reply,consoleReply,wait,say,grant,check,
-        restart,alice,bob,output}) {
+        restart,alice,bob,output,commandVisibility}) {
     const sender=await connect(alice);
     const target=await connect(bob);
+    if (restart) commandVisibility.push(...await assertRestartCommands(sender.commands,target.commands,wait));
+    let disposal;
     async function tools(expected){
         const start=output().length;
         say('data get entity '+alice+' Inventory');
@@ -47,6 +51,7 @@ export async function exerciseEssentials({connect,disconnect,reply,consoleReply,
         await reply(sender,'essentials:gamemode survival',/game mode.*survival/i,'survival');
         await consoleReply('data get entity '+alice+' playerGameType','following entity data: 0');
         check('native-gamemode-roundtrip');
+        disposal=await exerciseDisposal({sender,reply,consoleReply,wait,say,grant});
         for(const [speed,expected] of [['0.5','0.05f'],['1','0.1f']]) {
             await reply(sender,'speed walk '+speed,/walking speed/i,'walk speed');
             await consoleReply('data get entity '+alice+' abilities.walkSpeed','following entity data: '+expected);
@@ -75,4 +80,5 @@ export async function exerciseEssentials({connect,disconnect,reply,consoleReply,
         await disconnect(target);
     }
     await disconnect(sender);
+    return disposal;
 }
